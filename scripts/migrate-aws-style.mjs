@@ -9,6 +9,7 @@
  *
  * Styles and the tile source each file is meant for:
  *   Standard              vector.basemap  basemap (land, water, roads, labels)
+ *   Monochrome            vector.basemap  basemap, shades of gray, for data overlays
  *   Hybrid                vector.basemap  overlay on a raster.satellite basemap
  *                                          (roads and labels only, no satellite layer)
  *   --traffic <mode>      vector.traffic  overlay; keeps only the traffic layers.
@@ -22,7 +23,16 @@
  *     sprite is registered under in app/src/stores/map.ts. The prefix goes on
  *     each output of the expression, because a `zoom` step must stay at the
  *     top level of a layout property.
- *   - The `background` layer is dropped; CloudTAK paints its own.
+ *   - The `background` layer is kept for Standard and Monochrome, where it is the
+ *     land color (Standard Dark is hsl(180, 5%, 16%)). CloudTAK does not add it as a layer; it
+ *     reads its `background-color` into the shared map background
+ *     (mapStore.updateBackground). Without it a basemap draws on CloudTAK's
+ *     default beige. Hybrid and traffic are overlays, so theirs is dropped.
+ *   - Standard and Monochrome get a `hillshade` layer on the `__terrain__` source, which CloudTAK
+ *     resolves to the raster-dem basemap assigned to the basemap (or the default terrain) and skips
+ *     when there is none. It sits where AWS puts its own vector hillshade (before `admin_region`,
+ *     under water, roads and labels). AWS's version needs `?additional-features=Hillshade` on the
+ *     tile URL, fades out by z15.5 and does not use the DEM, so it is not copied.
  */
 const args = process.argv.slice(2);
 const flag = args.indexOf('--traffic');
@@ -65,11 +75,16 @@ if (sources.length !== 1) throw new Error(`Expected one vector source, found ${s
 const [vectorSource] = sources[0];
 
 const out = [];
+const keepBackground = (style === 'Standard' || style === 'Monochrome') && !traffic;
 const dropped = { background: 0, otherSource: 0 };
 let iconsPrefixed = 0;
 
 for (const layer of descriptor.layers) {
-    if (layer.type === 'background') { dropped.background++; continue; }
+    if (layer.type === 'background') {
+        if (keepBackground) out.push(structuredClone(layer));
+        else dropped.background++;
+        continue;
+    }
     if (layer.source !== vectorSource) { dropped.otherSource++; continue; }
 
     const l = structuredClone(layer);
@@ -85,6 +100,25 @@ for (const layer of descriptor.layers) {
     out.push(l);
 }
 
+if (keepBackground) {
+    const dark = color === 'Dark';
+    const hillshade = {
+        id: 'hillshade',
+        type: 'hillshade',
+        source: '__terrain__',
+        paint: {
+            'hillshade-exaggeration': 0.5,
+            'hillshade-illumination-anchor': 'map',
+            'hillshade-illumination-direction': 315,
+            'hillshade-shadow-color': dark ? 'rgba(0, 0, 0, 0.5)' : 'rgba(0, 0, 0, 0.35)',
+            'hillshade-highlight-color': dark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.25)',
+            'hillshade-accent-color': dark ? 'rgba(0, 0, 0, 0.2)' : 'rgba(0, 0, 0, 0.15)'
+        }
+    };
+    const at = out.findIndex((l) => l.id === 'admin_region');
+    if (at === -1) throw new Error('No admin_region layer to place the hillshade before');
+    out.splice(at, 0, hillshade);
+}
 console.error(`${out.length} layers kept from ${descriptor.layers.length} (${descriptor.name})`);
 console.error(`icon-image prefixed on ${iconsPrefixed} layers; dropped`, dropped);
 console.log(JSON.stringify(out, null, 2));

@@ -52,6 +52,9 @@ import Config from '../base/config.ts';
 import { isNativePlatform, whenForegrounded } from '../utils/capacitor.ts';
 import { ssoLogoutRedirect } from '../utils/native-sso.ts';
 import { withTimeout } from '../utils/async.ts';
+import { activeTerrainId } from '../utils/basemap-config.ts';
+import type { TerrainByBasemap } from '../utils/basemap-config.ts';
+import { applyStandaloneTerrain } from '../utils/standalone-terrain.ts';
 import { CameraFollower } from '../utils/camera-follower.ts';
 import { db, suspendDatabase, resumeDatabase, liveQuery } from '../database.ts';
 import { serializeWorkerBootConfig } from '../utils/worker-boot.ts';
@@ -227,6 +230,10 @@ export const useMapStore = defineStore('cloudtak', {
 
         mission: Subscription | undefined;
         terrainEnabled: boolean;
+        /** Terrain (raster-dem) basemap per basemap id, from the map::terrain::by-basemap setting */
+        terrainByBasemap: TerrainByBasemap;
+        /** Source id of the terrain assigned to the visible basemap, null when the default terrain applies */
+        terrainOverrideSource: string | null;
         container?: HTMLElement;
         hasSnapping: boolean;
         hasNoChannels: boolean;
@@ -309,6 +316,8 @@ export const useMapStore = defineStore('cloudtak', {
             orientOnHeading: true,
             locationPending: false,
             terrainEnabled: false,
+            terrainByBasemap: {},
+            terrainOverrideSource: null,
             hasNoChannels: false,
             offlineTiles: new Set<string>(),
             channelChange: false,
@@ -982,15 +991,43 @@ export const useMapStore = defineStore('cloudtak', {
                 }
             }
         },
+        /**
+         * Use the terrain assigned to the visible basemap for 3D terrain and hillshade, or go back to
+         * the default terrain when it has none. 3D stays on or off as the user left it: the terrain
+         * toggle still belongs to the raster-dem overlay, only the source it draws changes.
+         */
+        syncTerrain: async function(): Promise<void> {
+            if (!this._map) return;
+            const assigned = activeTerrainId(
+                this.terrainByBasemap,
+                OverlayManager.visible('basemap').map((overlay) => overlay.mode_id),
+            );
+            const source = assigned ? await Overlay.ensureTerrainSource(this, assigned) : null;
+            if (source === this.terrainOverrideSource) return;
+            this.terrainOverrideSource = source;
+            const overlay = this.terrainOverlay();
+            if (overlay) overlay.applyTerrain();
+            else this.terrainEnabled = applyStandaloneTerrain(this.map, source, this.terrainEnabled);
+        },
         terrainOverlay: function(): Overlay | undefined {
             return OverlayManager.loaded.find((overlay) => overlay.type === 'raster-dem' && !overlay._destroyed);
         },
 
         toggleTerrain: async function(): Promise<void> {
             const overlay = this.terrainOverlay();
-            if (!overlay) return;
-
-            await overlay.update({ visible: !overlay.visible });
+            if (overlay) {
+                await overlay.update({ visible: !overlay.visible });
+            } else if (this.terrainOverrideSource) {
+                // No raster-dem overlay in the profile: draw the terrain the basemap names
+                this.terrainEnabled = applyStandaloneTerrain(
+                    this.map, this.terrainOverrideSource, !this.terrainEnabled, { ease: true },
+                );
+            }
+        },
+        /** Whether there is terrain to switch on: a raster-dem overlay, or one assigned to the basemap */
+        hasTerrain: function(): boolean {
+            return !!this.terrainOverrideSource
+                || OverlayManager.loaded.some((overlay) => overlay.type === 'raster-dem' && !overlay._destroyed);
         },
 
         returnHome: async function(): Promise<void> {
@@ -1638,11 +1675,12 @@ export const useMapStore = defineStore('cloudtak', {
             // Amazon Location map symbols (POI icons, road shields). Same
             // approach again: the sprite host sends Access-Control-Allow-Origin
             // and needs no API key, so maps.geo.ap-southeast-2.api.aws must be
-            // listed in CLOUDTAK_TILE_ORIGINS for the CSP. The Standard and
-            // Hybrid styles and their Light and Dark schemes each have their own
-            // sprite sheet, so each has its own id; the matching style layers in
-            // config/AWS_Vector_Map_Styles reference 'aws-<style>-<scheme>:<name>'.
-            for (const awsStyle of ['Standard', 'Hybrid']) {
+            // listed in CLOUDTAK_TILE_ORIGINS for the CSP. The Standard,
+            // Hybrid and Monochrome styles and their Light and Dark schemes
+            // each have their own sprite sheet, so each has its own id; the
+            // matching style layers in config/AWS_Vector_Map_Styles reference
+            // 'aws-<style>-<scheme>:<name>'.
+            for (const awsStyle of ['Standard', 'Hybrid', 'Monochrome']) {
                 for (const scheme of ['Light', 'Dark']) {
                     sprites.push({
                         id: `aws-${awsStyle.toLowerCase()}-${scheme.toLowerCase()}`,
@@ -1663,7 +1701,8 @@ export const useMapStore = defineStore('cloudtak', {
                     'map::pitch',
                     'map::bearing',
                     'map::basemap',
-                    'map::basemap::favs'
+                    'map::basemap::favs',
+                    'map::terrain::by-basemap'
                 ], {
                     defaults: {
                         'map::center': '-100,40',
@@ -1671,9 +1710,11 @@ export const useMapStore = defineStore('cloudtak', {
                         'map::pitch': 0,
                         'map::bearing': 0,
                         'map::basemap': null,
-                        'map::basemap::favs': null
+                        'map::basemap::favs': null,
+                        'map::terrain::by-basemap': null
                     }
                 });
+                this.terrainByBasemap = cfg['map::terrain::by-basemap'] ?? {};
 
                 initCenter = String(cfg['map::center']);
                 initZoom = Number(cfg['map::zoom']);
@@ -2087,6 +2128,8 @@ export const useMapStore = defineStore('cloudtak', {
             // basemap stays unpainted until the user reselects the basemap,
             // which goes through update() and repaints it.
             this.updateBackground();
+            // Likewise the terrain assigned to the visible basemap needs `loaded`
+            await this.syncTerrain();
 
             OverlayManager.appendLoaded(await Overlay.internal({
                 id: -1,

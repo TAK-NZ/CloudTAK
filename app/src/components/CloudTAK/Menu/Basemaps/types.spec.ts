@@ -48,4 +48,18 @@ describe('normalizeEditing', () => {
 
         expect(editing.center).toEqual([0, 0]);
     });
+
+    it('keeps a tilejson URL or JSON object and drops other text', () => {
+        const blob = JSON.stringify({ sprite: 'https://example.com/sprites', spriteId: 'a-b' });
+        expect(normalizeEditing({ name: 'A', tilejson: 'https://example.com/tilejson' } as unknown as BasemapImport).tilejson).toBe('https://example.com/tilejson');
+        expect(normalizeEditing({ name: 'A', tilejson: blob } as unknown as BasemapImport).tilejson).toBe(blob);
+        // An imported TileJSON document carries its spec version here
+        expect(normalizeEditing({ name: 'A', tilejson: '3.0.0' } as BasemapImport).tilejson).toBe('');
+        expect(normalizeEditing({ name: 'A', tilejson: '[1]' } as unknown as BasemapImport).tilejson).toBe('');
+        expect(normalizeEditing({ name: 'A' } as BasemapImport).tilejson).toBe('');
+    });
+
+    it('starts without a terrain assignment', () => {
+        expect(normalizeEditing({ name: 'A' } as BasemapImport).terrain).toBeNull();
+    });
 });

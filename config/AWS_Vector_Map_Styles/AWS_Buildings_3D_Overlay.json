@@ -1,0 +1,42 @@
+[
+  {
+    "id": "buildings-3d",
+    "type": "fill-extrusion",
+    "source": "AWS Location Vector Basemap",
+    "source-layer": "buildings",
+    "minzoom": 15,
+    "filter": [
+      "all",
+      [
+        "match",
+        ["get", "kind"],
+        ["building", "building_part"],
+        true,
+        false
+      ],
+      [">=", ["to-number", ["get", "layer"]], 0],
+      ["==", ["geometry-type"], "Polygon"]
+    ],
+    "layout": {
+      "visibility": "visible"
+    },
+    "paint": {
+      "fill-extrusion-base": ["coalesce", ["get", "min_height"], 0],
+      "fill-extrusion-color": [
+        "interpolate",
+        ["linear"],
+        ["coalesce", ["get", "height"], 3],
+        0, "#d9d9d9",
+        5, "#c6c6c6",
+        10, "#adb8c4",
+        20, "#8fa3bb",
+        40, "#6b8bb0",
+        80, "#4a72a3",
+        150, "#2f5b93"
+      ],
+      "fill-extrusion-height": ["coalesce", ["get", "height"], 3],
+      "fill-extrusion-opacity": 0.85,
+      "fill-extrusion-vertical-gradient": true
+    }
+  }
+]

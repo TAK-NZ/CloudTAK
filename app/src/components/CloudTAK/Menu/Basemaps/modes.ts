@@ -81,6 +81,7 @@ export function blankEditing(overrides: Partial<EditingBasemap> = {}): EditingBa
         snapping_layer: '',
         styles: [],
         tilejson: '',
+        terrain: null,
         encoding: null,
         args: {},
         ...overrides,

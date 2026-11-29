@@ -3,6 +3,7 @@ import type { Basemap, BasemapList } from '../../../../types.ts';
 import type { paths } from '@cloudtak/api-types';
 import { isSlopeURL } from './slope.ts';
 import { isCompositeURL } from './composite.ts';
+import { isTileJSONUrl } from '../../../../utils/basemap-config.ts';
 import {
     IconDatabase,
     IconFileImport,
@@ -47,6 +48,8 @@ export interface EditingBasemap {
     snapping_layer: string;
     styles: StyleLayerDef[];
     tilejson: string;
+    /** Terrain (raster-dem) basemap assigned to this basemap in the map::terrain::by-basemap setting */
+    terrain: number | null;
     encoding: 'mapbox' | 'terrarium' | null;
     /** Query params appended to every tile request, e.g. slope classes */
     args: Record<string, string | string[]>;
@@ -252,6 +255,15 @@ export function inferBasemapType(url?: string | null): BasemapSourceType | null 
     return null;
 }
 
+function isJSONObject(value: string): boolean {
+    try {
+        const parsed: unknown = JSON.parse(value);
+        return !!parsed && typeof parsed === 'object' && !Array.isArray(parsed);
+    } catch {
+        return false;
+    }
+}
+
 export function normalizeEditing(data: Basemap | BasemapImport | BasemapListItem): EditingBasemap {
     // Handle both tiles (array) and url (string) for backwards compatibility
     let url = '';
@@ -285,7 +297,9 @@ export function normalizeEditing(data: Basemap | BasemapImport | BasemapListItem
         snapping_enabled: ('snapping_enabled' in data ? data.snapping_enabled : undefined) ?? false,
         snapping_layer: ('snapping_layer' in data ? data.snapping_layer : undefined) ?? '',
         styles: ('styles' in data && Array.isArray(data.styles) ? data.styles as StyleLayerDef[] : null) ?? [],
-        tilejson: (() => { const v = String(('tilejson' in data ? data.tilejson : undefined) ?? ''); return (v.startsWith('http://') || v.startsWith('https://')) ? v : ''; })(),
+        // A TileJSON URL, or a JSON object that can hold a sprite. Other text is not editable here.
+        tilejson: (() => { const v = String(('tilejson' in data ? data.tilejson : undefined) ?? ''); return (isTileJSONUrl(v) || isJSONObject(v)) ? v : ''; })(),
+        terrain: null,
         encoding: ('encoding' in data ? (data.encoding === 'mapbox' || data.encoding === 'terrarium' ? data.encoding : null) : null) ?? null,
         args: ('args' in data && data.args && typeof data.args === 'object') ? { ...data.args } : {},
     };

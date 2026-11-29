@@ -136,6 +136,21 @@ describe('toBasemapBody', () => {
     });
 });
 
+describe('toBasemapBody sprite and terrain', () => {
+    it('sends a tilejson JSON object and never the terrain assignment', () => {
+        const tilejson = JSON.stringify({ sprite: 'https://example.com/sprites', spriteId: 'a-b' });
+        const body = toBasemapBody(blankEditing({
+            name: 'Vector',
+            url: 'https://example.com/{$z}/{$x}/{$y}.mvt',
+            type: 'vector',
+            tilejson,
+            terrain: 7,
+        }), 'zxy', 'server');
+        expect(body.tilejson).toBe(tilejson);
+        expect(body).not.toHaveProperty('terrain');
+    });
+});
+
 describe('validateEditing', () => {
     it('requires a name and a url', () => {
         expect(validateEditing(blankEditing())).toEqual({ name: 'Cannot be empty', url: 'Cannot be empty' });

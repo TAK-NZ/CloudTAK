@@ -251,6 +251,67 @@
                         </div>
                     </div>
                 </div>
+                <div
+                    v-if='editing.type === "vector"'
+                    class='col-12'
+                >
+                    <div class='row g-2 my-2 border rounded'>
+                        <div class='col-12'>
+                            <label class='subheader'>
+                                Map Resources
+                                <TablerBadge
+                                    text-color='var(--tblr-body-color)'
+                                >
+                                    admin
+                                </TablerBadge>
+                            </label>
+                        </div>
+                        <template v-if='spriteEditable'>
+                            <div class='col-12'>
+                                <TablerInput
+                                    v-model='spriteUrl'
+                                    label='Sprite URL'
+                                    description='Sprite sheet for the style icons, without the .json or .png ending. Its host must be listed in CLOUDTAK_TILE_ORIGINS'
+                                    placeholder='https://example.com/sprites/sprites'
+                                    :error='spriteError'
+                                />
+                            </div>
+                            <div class='col-12'>
+                                <TablerInput
+                                    v-model='spriteId'
+                                    label='Sprite ID'
+                                    description='Prefix of the sprite images in the style, as in aws-standard-light:bus'
+                                    placeholder='aws-standard-light'
+                                />
+                            </div>
+                        </template>
+                        <div
+                            v-else
+                            class='col-12'
+                        >
+                            <TablerInlineAlert
+                                severity='info'
+                                title='No sprite'
+                                description='This basemap takes its TileJSON from a URL, so it cannot also carry a sprite'
+                            />
+                        </div>
+                        <div
+                            v-if='scope === "server" && !editing.overlay'
+                            class='col-12'
+                        >
+                            <label class='form-label'>Terrain (DEM)</label>
+                            <div class='text-secondary mb-2'>
+                                Elevation basemap used for 3D terrain and hillshade while this basemap is shown.
+                                Without one the default terrain is used.
+                            </div>
+                            <BasemapSelect
+                                v-model='editing.terrain'
+                                type='raster-dem'
+                                no-value-label='Use Default Terrain'
+                            />
+                        </div>
+                    </div>
+                </div>
             </template>
         </div>
     </div>
@@ -269,8 +330,10 @@ import {
 import { IconChevronDown, IconMap, IconSquareChevronRight, IconStack2 } from '@tabler/icons-vue';
 import HandleForm from '../../../util/HandleForm.vue';
 import SelectBasemapCollection from '../../util/SelectBasemapCollection.vue';
+import BasemapSelect from '../../../util/BasemapSelect.vue';
 import TypeSelectorSelected from './TypeSelectorSelected.vue';
 import { BasemapTypeConfig } from './types.ts';
+import { canEditSprite, readSpriteFields, spriteFieldsError, writeSpriteFields } from '../../../../utils/basemap-config.ts';
 import type { BasemapErrors, BasemapScope } from './modes.ts';
 import type { BasemapSourceType, EditingBasemap, VectorLayerDescriptor } from './types.ts';
 
@@ -321,6 +384,20 @@ const vectorTitleField = computed({
     }
 });
 
+const spriteEditable = computed(() => canEditSprite(editing.value.tilejson));
+const spriteUrl = computed({
+    get: () => readSpriteFields(editing.value.tilejson).sprite,
+    set: (value: string) => {
+        editing.value.tilejson = writeSpriteFields(editing.value.tilejson, value, readSpriteFields(editing.value.tilejson).spriteId);
+    }
+});
+const spriteId = computed({
+    get: () => readSpriteFields(editing.value.tilejson).spriteId,
+    set: (value: string) => {
+        editing.value.tilejson = writeSpriteFields(editing.value.tilejson, readSpriteFields(editing.value.tilejson).sprite, value);
+    }
+});
+const spriteError = computed(() => spriteFieldsError(spriteUrl.value, spriteId.value) ?? '');
 const vectorLayerOptions = computed(() => {
     const ids = new Set<string>();
 
