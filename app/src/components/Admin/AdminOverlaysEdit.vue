@@ -95,6 +95,7 @@ import { ref, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { server } from '../../std.ts';
 import { fetchBasemapTileJSON } from '../../utils/tilejson.ts';
+import { readTerrainAssignment, writeTerrainAssignment } from '../../utils/terrain-assignment.ts';
 import type { TileJSON } from '../../types.ts';
 import StyleContainer from '../ETL/Styling/Style.vue';
 import UserSelect from '../util/UserSelect.vue';
@@ -135,6 +136,8 @@ const errors = ref<BasemapErrors>({ name: '', url: '' });
 const mode = ref<BasemapSourceType | null>(null);
 const vectorLayers = ref<VectorLayerDescriptor[]>([]);
 const editing = ref<EditingBasemap>(blankEditing({ overlay: true }));
+// The terrain assigned to the basemap when it was opened, to tell what changed on save
+const originalTerrain = ref<number | null>(null);
 
 const activeMode = computed(() => mode.value ? BasemapModes[mode.value] : null);
 const ready = computed(() => !!activeMode.value && activeMode.value.ready(editing.value, basemapId.value));
@@ -199,12 +202,14 @@ async function saveOverlay(): Promise<void> {
                 body,
             });
             if (res.error) throw new Error(res.error.message);
+            await saveTerrain(basemapId.value);
         } else {
             const res = await server.POST('/api/basemap', {
                 params: { query },
                 body,
             });
             if (res.error) throw new Error(res.error.message);
+            await saveTerrain(res.data.id);
 
             router.push(`/admin/overlay/${res.data.id}`);
         }
@@ -214,6 +219,17 @@ async function saveOverlay(): Promise<void> {
         loading.value = false;
         throw err;
     }
+}
+
+/** Write the terrain assignment to the map::terrain::by-basemap setting if it changed */
+async function saveTerrain(id: number): Promise<void> {
+    // Only server basemaps can be assigned a terrain, and only basemaps, not overlays
+    const wanted = scope.value === 'server' && !username.value && !editing.value.overlay && editing.value.type === 'vector'
+        ? editing.value.terrain
+        : null;
+    if (wanted === originalTerrain.value) return;
+    await writeTerrainAssignment(id, wanted);
+    originalTerrain.value = wanted;
 }
 
 async function fetchOverlay(id: number): Promise<void> {
@@ -228,6 +244,12 @@ async function fetchOverlay(id: number): Promise<void> {
     scope.value = overlay.username ? 'user' : 'server';
 
     editing.value = normalizeEditing(overlay as unknown as BasemapImport);
+    originalTerrain.value = null;
+    if (!overlay.username && !editing.value.overlay) {
+        const terrain = await readTerrainAssignment(id);
+        editing.value.terrain = terrain;
+        originalTerrain.value = terrain;
+    }
     mode.value = resolveMode(editing.value.url, overlay.protocol);
 
     vectorLayers.value = [];

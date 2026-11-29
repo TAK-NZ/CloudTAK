@@ -716,6 +716,19 @@
     "type": "fill"
   },
   {
+    "id": "hillshade",
+    "type": "hillshade",
+    "source": "__terrain__",
+    "paint": {
+      "hillshade-exaggeration": 0.5,
+      "hillshade-illumination-anchor": "map",
+      "hillshade-illumination-direction": 315,
+      "hillshade-shadow-color": "rgba(0, 0, 0, 0.5)",
+      "hillshade-highlight-color": "rgba(255, 255, 255, 0.12)",
+      "hillshade-accent-color": "rgba(0, 0, 0, 0.2)"
+    }
+  },
+  {
     "filter": [
       "all",
       [

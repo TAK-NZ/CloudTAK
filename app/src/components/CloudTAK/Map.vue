@@ -408,7 +408,6 @@ import { useFloatStore } from '../../stores/float.ts';
 import Upload from '../util/Upload.vue';
 import { stdurl } from '../../std.ts';
 import ProfileConfig from '../../base/profile.ts';
-import OverlayManager from '../../base/overlay.ts';
 import { cutOverlayFeature } from './util/featureCut.ts';
 import { isIOSPlatform, isNativePlatform, addAppLifecycleListeners } from '../../utils/capacitor.ts';
 import { TimeoutError } from '../../utils/async.ts';
@@ -420,7 +419,7 @@ const deviceStore = useDeviceStore();
 const appStore = useAppStore();
 const floatStore = useFloatStore();
 
-const hasTerrain = computed(() => OverlayManager.loaded.some((overlay) => overlay.type === 'raster-dem'));
+const hasTerrain = computed(() => mapStore.hasTerrain());
 const router = useRouter();
 const route = useRoute();
 

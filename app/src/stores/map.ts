@@ -54,6 +54,7 @@ import { ssoLogoutRedirect } from '../utils/native-sso.ts';
 import { withTimeout } from '../utils/async.ts';
 import { activeTerrainId } from '../utils/basemap-config.ts';
 import type { TerrainByBasemap } from '../utils/basemap-config.ts';
+import { applyStandaloneTerrain } from '../utils/standalone-terrain.ts';
 import { CameraFollower } from '../utils/camera-follower.ts';
 import { db, suspendDatabase, resumeDatabase, liveQuery } from '../database.ts';
 import { serializeWorkerBootConfig } from '../utils/worker-boot.ts';
@@ -1004,7 +1005,9 @@ export const useMapStore = defineStore('cloudtak', {
             const source = assigned ? await Overlay.ensureTerrainSource(this, assigned) : null;
             if (source === this.terrainOverrideSource) return;
             this.terrainOverrideSource = source;
-            this.terrainOverlay()?.applyTerrain();
+            const overlay = this.terrainOverlay();
+            if (overlay) overlay.applyTerrain();
+            else this.terrainEnabled = applyStandaloneTerrain(this.map, source, this.terrainEnabled);
         },
         terrainOverlay: function(): Overlay | undefined {
             return OverlayManager.loaded.find((overlay) => overlay.type === 'raster-dem' && !overlay._destroyed);
@@ -1012,9 +1015,19 @@ export const useMapStore = defineStore('cloudtak', {
 
         toggleTerrain: async function(): Promise<void> {
             const overlay = this.terrainOverlay();
-            if (!overlay) return;
-
-            await overlay.update({ visible: !overlay.visible });
+            if (overlay) {
+                await overlay.update({ visible: !overlay.visible });
+            } else if (this.terrainOverrideSource) {
+                // No raster-dem overlay in the profile: draw the terrain the basemap names
+                this.terrainEnabled = applyStandaloneTerrain(
+                    this.map, this.terrainOverrideSource, !this.terrainEnabled, { ease: true },
+                );
+            }
+        },
+        /** Whether there is terrain to switch on: a raster-dem overlay, or one assigned to the basemap */
+        hasTerrain: function(): boolean {
+            return !!this.terrainOverrideSource
+                || OverlayManager.loaded.some((overlay) => overlay.type === 'raster-dem' && !overlay._destroyed);
         },
 
         returnHome: async function(): Promise<void> {
