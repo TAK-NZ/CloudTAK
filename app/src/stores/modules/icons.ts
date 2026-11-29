@@ -48,6 +48,8 @@ const NAMED_SPRITE_PREFIXES = [
     'aws-standard-dark:',
     'aws-hybrid-light:',
     'aws-hybrid-dark:',
+    'aws-monochrome-light:',
+    'aws-monochrome-dark:',
 ];
 
 /** Atlas worker calls that rehydrate the Dexie icon cache and report what changed */
