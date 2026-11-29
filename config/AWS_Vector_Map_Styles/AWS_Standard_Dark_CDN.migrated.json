@@ -1,5 +1,12 @@
 [
   {
+    "id": "land",
+    "paint": {
+      "background-color": "hsl(180, 5%, 16%)"
+    },
+    "type": "background"
+  },
+  {
     "filter": [
       "all",
       [

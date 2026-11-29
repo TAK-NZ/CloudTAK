@@ -1,5 +1,24 @@
 [
   {
+    "id": "land",
+    "paint": {
+      "background-color": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14.5,
+        "hsl(0, 0%, 97%)",
+        15,
+        "hsl(0, 0%, 99%)"
+      ]
+    },
+    "type": "background"
+  },
+  {
     "filter": [
       "all",
       [
