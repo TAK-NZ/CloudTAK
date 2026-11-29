@@ -19,6 +19,8 @@ import {
     tileJSONSourceUrl,
     type OverlayTileJSON
 } from '../stores/modules/tilejson.ts';
+import { ensureSprite } from '../utils/overlay-sprite.ts';
+import { spriteFromTileJSON, terrainIdForBasemap } from '../utils/basemap-config.ts';
 import { useMapStore } from '../stores/map.js';
 import ProfileConfig from './profile.ts';
 import { FeatureVisibility } from '../stores/modules/feature-visibility.ts';
@@ -214,19 +216,21 @@ export default class Overlay {
     // Visibility maps onto the map's single terrain source; pitch eases only on user toggles
     applyTerrain(opts: { ease?: boolean } = {}): void {
         const mapStore = useMapStore();
-        const sourceId = String(this.id);
-        const active = mapStore.map.getTerrain()?.source === sourceId;
-
+        const own = String(this.id);
+        // The visible basemap can name its own terrain (see syncTerrain in the map store)
+        const override = mapStore.terrainOverrideSource;
+        const sourceId = override && mapStore.map.getSource(override) ? override : own;
+        const current = mapStore.map.getTerrain()?.source;
+        const active = current === sourceId;
         if (this.visible && !this._error && mapStore.map.getSource(sourceId)) {
             if (!active) mapStore.map.setTerrain({ source: sourceId, exaggeration: 1.5 });
             mapStore.terrainEnabled = true;
             mapStore.map.setGlobalStateProperty('3d', true);
             if (opts.ease && mapStore.map.getPitch() === 0) mapStore.map.easeTo({ pitch: 45 });
-        } else if (active) {
+        } else if (current === own || current === sourceId) {
             this.disableTerrain(opts);
         }
     }
-
     private disableTerrain(opts: { ease?: boolean } = {}): void {
         const mapStore = useMapStore();
         mapStore.map.setTerrain(null);
@@ -278,73 +282,106 @@ export default class Overlay {
      *
      * Returns the source ID, or null if no raster-dem basemap is available.
      */
-    static async ensureTerrainSource(mapStore: ReturnType<typeof useMapStore>): Promise<string | null> {
+    static async ensureTerrainSource(
+        mapStore: ReturnType<typeof useMapStore>,
+        terrainId?: number | null,
+    ): Promise<string | null> {
+        // A basemap can name its own terrain: register that raster-dem basemap as its own bare
+        // source and return it, or null (no fallback) when it cannot be loaded
+        if (terrainId) {
+            const sourceId = `__terrain__:${terrainId}`;
+            if (mapStore.map.getSource(sourceId)) return sourceId;
+            try {
+                const { value: token } = await Preferences.get({ key: 'token' });
+                const metaUrl = stdurl(`/api/basemap/${terrainId}`);
+                if (token) metaUrl.searchParams.set('token', token);
+                const terrain = await std(metaUrl.toString()) as { id: number; type?: string; tilesize?: number; encoding?: string };
+                if (terrain.type !== 'raster-dem') {
+                    console.warn(`Basemap ${terrainId} is not a raster-dem basemap, ignoring it as terrain`);
+                    return null;
+                }
+                Overlay.addTerrainSource(mapStore, sourceId, terrain, token);
+                return sourceId;
+            } catch (err) {
+                console.warn(`Could not load terrain basemap ${terrainId}:`, err);
+                return null;
+            }
+        }
         // 1. Return any raster-dem source already on the map
         const sources = mapStore.map.getStyle().sources;
         for (const [id, src] of Object.entries(sources)) {
             if ((src as { type: string }).type === 'raster-dem') return id;
         }
-
         // 2. Load and register the first available raster-dem basemap as a bare
         //    raster-dem source — hillshading only, no 3D terrain.
         try {
             const { value: token } = await Preferences.get({ key: 'token' });
-
             const listUrl = stdurl('/api/basemap');
             listUrl.searchParams.set('type', 'raster-dem');
             listUrl.searchParams.set('hidden', 'all');
             listUrl.searchParams.set('limit', '1');
             if (token) listUrl.searchParams.set('token', token);
-
             const list = await std(listUrl.toString()) as { items: Array<{ id: number; tilesize?: number; encoding?: string }> };
             if (!list.items.length) return null;
-
-            const terrain = list.items[0];
-            const terrainUrl = stdurl(`/api/basemap/${terrain.id}/tiles`);
-            if (token) terrainUrl.searchParams.set('token', token);
-
             const sourceId = '__terrain__';
-            if (!mapStore.map.getSource(sourceId)) {
-                // Hand MapLibre the TileJSON *url* and let it fetch and parse the
-                // document itself, exactly as mapStore.addTerrain() does for 3D.
-                //
-                // This previously fetched the TileJSON here and spread it into
-                // the source spec. MapLibre validates source specs and rejects
-                // unknown properties, and CloudTAK's TileJSON carries several -
-                // `tilejson`, `version`, `name`, `description`, `scheme`,
-                // `center` and CloudTAK's own `actions`. Style.addSource()
-                // returns early when validation fails, so the source was never
-                // created; addLayers() then hit its `getSource` guard and
-                // skipped every hillshade layer. Silent, because the validation
-                // errors only surface as `error` events on the map.
-                //
-                // That is the whole reason 3D terrain worked while 2D
-                // hillshading did not: addTerrain() was already passing a url.
-                const source: {
-                    type: 'raster-dem';
-                    url: string;
-                    tileSize?: number;
-                    encoding?: 'mapbox' | 'terrarium';
-                } = {
-                    type: 'raster-dem',
-                    url: String(terrainUrl)
-                };
-
-                if (terrain.tilesize) source.tileSize = terrain.tilesize;
-                if (terrain.encoding === 'mapbox' || terrain.encoding === 'terrarium') {
-                    source.encoding = terrain.encoding;
-                }
-
-                mapStore.map.addSource(sourceId, source);
-            }
-
+            Overlay.addTerrainSource(mapStore, sourceId, list.items[0], token);
             return sourceId;
         } catch (err) {
             console.warn('Could not load terrain source for hillshading:', err);
             return null;
         }
     }
-
+    /** Add a raster-dem basemap to the map as a bare source, without enabling 3D terrain */
+    private static addTerrainSource(
+        mapStore: ReturnType<typeof useMapStore>,
+        sourceId: string,
+        terrain: { id: number; tilesize?: number; encoding?: string },
+        token: string | null | undefined,
+    ): void {
+        if (mapStore.map.getSource(sourceId)) return;
+        const terrainUrl = stdurl(`/api/basemap/${terrain.id}/tiles`);
+        if (token) terrainUrl.searchParams.set('token', token);
+        // Hand MapLibre the TileJSON *url* and let it fetch and parse the
+        // document itself, exactly as mapStore.addTerrain() does for 3D.
+        //
+        // This previously fetched the TileJSON here and spread it into
+        // the source spec. MapLibre validates source specs and rejects
+        // unknown properties, and CloudTAK's TileJSON carries several -
+        // `tilejson`, `version`, `name`, `description`, `scheme`,
+        // `center` and CloudTAK's own `actions`. Style.addSource()
+        // returns early when validation fails, so the source was never
+        // created; addLayers() then hit its `getSource` guard and
+        // skipped every hillshade layer. Silent, because the validation
+        // errors only surface as `error` events on the map.
+        //
+        // That is the whole reason 3D terrain worked while 2D
+        // hillshading did not: addTerrain() was already passing a url.
+        const source: {
+            type: 'raster-dem';
+            url: string;
+            tileSize?: number;
+            encoding?: 'mapbox' | 'terrarium';
+        } = {
+            type: 'raster-dem',
+            url: String(terrainUrl)
+        };
+        if (terrain.tilesize) source.tileSize = terrain.tilesize;
+        if (terrain.encoding === 'mapbox' || terrain.encoding === 'terrarium') {
+            source.encoding = terrain.encoding;
+        }
+        mapStore.map.addSource(sourceId, source);
+    }
+    /**
+     * Source for this overlay's `__terrain__` hillshade layers: the terrain assigned to its basemap
+     * if there is one, otherwise the shared default
+     */
+    private async terrainSourceFor(mapStore: ReturnType<typeof useMapStore>): Promise<string | null> {
+        const assigned = this.mode === 'basemap' || this.mode === 'overlay'
+            ? terrainIdForBasemap(mapStore.terrainByBasemap, this.mode_id)
+            : null;
+        return (assigned ? await Overlay.ensureTerrainSource(mapStore, assigned) : null)
+            ?? await Overlay.ensureTerrainSource(mapStore);
+    }
     async addLayers(): Promise<void> {
         const mapStore = useMapStore();
 
@@ -366,9 +403,9 @@ export default class Overlay {
             // If no terrain source is available yet, skip the layer — it will be
             // re-attempted when a raster-dem source is added to the map.
             if (layerSource === '__terrain__') {
-                const terrainId = await Overlay.ensureTerrainSource(mapStore);
-                if (!terrainId) continue;
-                layerSource = terrainId;
+                const terrainSource = await this.terrainSourceFor(mapStore);
+                if (!terrainSource) continue;
+                layerSource = terrainSource;
             }
 
             // Skip layers whose source isn't loaded yet (e.g. a hillshade layer
@@ -394,9 +431,9 @@ export default class Overlay {
 
             let layerSource: string | undefined = l.source;
             if (layerSource === '__terrain__') {
-                const terrainId = await Overlay.ensureTerrainSource(mapStore);
-                if (!terrainId) continue;
-                layerSource = terrainId;
+                const terrainSource = await this.terrainSourceFor(mapStore);
+                if (!terrainSource) continue;
+                layerSource = terrainSource;
             }
             // Skip layers that were deferred above (source not yet loaded)
             if (layerSource && !mapStore.map.getSource(layerSource)) continue;
@@ -415,6 +452,7 @@ export default class Overlay {
         if (this.mode === 'basemap') {
             mapStore.updateBackground();
             await mapStore.updateAttribution();
+            await mapStore.syncTerrain();
         }
 
         this.removeHoverListeners();
@@ -534,6 +572,10 @@ export default class Overlay {
             }
         }
 
+        // A basemap or overlay can bring its own sprite sheet. Register it before the layers so the
+        // icons they name are there on the first render.
+        const sprite = this.isTiled() ? spriteFromTileJSON(this.tilejson) : null;
+        if (sprite) await ensureSprite(mapStore.map, sprite);
         const display_text = (await ProfileConfig.get('display_text'))?.value;
         const display_icon_rotation = (await ProfileConfig.get('display_icon_rotation'))?.value;
 
@@ -816,6 +858,7 @@ export default class Overlay {
         if (this.mode === 'basemap') {
             mapStore.updateBackground();
             await mapStore.updateAttribution();
+            await mapStore.syncTerrain();
         }
 
         if (changed) {

@@ -793,6 +793,8 @@ export interface paths {
                             type?: string;
                             format?: string;
                             sprite?: string;
+                            /** @description This is a custom attribute and not in the original TileJSON spec: the prefix MapLibre gives the sprite's images */
+                            spriteId?: string;
                             glyphs?: string;
                             vector_layers?: {
                                 id: string;
@@ -3850,6 +3852,10 @@ export interface paths {
                             "map::basemap"?: null | number;
                             /** @description Default Terrain (raster-dem) Basemap for New Users */
                             "map::terrain"?: null | number;
+                            /** @description Terrain (raster-dem) Basemap per Basemap, as { "<basemap id>": <terrain basemap id> }. Basemaps without an entry use the Default Terrain */
+                            "map::terrain::by-basemap"?: null | {
+                                [key: string]: number;
+                            };
                             /** @description Favourite Basemaps (1-3) shown at the top of the Basemap Menu */
                             "map::basemap::favs"?: null | {
                                 /** @description Basemap ID */
@@ -4127,6 +4133,10 @@ export interface paths {
                         "map::basemap"?: null | number;
                         /** @description Default Terrain (raster-dem) Basemap for New Users */
                         "map::terrain"?: null | number;
+                        /** @description Terrain (raster-dem) Basemap per Basemap, as { "<basemap id>": <terrain basemap id> }. Basemaps without an entry use the Default Terrain */
+                        "map::terrain::by-basemap"?: null | {
+                            [key: string]: number;
+                        };
                         /** @description Favourite Basemaps (1-3) shown at the top of the Basemap Menu */
                         "map::basemap::favs"?: null | {
                             /** @description Basemap ID */
@@ -4329,6 +4339,10 @@ export interface paths {
                             "map::basemap"?: null | number;
                             /** @description Default Terrain (raster-dem) Basemap for New Users */
                             "map::terrain"?: null | number;
+                            /** @description Terrain (raster-dem) Basemap per Basemap, as { "<basemap id>": <terrain basemap id> }. Basemaps without an entry use the Default Terrain */
+                            "map::terrain::by-basemap"?: null | {
+                                [key: string]: number;
+                            };
                             /** @description Favourite Basemaps (1-3) shown at the top of the Basemap Menu */
                             "map::basemap::favs"?: null | {
                                 /** @description Basemap ID */
@@ -56355,6 +56369,8 @@ export interface paths {
                                     tiles: string[];
                                     bounds?: number[];
                                     center?: number[];
+                                    sprite?: string;
+                                    spriteId?: string;
                                     vector_layers?: {
                                         id: string;
                                         fields?: {
@@ -56539,6 +56555,8 @@ export interface paths {
                                 tiles: string[];
                                 bounds?: number[];
                                 center?: number[];
+                                sprite?: string;
+                                spriteId?: string;
                                 vector_layers?: {
                                     id: string;
                                     fields?: {
@@ -56948,6 +56966,8 @@ export interface paths {
                                 tiles: string[];
                                 bounds?: number[];
                                 center?: number[];
+                                sprite?: string;
+                                spriteId?: string;
                                 vector_layers?: {
                                     id: string;
                                     fields?: {
@@ -57130,6 +57150,8 @@ export interface paths {
                                 tiles: string[];
                                 bounds?: number[];
                                 center?: number[];
+                                sprite?: string;
+                                spriteId?: string;
                                 vector_layers?: {
                                     id: string;
                                     fields?: {

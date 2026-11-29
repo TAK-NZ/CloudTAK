@@ -99,6 +99,8 @@ import { server, std, stdurl } from '../../../../std.ts';
 import { fetchBasemapTileJSON } from '../../../../utils/tilejson.ts';
 import type { TileJSON } from '../../../../types.ts';
 import ProfileConfig from '../../../../base/profile.ts';
+import Config from '../../../../base/config.ts';
+import { spriteFieldsError, readSpriteFields, terrainIdForBasemap, withTerrain } from '../../../../utils/basemap-config.ts';
 import BasemapTypeSelector from './TypeSelector.vue';
 import {
     BasemapModes,
@@ -140,6 +142,8 @@ const errors = ref<BasemapErrors>({ name: '', url: '' });
 const mode = ref<BasemapSourceType | null>(null);
 const vectorLayers = ref<VectorLayerDescriptor[]>([]);
 const editing = ref<EditingBasemap>(blankEditing());
+// What the basemap held when it was opened, to tell what changed on save
+const original = ref({ tilejson: '', terrain: null as number | null });
 
 const activeMode = computed(() => mode.value ? BasemapModes[mode.value] : null);
 const ready = computed(() => !!activeMode.value && activeMode.value.ready(editing.value, props.basemap.id));
@@ -197,6 +201,15 @@ async function fetchBasemap(basemapId: number): Promise<void> {
         if (typeof res.data === 'string') throw new Error('Unexpected basemap download response');
 
         editing.value = normalizeEditing(res.data as BasemapListItem);
+        const stored = (res.data as BasemapListItem).tilejson;
+        original.value = { tilejson: typeof stored === 'string' ? stored : '', terrain: null };
+        if (isSystemAdmin.value && !res.data.username && !editing.value.overlay) {
+            // Straight from the server: the cached copy can be a day old
+            const cfg = await Config.refresh(['map::terrain::by-basemap']);
+            const terrain = terrainIdForBasemap(cfg['map::terrain::by-basemap'], basemapId);
+            editing.value.terrain = terrain;
+            original.value.terrain = terrain;
+        }
         mode.value = resolveMode(editing.value.url, res.data.protocol);
 
         vectorLayers.value = [];
@@ -220,11 +233,21 @@ async function save(): Promise<void> {
 
     loading.value = true;
     try {
+        const sprite = readSpriteFields(editing.value.tilejson);
+        const spriteError = spriteFieldsError(sprite.sprite, sprite.spriteId);
+        if (spriteError) throw new Error(spriteError);
+
         const body = toBasemapBody(editing.value, protocol, scope.value);
 
-        if (props.basemap.id) {
+        // An emptied tilejson is left out of the body, which would keep the stored sprite
+        if (props.basemap.id && original.value.tilejson && !editing.value.tilejson.trim().length) {
+            body.tilejson = '';
+        }
+
+        let basemapId = props.basemap.id;
+        if (basemapId) {
             const res = await server.PATCH('/api/basemap/{:basemapid}', {
-                params: { path: { ':basemapid': props.basemap.id } },
+                params: { path: { ':basemapid': basemapId } },
                 body,
             });
 
@@ -233,7 +256,10 @@ async function save(): Promise<void> {
             const res = await server.POST('/api/basemap', { body });
 
             if (res.error) throw new Error(res.error.message);
+            basemapId = res.data.id;
         }
+
+        await saveTerrain(basemapId);
 
         emit('close');
     } finally {
@@ -241,6 +267,23 @@ async function save(): Promise<void> {
     }
 }
 
+/** Write the terrain assignment to the map::terrain::by-basemap setting if it changed */
+async function saveTerrain(basemapId: number): Promise<void> {
+    if (!isSystemAdmin.value) return;
+    // Only server basemaps can be assigned a terrain, and only basemaps, not overlays
+    const wanted = scope.value === 'server' && !editing.value.overlay && editing.value.type === 'vector'
+        ? editing.value.terrain
+        : null;
+    if (wanted === original.value.terrain) return;
+    // Re-read the setting so a change made elsewhere since the modal opened is kept
+    const cfg = await Config.refresh(['map::terrain::by-basemap']);
+    const next = withTerrain(cfg['map::terrain::by-basemap'], basemapId, wanted);
+    const res = await server.PUT('/api/config', {
+        body: { 'map::terrain::by-basemap': Object.keys(next).length ? next : null },
+    });
+    if (res.error) throw new Error(`The basemap was saved but its terrain was not: ${res.error.message}`);
+    await Config.refresh(['map::terrain::by-basemap']);
+}
 async function deleteBasemap(): Promise<void> {
     const basemapId = props.basemap.id;
     if (basemapId === undefined) throw new Error('Missing basemap id');

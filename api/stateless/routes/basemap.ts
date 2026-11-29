@@ -10,7 +10,7 @@ import type ConfigStateless from '../config.js';
 import { Response } from 'express';
 import stream2buffer from '../lib/stream.js';
 import bboxPolygon from '@turf/bbox-polygon';
-import { Param } from '@openaddresses/batch-generic';
+import { Param, GenerateUpsert } from '@openaddresses/batch-generic';
 import { sql } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import { validateTemplate, renderTemplate } from '../../common/style.js';
@@ -24,6 +24,7 @@ import { toEnum, Basemap_Format, Basemap_Protocol, Basemap_Scheme, Basemap_Type,
 import { EsriBase, EsriProxyLayer } from '../lib/esri.js';
 import { isWMTSCapabilities, isWMSCapabilities, parseWMTSCapabilities } from '../lib/wmts.js';
 import { isEsriLayerURL } from '../lib/tilejson.js';
+import { validateSpriteConfig } from '../lib/basemap-sprite.js';
 import { isSafeUrl } from '@tak-ps/node-safeurl';
 import * as Default from '../lib/limits.js';
 
@@ -68,6 +69,11 @@ function augmentBasemap<T extends BasemapListRow>(basemap: T) {
         center: basemap.center ?? undefined,
         actions: fromProtocol(basemap.protocol, basemap).actions(),
     };
+}
+
+/** Hostnames the sprite URL may use, or null to skip the check under test */
+function spriteHostCheck(config: ConfigStateless): Set<string> | null {
+    return process.env.StackName === 'test' ? null : config.tileOriginHostnames;
 }
 
 async function listChildren(
@@ -598,6 +604,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             fromProtocol(req.body.protocol).isValidURL(req.body.url);
 
+            validateSpriteConfig(req.body.tilejson, {
+                admin: user.access === AuthUserAccess.ADMIN || !!user.impersonate,
+                trustedHostnames: spriteHostCheck(config),
+            });
+
             if (req.body.title) validateTemplate(req.body.title);
 
             if (req.body.protocol === Basemap_Protocol.MapServer && !req.body.type) {
@@ -736,6 +747,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             if (req.body.url) fromProtocol(req.body.protocol ?? existing.protocol).isValidURL(req.body.url);
+
+            validateSpriteConfig(req.body.tilejson, {
+                admin: user.access === AuthUserAccess.ADMIN || !!user.impersonate,
+                existing: existing.tilejson,
+                trustedHostnames: spriteHostCheck(config),
+            });
 
             if (req.body.title) validateTemplate(req.body.title);
 
@@ -1145,6 +1162,24 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if ((basemapFavs.value || []).some(fav => fav.id === basemap.id)) {
                 throw new Err(400, null, 'Cannot delete favourite basemap');
+            }
+
+            const terrainByBasemap = await config.models.Setting.typed('map::terrain::by-basemap', null);
+            const terrainMap = { ...(terrainByBasemap.value || {}) };
+            if (Object.values(terrainMap).includes(basemap.id)) {
+                throw new Err(400, null, 'Cannot delete a terrain basemap that is assigned to another basemap');
+            }
+            if (String(basemap.id) in terrainMap) {
+                // The basemap's own terrain assignment goes with it
+                delete terrainMap[String(basemap.id)];
+                if (Object.keys(terrainMap).length) {
+                    await config.models.Setting.generate({
+                        key: 'map::terrain::by-basemap',
+                        value: JSON.stringify(terrainMap),
+                    }, { upsert: GenerateUpsert.UPDATE });
+                } else {
+                    await config.models.Setting.delete('map::terrain::by-basemap');
+                }
             }
 
             await config.models.Basemap.delete(req.params.basemapid);

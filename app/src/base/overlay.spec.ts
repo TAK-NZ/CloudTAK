@@ -57,6 +57,7 @@ const fakeMapStore = {
     map: fakeMap,
     updateBackground: vi.fn(),
     updateAttribution: vi.fn(async () => {}),
+    syncTerrain: vi.fn(async () => {}),
 };
 
 vi.mock('../stores/map.ts', () => ({ useMapStore: () => fakeMapStore }));

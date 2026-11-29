@@ -48,6 +48,7 @@ function fakeMap() {
         removeImage: (id: string) => { removed.push(id); images.delete(id); },
         getImage: (id: string) => images.get(id),
         listImages: () => [...images.keys()],
+        getSprite: () => [{ id: 'default', url: 'https://example.com/default' }],
     };
 
     return map as unknown as MapLibreMap & typeof map;
@@ -66,6 +67,22 @@ beforeEach(() => {
 });
 
 describe('IconManager missing image resolver', () => {
+    it('leaves images of a sprite registered on the map to MapLibre', async () => {
+        const map = fakeMap();
+        map.getSprite = () => [
+            { id: 'default', url: 'https://example.com/default' },
+            { id: 'my-sprite', url: 'https://example.com/sprites' },
+        ];
+        const manager = new IconManager(map);
+        await manager.resolve('my-sprite:bus');
+        expect(Icon.get).not.toHaveBeenCalled();
+        expect(Icon.fetchRemote).not.toHaveBeenCalled();
+        expect(map.hasImage('my-sprite:bus')).toBe(false);
+        // An id from an iconset that is not a registered sprite still goes to the iconset lookup
+        Icon.fetchRemote.mockResolvedValue(undefined);
+        await manager.resolve('set:bus');
+        expect(map.hasImage('set:bus')).toBe(true);
+    });
     it('registers a placeholder immediately and swaps in the icon once the fetch completes', async () => {
         const map = fakeMap();
         const manager = new IconManager(map);

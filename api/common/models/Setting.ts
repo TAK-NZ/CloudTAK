@@ -27,14 +27,14 @@ function coerceRawValue<K extends keyof FullConfigType>(key: K, raw: string): Fu
 
     if (schema.type === 'boolean') return (raw === 'true') as FullConfigType[K];
     if (schema.type === 'integer' || schema.type === 'number') return Number(raw) as FullConfigType[K];
-    if (schema.type === 'array') return parseJSONSetting(key, raw);
+    if (schema.type === 'array' || schema.type === 'object') return parseJSONSetting(key, raw);
 
     // Handle union types e.g. Type.Union([Type.Null(), Type.Integer()])
     if (Array.isArray(schema.anyOf)) {
         const hasNumber = schema.anyOf.some(s => s.type === 'integer' || s.type === 'number');
         if (hasNumber) return Number(raw) as FullConfigType[K];
-        const hasArray = schema.anyOf.some(s => s.type === 'array');
-        if (hasArray) return parseJSONSetting(key, raw);
+        const hasStructure = schema.anyOf.some(s => s.type === 'array' || s.type === 'object');
+        if (hasStructure) return parseJSONSetting(key, raw);
     }
 
     return raw as FullConfigType[K];

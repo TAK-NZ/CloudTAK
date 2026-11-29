@@ -123,6 +123,8 @@ export const TileJSON = Type.Object({
     format: Type.Optional(Type.String()),
     // sprite and glyphs are standard MapLibre style properties — optional since not all basemaps need them
     sprite: Type.Optional(Type.String()),
+    // This is a custom attribute and not in the original TileJSON spec: the prefix MapLibre gives the sprite's images
+    spriteId: Type.Optional(Type.String()),
     glyphs: Type.Optional(Type.String()),
     vector_layers: Type.Optional(Type.Array(TileJSON_VectorLayer)),
     legend: Type.Optional(Type.Array(Type.Object({
@@ -947,6 +949,9 @@ export const FullConfig = Type.Object({
     'map::zoom': Type.Number({ description: 'Default Map Zoom Level', minimum: 0, maximum: 20 }),
     'map::basemap': Type.Union([Type.Null(), Type.Integer()], { description: 'Default Basemap for New Users' }),
     'map::terrain': Type.Union([Type.Null(), Type.Integer()], { description: 'Default Terrain (raster-dem) Basemap for New Users' }),
+    'map::terrain::by-basemap': Type.Union([Type.Null(), Type.Record(Type.String(), Type.Integer())], {
+        description: 'Terrain (raster-dem) Basemap per Basemap, as { "<basemap id>": <terrain basemap id> }. Basemaps without an entry use the Default Terrain',
+    }),
     'map::basemap::favs': Type.Union([Type.Null(), Type.Array(Type.Object({
         id: Type.Integer({ description: 'Basemap ID' }),
         name: Type.String({ description: 'Basemap Name' }),

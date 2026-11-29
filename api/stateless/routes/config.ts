@@ -8,6 +8,7 @@ import type ConfigStateless from '../config.js';
 import { FullConfig } from '../../common/types.js';
 import { CoordinateSystem, coordinateSystems, isCoordinateMode } from '../../common/coordinate-systems.js';
 import { FullConfigDefaults } from '../../common/defaults.js';
+import { Basemap_Type } from '../../common/enums.js';
 import { vpcAddresses } from '../lib/aws/lambda.js';
 import process from 'node:process';
 
@@ -44,6 +45,7 @@ export const UserConfigKeys: (keyof Static<typeof FullConfig>)[] = [
     'map::basemap',
     'map::basemap::favs',
     'map::terrain',
+    'map::terrain::by-basemap',
     'group::Yellow',
     'group::Cyan',
     'group::Green',
@@ -159,6 +161,36 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 }
             }
 
+            const terrainByBasemap = req.body['map::terrain::by-basemap'];
+            if (terrainByBasemap !== undefined && terrainByBasemap !== null) {
+                for (const [key, terrainId] of Object.entries(terrainByBasemap)) {
+                    if (!/^[1-9][0-9]*$/.test(key)) {
+                        throw new Err(400, null, `Terrain mapping key "${key}" is not a Basemap ID`);
+                    }
+                    if (Number(key) === terrainId) {
+                        throw new Err(400, null, `Basemap ${key} cannot be its own terrain`);
+                    }
+                    let basemap;
+                    let terrain;
+                    try {
+                        basemap = await config.models.Basemap.from(Number(key));
+                    } catch (err) {
+                        throw new Err(400, err instanceof Error ? err : new Error(String(err)), `Basemap (${key}) does not exist`);
+                    }
+                    try {
+                        terrain = await config.models.Basemap.from(terrainId);
+                    } catch (err) {
+                        throw new Err(400, err instanceof Error ? err : new Error(String(err)), `Terrain Basemap (${terrainId}) does not exist`);
+                    }
+                    // The setting is server wide and readable by every user
+                    if (basemap.username || terrain.username) {
+                        throw new Err(400, null, 'Terrain mappings must use Server Basemaps');
+                    }
+                    if (terrain.type !== Basemap_Type.TERRAIN) {
+                        throw new Err(400, null, `Terrain Basemap (${terrainId}) must have the raster-dem type`);
+                    }
+                }
+            }
             if (req.body['map::basemap::favs'] !== undefined && req.body['map::basemap::favs'] !== null) {
                 for (const fav of req.body['map::basemap::favs']) {
                     let basemap;

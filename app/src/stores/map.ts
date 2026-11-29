@@ -52,6 +52,8 @@ import Config from '../base/config.ts';
 import { isNativePlatform, whenForegrounded } from '../utils/capacitor.ts';
 import { ssoLogoutRedirect } from '../utils/native-sso.ts';
 import { withTimeout } from '../utils/async.ts';
+import { activeTerrainId } from '../utils/basemap-config.ts';
+import type { TerrainByBasemap } from '../utils/basemap-config.ts';
 import { CameraFollower } from '../utils/camera-follower.ts';
 import { db, suspendDatabase, resumeDatabase, liveQuery } from '../database.ts';
 import { serializeWorkerBootConfig } from '../utils/worker-boot.ts';
@@ -227,6 +229,10 @@ export const useMapStore = defineStore('cloudtak', {
 
         mission: Subscription | undefined;
         terrainEnabled: boolean;
+        /** Terrain (raster-dem) basemap per basemap id, from the map::terrain::by-basemap setting */
+        terrainByBasemap: TerrainByBasemap;
+        /** Source id of the terrain assigned to the visible basemap, null when the default terrain applies */
+        terrainOverrideSource: string | null;
         container?: HTMLElement;
         hasSnapping: boolean;
         hasNoChannels: boolean;
@@ -309,6 +315,8 @@ export const useMapStore = defineStore('cloudtak', {
             orientOnHeading: true,
             locationPending: false,
             terrainEnabled: false,
+            terrainByBasemap: {},
+            terrainOverrideSource: null,
             hasNoChannels: false,
             offlineTiles: new Set<string>(),
             channelChange: false,
@@ -981,6 +989,22 @@ export const useMapStore = defineStore('cloudtak', {
                     }
                 }
             }
+        },
+        /**
+         * Use the terrain assigned to the visible basemap for 3D terrain and hillshade, or go back to
+         * the default terrain when it has none. 3D stays on or off as the user left it: the terrain
+         * toggle still belongs to the raster-dem overlay, only the source it draws changes.
+         */
+        syncTerrain: async function(): Promise<void> {
+            if (!this._map) return;
+            const assigned = activeTerrainId(
+                this.terrainByBasemap,
+                OverlayManager.visible('basemap').map((overlay) => overlay.mode_id),
+            );
+            const source = assigned ? await Overlay.ensureTerrainSource(this, assigned) : null;
+            if (source === this.terrainOverrideSource) return;
+            this.terrainOverrideSource = source;
+            this.terrainOverlay()?.applyTerrain();
         },
         terrainOverlay: function(): Overlay | undefined {
             return OverlayManager.loaded.find((overlay) => overlay.type === 'raster-dem' && !overlay._destroyed);
@@ -1663,7 +1687,8 @@ export const useMapStore = defineStore('cloudtak', {
                     'map::pitch',
                     'map::bearing',
                     'map::basemap',
-                    'map::basemap::favs'
+                    'map::basemap::favs',
+                    'map::terrain::by-basemap'
                 ], {
                     defaults: {
                         'map::center': '-100,40',
@@ -1671,9 +1696,11 @@ export const useMapStore = defineStore('cloudtak', {
                         'map::pitch': 0,
                         'map::bearing': 0,
                         'map::basemap': null,
-                        'map::basemap::favs': null
+                        'map::basemap::favs': null,
+                        'map::terrain::by-basemap': null
                     }
                 });
+                this.terrainByBasemap = cfg['map::terrain::by-basemap'] ?? {};
 
                 initCenter = String(cfg['map::center']);
                 initZoom = Number(cfg['map::zoom']);
@@ -2087,6 +2114,8 @@ export const useMapStore = defineStore('cloudtak', {
             // basemap stays unpainted until the user reselects the basemap,
             // which goes through update() and repaints it.
             this.updateBackground();
+            // Likewise the terrain assigned to the visible basemap needs `loaded`
+            await this.syncTerrain();
 
             OverlayManager.appendLoaded(await Overlay.internal({
                 id: -1,

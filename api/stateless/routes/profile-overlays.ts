@@ -31,6 +31,8 @@ const OverlayTileJSON = Type.Object({
     tiles: Type.Array(Type.String()),
     bounds: Type.Optional(Type.Array(Type.Number())),
     center: Type.Optional(Type.Array(Type.Number())),
+    sprite: Type.Optional(Type.String()),
+    spriteId: Type.Optional(Type.String()),
     vector_layers: Type.Optional(Type.Array(Type.Object({
         id: Type.String(),
         fields: Type.Optional(Type.Record(Type.String(), Type.Unknown())),

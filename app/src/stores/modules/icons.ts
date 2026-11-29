@@ -27,6 +27,7 @@ import IconsetManager from '../../base/iconset.ts';
 import Sprite from '../../base/sprite.ts';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { isMilsymIcon, symbolCanvas } from '../../utils/milsymbol.ts';
+import { isSpriteImage } from '../../utils/overlay-sprite.ts';
 
 /** Longest edge (px) of a rasterized SVG iconset icon; the source aspect ratio is preserved. */
 const SVG_RENDER_SIZE = 32;
@@ -220,7 +221,7 @@ export default class IconManager {
             // (Amazon Location) are loaded by MapLibre
             // itself. Routing them to loadIconsetImage would look for a Dexie
             // iconset with that name, which does not exist.
-            if (!NAMED_SPRITE_PREFIXES.some((prefix) => id.startsWith(prefix))) {
+            if (!NAMED_SPRITE_PREFIXES.some((prefix) => id.startsWith(prefix)) && !isSpriteImage(this.map, id)) {
                 await this.loadIconsetImage(id);
             }
         }

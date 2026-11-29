@@ -571,6 +571,20 @@ masked a real hillshade bug.
 
 See [`README-SPRITE-DUPLICATE.md`](README-SPRITE-DUPLICATE.md).
 
+### Sprite and terrain per basemap
+
+`api/stateless/lib/basemap-sprite.ts`, `api/stateless/routes/{basemap,config,profile-overlays}.ts`,
+`app/src/utils/{basemap-config,overlay-sprite}.ts`, `app/src/base/overlay-class.ts`,
+`app/src/stores/map.ts`, `app/src/stores/modules/icons.ts`
+
+A basemap can carry its own sprite (`sprite` and `spriteId` in its `tilejson` column) and name the
+raster-dem basemap that 3D terrain and hillshade use while it is shown (setting
+`map::terrain::by-basemap`). No migration. `Overlay.init()` registers the sprite with
+`map.addSprite()`, and `mapStore.syncTerrain()` swaps the terrain source when the visible basemap
+changes. The API's `OverlayTileJSON` response schema had to list `sprite` and `spriteId`, because it
+strips unlisted keys. `Setting.typed()` now also parses object-valued settings. Setup and rules are in
+[`BASEMAP-SPRITE-TERRAIN.md`](../BASEMAP-SPRITE-TERRAIN.md).
+
 ### Hillshade and terrain sources
 
 `api/stateless/lib/interface-basemap.ts`, `app/src/base/overlay-class.ts`
