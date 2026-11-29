@@ -20,7 +20,7 @@ import {
     type OverlayTileJSON
 } from '../stores/modules/tilejson.ts';
 import { ensureSprite } from '../utils/overlay-sprite.ts';
-import { spriteFromTileJSON, terrainIdForBasemap } from '../utils/basemap-config.ts';
+import { spriteFromTileJSON, terrainIdForBasemap, terrainTileJSONId } from '../utils/basemap-config.ts';
 import { useMapStore } from '../stores/map.js';
 import ProfileConfig from './profile.ts';
 import { FeatureVisibility } from '../stores/modules/feature-visibility.ts';
@@ -300,7 +300,7 @@ export default class Overlay {
                     console.warn(`Basemap ${terrainId} is not a raster-dem basemap, ignoring it as terrain`);
                     return null;
                 }
-                Overlay.addTerrainSource(mapStore, sourceId, terrain, token);
+                Overlay.addTerrainSource(mapStore, sourceId, terrain);
                 return sourceId;
             } catch (err) {
                 console.warn(`Could not load terrain basemap ${terrainId}:`, err);
@@ -324,7 +324,7 @@ export default class Overlay {
             const list = await std(listUrl.toString()) as { items: Array<{ id: number; tilesize?: number; encoding?: string }> };
             if (!list.items.length) return null;
             const sourceId = '__terrain__';
-            Overlay.addTerrainSource(mapStore, sourceId, list.items[0], token);
+            Overlay.addTerrainSource(mapStore, sourceId, list.items[0]);
             return sourceId;
         } catch (err) {
             console.warn('Could not load terrain source for hillshading:', err);
@@ -336,26 +336,15 @@ export default class Overlay {
         mapStore: ReturnType<typeof useMapStore>,
         sourceId: string,
         terrain: { id: number; tilesize?: number; encoding?: string },
-        token: string | null | undefined,
     ): void {
         if (mapStore.map.getSource(sourceId)) return;
-        const terrainUrl = stdurl(`/api/basemap/${terrain.id}/tiles`);
-        if (token) terrainUrl.searchParams.set('token', token);
-        // Hand MapLibre the TileJSON *url* and let it fetch and parse the
-        // document itself, exactly as mapStore.addTerrain() does for 3D.
-        //
-        // This previously fetched the TileJSON here and spread it into
-        // the source spec. MapLibre validates source specs and rejects
-        // unknown properties, and CloudTAK's TileJSON carries several -
-        // `tilejson`, `version`, `name`, `description`, `scheme`,
-        // `center` and CloudTAK's own `actions`. Style.addSource()
-        // returns early when validation fails, so the source was never
-        // created; addLayers() then hit its `getSource` guard and
-        // skipped every hillshade layer. Silent, because the validation
-        // errors only surface as `error` events on the map.
-        //
-        // That is the whole reason 3D terrain worked while 2D
-        // hillshading did not: addTerrain() was already passing a url.
+        // Tiles come through the cloudtak-tilejson protocol, as for every overlay: it asks the tile
+        // server for the basemap's TileJSON and stamps the session token on the tile URLs.
+        // The API has no /api/basemap/<id>/tiles route to hand MapLibre directly. The entry id is
+        // negative and offset so it cannot meet a profile overlay id or the internal overlays.
+        const entryId = terrainTileJSONId(terrain.id);
+        setOverlayTileJSON(entryId, { url: `/api/basemap/${terrain.id}/tiles`, tilejson: null });
+        const terrainUrl = tileJSONSourceUrl(entryId);
         const source: {
             type: 'raster-dem';
             url: string;
@@ -363,7 +352,7 @@ export default class Overlay {
             encoding?: 'mapbox' | 'terrarium';
         } = {
             type: 'raster-dem',
-            url: String(terrainUrl)
+            url: terrainUrl
         };
         if (terrain.tilesize) source.tileSize = terrain.tilesize;
         if (terrain.encoding === 'mapbox' || terrain.encoding === 'terrarium') {

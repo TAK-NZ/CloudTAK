@@ -132,3 +132,12 @@ export function withTerrain(
     else next[String(basemapId)] = terrainId;
     return next;
 }
+
+/**
+ * Id of the TileJSON entry that serves a terrain basemap's tiles. Overlay entries use the profile
+ * overlay id, and the internal overlays use small negative ids, so a terrain basemap gets an id
+ * far below both.
+ */
+export function terrainTileJSONId(basemapId: number): number {
+    return -1_000_000 - basemapId;
+}

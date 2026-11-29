@@ -53,9 +53,10 @@ const mapStore = {
 vi.mock('../stores/map.ts', () => ({ useMapStore: () => mapStore }));
 vi.mock('../stores/map.js', () => ({ useMapStore: () => mapStore }));
 vi.mock('../stores/modules/feature-visibility.ts', () => ({ FeatureVisibility: { applyToOverlay: vi.fn(async () => {}) } }));
+const { setOverlayTileJSON } = vi.hoisted(() => ({ setOverlayTileJSON: vi.fn() }));
 vi.mock('../stores/modules/tilejson.ts', () => ({
     registerTileJSONProtocol: vi.fn(),
-    setOverlayTileJSON: vi.fn(),
+    setOverlayTileJSON,
     clearOverlayTileJSON: vi.fn(),
     tileJSONSourceUrl: (id: number) => `cloudtak-tilejson://${id}`,
 }));
@@ -142,10 +143,12 @@ describe('Overlay.ensureTerrainSource', () => {
         expect(source).toBe('__terrain__:9');
         expect(map.getSource('__terrain__:9')).toEqual({
             type: 'raster-dem',
-            url: 'https://cloudtak.test/api/basemap/9/tiles?token=tok',
+            url: 'cloudtak-tilejson://-1000009',
             tileSize: 256,
             encoding: 'terrarium',
         });
+        // The protocol fetches the TileJSON from the tile server and stamps the token on it
+        expect(setOverlayTileJSON).toHaveBeenCalledWith(-1000009, { url: '/api/basemap/9/tiles', tilejson: null });
     });
 
     it('reuses a source it already registered', async () => {
