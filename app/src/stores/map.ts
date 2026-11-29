@@ -1635,6 +1635,21 @@ export const useMapStore = defineStore('cloudtak', {
                 id: 'freenauticalchart',
                 url: 'https://tiles.openwaters.io/seamap/sprites/freenauticalchart'
             });
+            // Amazon Location map symbols (POI icons, road shields). Same
+            // approach again: the sprite host sends Access-Control-Allow-Origin
+            // and needs no API key, so maps.geo.ap-southeast-2.api.aws must be
+            // listed in CLOUDTAK_TILE_ORIGINS for the CSP. The Standard and
+            // Hybrid styles and their Light and Dark schemes each have their own
+            // sprite sheet, so each has its own id; the matching style layers in
+            // config/AWS_Vector_Map_Styles reference 'aws-<style>-<scheme>:<name>'.
+            for (const awsStyle of ['Standard', 'Hybrid']) {
+                for (const scheme of ['Light', 'Dark']) {
+                    sprites.push({
+                        id: `aws-${awsStyle.toLowerCase()}-${scheme.toLowerCase()}`,
+                        url: `https://maps.geo.ap-southeast-2.api.aws/v2/styles/4_1_0-beta_1/${awsStyle}/${scheme}/Default/sprites/sprites`
+                    });
+                }
+            }
 
             let initCenter = '-100,40';
             let initZoom = 4;

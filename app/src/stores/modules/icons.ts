@@ -39,6 +39,15 @@ const SVG_RENDER_SIZE = 32;
  */
 const SPRITE_PROTOCOL = 'cloudtak-sprite';
 let spriteProtocolRegistered = false;
+/** Image id prefixes of named sprites that MapLibre loads itself (see map.ts) */
+const NAMED_SPRITE_PREFIXES = [
+    'linz-topographic:',
+    'freenauticalchart:',
+    'aws-standard-light:',
+    'aws-standard-dark:',
+    'aws-hybrid-light:',
+    'aws-hybrid-dark:',
+];
 
 /** Atlas worker calls that rehydrate the Dexie icon cache and report what changed */
 export interface IconSync {
@@ -206,11 +215,12 @@ export default class IconManager {
 
             this.addColoredImage(id, baseId, color);
         } else {
-            // Skip named-sprite images - `linz-topographic` (LINZ) and
-            // `freenauticalchart` (Open Waters Seamap) are loaded by MapLibre
+            // Skip named-sprite images - `linz-topographic` (LINZ),
+            // `freenauticalchart` (Open Waters Seamap) and `aws-<style>-<scheme>`
+            // (Amazon Location) are loaded by MapLibre
             // itself. Routing them to loadIconsetImage would look for a Dexie
             // iconset with that name, which does not exist.
-            if (!id.startsWith('linz-topographic:') && !id.startsWith('freenauticalchart:')) {
+            if (!NAMED_SPRITE_PREFIXES.some((prefix) => id.startsWith(prefix))) {
                 await this.loadIconsetImage(id);
             }
         }
