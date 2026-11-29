@@ -130,6 +130,6 @@ case "$COMMAND" in
       --cli-binary-format raw-in-base64-out --payload '{}' "$OUT" >/dev/null || die "could not invoke $FUNCTION"
     cat "$OUT"; echo
     if grep -q '"errorMessage"' "$OUT"; then die "rotation FAILED. Read the message above; see 'If a rotation fails' in docs/BREAK_GLASS.md"; fi
-    echo "Rotated. Now restart the LDAP service so that the old password stops working at once (docs/BREAK_GLASS.md)." >&2
+    echo "Rotated. The old password stops working within 5 minutes. To stop it at once (a suspected compromise), restart the LDAP service (docs/BREAK_GLASS.md)." >&2
     ;;
 esac

@@ -105,7 +105,7 @@ and prints the username and password on standard output. Nothing is written to a
 3. Fix what you came to fix, and sign out.
 4. **Rotate the password**, so the value you read is replaced. Do this every time, whatever the reason:
    `scripts/break-glass.sh TAK-Prod-CloudTAK rotate --no-mfa` (it runs the rotation as the role).
-5. Restart the LDAP service (below), because until you do, the old password still works.
+5. The old password stops working within 5 minutes by itself (below). If you used the credential because of a suspected compromise, restart the LDAP service as well, so that it stops at once.
 
 For your own commands as the role, use a subshell, so that your own session keys come back afterwards:
 `( eval "$(scripts/break-glass.sh TAK-Prod-CloudTAK credentials --no-mfa)"; aws sts get-caller-identity )`. Without the
@@ -125,24 +125,22 @@ scripts/rotate-break-glass.sh TAK-Prod-CloudTAK ap-southeast-2 # with your own c
 
 Either one looks up the function name from the stack output and invokes it. It never prints the password.
 
-### The old password keeps working until the LDAP outpost forgets it
-
+### The old password keeps working for up to 5 minutes
 Rotation changes the password in Authentik and in the secret at once. CloudTAK checks the password through the LDAP
 outpost, and the outpost runs in *cached* bind mode: it remembers a password it has accepted, keyed on the account and
-the password, for the rest of that login session (one hour here; reuse does not extend it). A rotation does not clear
-that memory. On Test, after a rotation the old password was still accepted at every check for several minutes, and was
-refused as soon as the LDAP service restarted.
-
-So after a rotation that has to take effect now (every use of the credential in production), restart the LDAP service.
-It is a rolling restart, so LDAP stays available:
-
+the password, until the session of the LDAP login stage ends (reuse does not extend it). A rotation does not clear
+that memory. The `ckadmin` account is a member of `tak-break-glass`, which gets the 5-minute login stage
+(`ldap-authentication-login`, auth-infra `docs/BLUEPRINTS.md`, "LDAP passwords"), so the old password stops working
+at most 5 minutes after the outpost first accepted it. On Test, with that stage, a service account's old password was
+accepted for about 5 minutes after its change and refused after that.
+Before that stage is deployed the memory lasts one hour, and a bind that the outpost accepted before the deploy keeps
+its one hour until it ends.
+When the rotation has to take effect now (a suspected compromise), restart the LDAP service. It is a rolling restart,
+so LDAP stays available, and it empties the outpost's memory of accepted binds:
 ```bash
 aws ecs update-service --cluster TAK-<stack>-BaseInfra --service <the LDAPService service of TAK-<stack>-AuthInfra> \
   --force-new-deployment
 ```
-
-Without the restart the old password stops working by itself within an hour of the last time it was accepted.
-
 The script looks up the function name from the stack output and invokes it. The same thing by hand:
 
 ```bash
@@ -172,7 +170,7 @@ run the rotation once. The new password then exists only in the sealed secret.
 ## Quarterly test
 
 Once a quarter, in production: run `scripts/break-glass.sh <stack> read`, sign in to CloudTAK as `ckadmin`, confirm that
-you can reach the administration pages, sign out, rotate, and restart the LDAP service. Confirm that both alarm emails arrived, and keep the emails and the
+you can reach the administration pages, sign out, and rotate. Confirm that the old password is refused after 5 minutes. Confirm that both alarm emails arrived, and keep the emails and the
 date as the evidence of the test.
 
 ## What the alarms do not cover
