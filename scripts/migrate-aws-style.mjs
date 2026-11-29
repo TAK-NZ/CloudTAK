@@ -3,9 +3,16 @@
  * Convert an Amazon Location Service style descriptor into a CloudTAK `styles`
  * array (one vector tile source plus a flat list of layers).
  *
- *   node scripts/migrate-aws-style.mjs [Style] [Color] [region] > out.json
+ *   node scripts/migrate-aws-style.mjs [Style] [Color] [region] [--traffic All|Congestion] > out.json
  *   node scripts/migrate-aws-style.mjs Standard Light ap-southeast-2 \
  *       > config/AWS_Vector_Map_Styles/AWS_Standard_Light_CDN.migrated.json
+ *
+ * Styles and the tile source each file is meant for:
+ *   Standard              vector.basemap  basemap (land, water, roads, labels)
+ *   Hybrid                vector.basemap  overlay on a raster.satellite basemap
+ *                                          (roads and labels only, no satellite layer)
+ *   --traffic <mode>      vector.traffic  overlay; keeps only the traffic layers.
+ *                                          Identical for Standard and Hybrid, so use Standard.
  *
  * Changes made to the upstream layers:
  *   - `source` is set to SOURCE_NAME; CloudTAK replaces it with the basemap id.
@@ -17,8 +24,12 @@
  *     top level of a layout property.
  *   - The `background` layer is dropped; CloudTAK paints its own.
  */
-const [style = 'Standard', color = 'Light', region = 'ap-southeast-2'] = process.argv.slice(2);
-const SOURCE_NAME = 'AWS Location Vector Basemap';
+const args = process.argv.slice(2);
+const flag = args.indexOf('--traffic');
+const traffic = flag === -1 ? null : args.splice(flag, 2)[1];
+if (flag !== -1 && !['All', 'Congestion'].includes(traffic)) throw new Error('--traffic must be All or Congestion');
+const [style = 'Standard', color = 'Light', region = 'ap-southeast-2'] = args;
+const SOURCE_NAME = traffic ? 'AWS Location Vector Traffic' : 'AWS Location Vector Basemap';
 const FONT = ['Open Sans Bold'];
 const SPRITE_PREFIX = `aws-${style.toLowerCase()}-${color.toLowerCase()}:`;
 
@@ -41,12 +52,15 @@ function prefixImage(v) {
     }
 }
 
-const url = `https://maps.geo.${region}.api.aws/v2/styles/${style}/descriptor?color-scheme=${color}`;
+const url = `https://maps.geo.${region}.api.aws/v2/styles/${style}/descriptor?color-scheme=${color}`
+    + (traffic ? `&traffic=${traffic}` : '');
 const res = await fetch(url);
 if (!res.ok) throw new Error(`${url}: ${res.status}`);
 const descriptor = await res.json();
 
-const sources = Object.entries(descriptor.sources).filter(([, s]) => s.type === 'vector');
+// With --traffic the descriptor has two vector sources (`aws` and `traffic`); keep the one wanted
+const sources = Object.entries(descriptor.sources)
+    .filter(([name, s]) => s.type === 'vector' && (name === 'traffic') === !!traffic);
 if (sources.length !== 1) throw new Error(`Expected one vector source, found ${sources.length}`);
 const [vectorSource] = sources[0];
 

@@ -1,0 +1,8941 @@
+[
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind"
+        ],
+        [
+          "minor_road",
+          "unclassified",
+          "track"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_minor-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 15,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13.5,
+        0.35,
+        15,
+        1.0499999999999998,
+        17,
+        2.8,
+        18,
+        5.25,
+        20,
+        28
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        15,
+        0,
+        15.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "tertiary"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_tertiary-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        10,
+        0.21,
+        12,
+        0.35,
+        14,
+        1.0499999999999998,
+        17,
+        4.199999999999999,
+        18,
+        7.699999999999999,
+        20,
+        35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "secondary"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_primary-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 13,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        0.27999999999999997,
+        11,
+        0.4375,
+        12,
+        0.7,
+        14,
+        1.4,
+        17,
+        5.6,
+        18,
+        10.5,
+        20,
+        35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13,
+        0,
+        13.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "trunk",
+          "primary"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_trunk-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        7,
+        0.24499999999999997,
+        9,
+        0.27999999999999997,
+        11,
+        0.7,
+        12,
+        1.0499999999999998,
+        14,
+        1.75,
+        17,
+        7,
+        18,
+        17.5,
+        20,
+        70
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "motorway"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_motorway-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        17,
+        18,
+        18,
+        40,
+        20,
+        100
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        1.5,
+        10,
+        2,
+        14,
+        2,
+        17,
+        0
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "has",
+        "is_link"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_link-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind"
+        ],
+        [
+          "minor_road",
+          "unclassified",
+          "track"
+        ],
+        true,
+        false
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_left_minor-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 15,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13.5,
+        -0.35,
+        15,
+        -1.0499999999999998,
+        17,
+        -2.8,
+        18,
+        -5.25,
+        20,
+        -28
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        15,
+        0,
+        15.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "tertiary"
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_left_tertiary-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        10,
+        -0.21,
+        12,
+        -0.35,
+        14,
+        -1.0499999999999998,
+        17,
+        -4.199999999999999,
+        18,
+        -7.699999999999999,
+        20,
+        -35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "secondary"
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_left_primary-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 13,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        -0.27999999999999997,
+        11,
+        -0.4375,
+        12,
+        -0.7,
+        14,
+        -1.4,
+        17,
+        -5.6,
+        18,
+        -10.5,
+        20,
+        -35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13,
+        0,
+        13.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "trunk",
+          "primary"
+        ],
+        true,
+        false
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_left_trunk-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        7,
+        -0.24499999999999997,
+        9,
+        -0.27999999999999997,
+        11,
+        -0.7,
+        12,
+        -1.0499999999999998,
+        14,
+        -1.75,
+        17,
+        -7,
+        18,
+        -17.5,
+        20,
+        -70
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind"
+        ],
+        [
+          "minor_road",
+          "unclassified",
+          "track"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_minor",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 15,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13.5,
+        0.35,
+        15,
+        1.0499999999999998,
+        17,
+        2.8,
+        18,
+        5.25,
+        20,
+        28
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        15,
+        0,
+        15.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "tertiary"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_tertiary",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        10,
+        0.21,
+        12,
+        0.35,
+        14,
+        1.0499999999999998,
+        17,
+        4.199999999999999,
+        18,
+        7.699999999999999,
+        20,
+        35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "secondary"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_primary",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 13,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        0.27999999999999997,
+        11,
+        0.4375,
+        12,
+        0.7,
+        14,
+        1.4,
+        17,
+        5.6,
+        18,
+        10.5,
+        20,
+        35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13,
+        0,
+        13.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "trunk",
+          "primary"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_trunk",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        7,
+        0.24499999999999997,
+        9,
+        0.27999999999999997,
+        11,
+        0.7,
+        12,
+        1.0499999999999998,
+        14,
+        1.75,
+        17,
+        7,
+        18,
+        17.5,
+        20,
+        70
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "motorway"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_motorway",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        1.5,
+        10,
+        2,
+        14,
+        2,
+        17,
+        0
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        17,
+        18,
+        18,
+        40,
+        20,
+        100
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "has",
+        "is_link"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_link",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind"
+        ],
+        [
+          "minor_road",
+          "unclassified",
+          "track"
+        ],
+        true,
+        false
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_left_minor",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 15,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13.5,
+        -0.35,
+        15,
+        -1.0499999999999998,
+        17,
+        -2.8,
+        18,
+        -5.25,
+        20,
+        -28
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        15,
+        0,
+        15.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "tertiary"
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_left_tertiary",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        10,
+        -0.21,
+        12,
+        -0.35,
+        14,
+        -1.0499999999999998,
+        17,
+        -4.199999999999999,
+        18,
+        -7.699999999999999,
+        20,
+        -35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "secondary"
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_left_primary",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 13,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        -0.27999999999999997,
+        11,
+        -0.4375,
+        12,
+        -0.7,
+        14,
+        -1.4,
+        17,
+        -5.6,
+        18,
+        -10.5,
+        20,
+        -35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13,
+        0,
+        13.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "has",
+        "is_tunnel"
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "trunk",
+          "primary"
+        ],
+        true,
+        false
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "tunnel_traffic_left_trunk",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        7,
+        -0.24499999999999997,
+        9,
+        -0.27999999999999997,
+        11,
+        -0.7,
+        12,
+        -1.0499999999999998,
+        14,
+        -1.75,
+        17,
+        -7,
+        18,
+        -17.5,
+        20,
+        -70
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind"
+        ],
+        [
+          "minor_road",
+          "unclassified",
+          "track"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ]
+    ],
+    "id": "road_traffic_minor-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 15,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13.5,
+        0.35,
+        15,
+        1.0499999999999998,
+        17,
+        2.8,
+        18,
+        5.25,
+        20,
+        28
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        15,
+        0,
+        15.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "tertiary"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_tertiary-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        10,
+        0.21,
+        12,
+        0.35,
+        14,
+        1.0499999999999998,
+        17,
+        4.199999999999999,
+        18,
+        7.699999999999999,
+        20,
+        35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "secondary"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_primary-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 13,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        0.27999999999999997,
+        11,
+        0.4375,
+        12,
+        0.7,
+        14,
+        1.4,
+        17,
+        5.6,
+        18,
+        10.5,
+        20,
+        35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13,
+        0,
+        13.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "trunk",
+          "primary"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_trunk-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        7,
+        0.24499999999999997,
+        9,
+        0.27999999999999997,
+        11,
+        0.7,
+        12,
+        1.0499999999999998,
+        14,
+        1.75,
+        17,
+        7,
+        18,
+        17.5,
+        20,
+        70
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "motorway"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_motorway-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        17,
+        18,
+        18,
+        40,
+        20,
+        100
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        1.5,
+        10,
+        2,
+        14,
+        2,
+        17,
+        0
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "has",
+        "is_link"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "road_traffic_link-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "match",
+        [
+          "get",
+          "road_kind"
+        ],
+        [
+          "minor_road",
+          "unclassified",
+          "track"
+        ],
+        true,
+        false
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_left_minor-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 15,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13.5,
+        -0.35,
+        15,
+        -1.0499999999999998,
+        17,
+        -2.8,
+        18,
+        -5.25,
+        20,
+        -28
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        15,
+        0,
+        15.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "tertiary"
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_left_tertiary-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        10,
+        -0.21,
+        12,
+        -0.35,
+        14,
+        -1.0499999999999998,
+        17,
+        -4.199999999999999,
+        18,
+        -7.699999999999999,
+        20,
+        -35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "secondary"
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_left_primary-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 13,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        -0.27999999999999997,
+        11,
+        -0.4375,
+        12,
+        -0.7,
+        14,
+        -1.4,
+        17,
+        -5.6,
+        18,
+        -10.5,
+        20,
+        -35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13,
+        0,
+        13.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "trunk",
+          "primary"
+        ],
+        true,
+        false
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_left_trunk-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        7,
+        -0.24499999999999997,
+        9,
+        -0.27999999999999997,
+        11,
+        -0.7,
+        12,
+        -1.0499999999999998,
+        14,
+        -1.75,
+        17,
+        -7,
+        18,
+        -17.5,
+        20,
+        -70
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind"
+        ],
+        [
+          "minor_road",
+          "unclassified",
+          "track"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ]
+    ],
+    "id": "road_traffic_minor",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 15,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13.5,
+        0.35,
+        15,
+        1.0499999999999998,
+        17,
+        2.8,
+        18,
+        5.25,
+        20,
+        28
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        15,
+        0,
+        15.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "tertiary"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_tertiary",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        10,
+        0.21,
+        12,
+        0.35,
+        14,
+        1.0499999999999998,
+        17,
+        4.199999999999999,
+        18,
+        7.699999999999999,
+        20,
+        35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "secondary"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_primary",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 13,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        0.27999999999999997,
+        11,
+        0.4375,
+        12,
+        0.7,
+        14,
+        1.4,
+        17,
+        5.6,
+        18,
+        10.5,
+        20,
+        35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13,
+        0,
+        13.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "trunk",
+          "primary"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_trunk",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        7,
+        0.24499999999999997,
+        9,
+        0.27999999999999997,
+        11,
+        0.7,
+        12,
+        1.0499999999999998,
+        14,
+        1.75,
+        17,
+        7,
+        18,
+        17.5,
+        20,
+        70
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "motorway"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_motorway",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        1.5,
+        10,
+        2,
+        14,
+        2,
+        17,
+        0
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        17,
+        18,
+        18,
+        40,
+        20,
+        100
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "has",
+        "is_link"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "road_traffic_link",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "match",
+        [
+          "get",
+          "road_kind"
+        ],
+        [
+          "minor_road",
+          "unclassified",
+          "track"
+        ],
+        true,
+        false
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_left_minor",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 15,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13.5,
+        -0.35,
+        15,
+        -1.0499999999999998,
+        17,
+        -2.8,
+        18,
+        -5.25,
+        20,
+        -28
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        15,
+        0,
+        15.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "tertiary"
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_left_tertiary",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        10,
+        -0.21,
+        12,
+        -0.35,
+        14,
+        -1.0499999999999998,
+        17,
+        -4.199999999999999,
+        18,
+        -7.699999999999999,
+        20,
+        -35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "secondary"
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_left_primary",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 13,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        -0.27999999999999997,
+        11,
+        -0.4375,
+        12,
+        -0.7,
+        14,
+        -1.4,
+        17,
+        -5.6,
+        18,
+        -10.5,
+        20,
+        -35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13,
+        0,
+        13.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "trunk",
+          "primary"
+        ],
+        true,
+        false
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true,
+      [
+        "!",
+        [
+          "has",
+          "is_tunnel"
+        ]
+      ],
+      [
+        "all",
+        [
+          "!",
+          [
+            "has",
+            "is_bridge"
+          ]
+        ],
+        [
+          "any",
+          [
+            "!",
+            [
+              "has",
+              "z_level"
+            ]
+          ],
+          [
+            "==",
+            [
+              "get",
+              "z_level"
+            ],
+            0
+          ]
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ]
+    ],
+    "id": "road_traffic_left_trunk",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        7,
+        -0.24499999999999997,
+        9,
+        -0.27999999999999997,
+        11,
+        -0.7,
+        12,
+        -1.0499999999999998,
+        14,
+        -1.75,
+        17,
+        -7,
+        18,
+        -17.5,
+        20,
+        -70
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind"
+        ],
+        [
+          "minor_road",
+          "unclassified",
+          "track"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_minor-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 15,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13.5,
+        0.35,
+        15,
+        1.0499999999999998,
+        17,
+        2.8,
+        18,
+        5.25,
+        20,
+        28
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        15,
+        0,
+        15.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "tertiary"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_tertiary-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        10,
+        0.21,
+        12,
+        0.35,
+        14,
+        1.0499999999999998,
+        17,
+        4.199999999999999,
+        18,
+        7.699999999999999,
+        20,
+        35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "secondary"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_primary-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 13,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        0.27999999999999997,
+        11,
+        0.4375,
+        12,
+        0.7,
+        14,
+        1.4,
+        17,
+        5.6,
+        18,
+        10.5,
+        20,
+        35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13,
+        0,
+        13.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "trunk",
+          "primary"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_trunk-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        7,
+        0.24499999999999997,
+        9,
+        0.27999999999999997,
+        11,
+        0.7,
+        12,
+        1.0499999999999998,
+        14,
+        1.75,
+        17,
+        7,
+        18,
+        17.5,
+        20,
+        70
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "motorway"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_motorway-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        17,
+        18,
+        18,
+        40,
+        20,
+        100
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        1.5,
+        10,
+        2,
+        14,
+        2,
+        17,
+        0
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "has",
+        "is_link"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_link-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind"
+        ],
+        [
+          "minor_road",
+          "unclassified",
+          "track"
+        ],
+        true,
+        false
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_left_minor-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 15,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13.5,
+        -0.35,
+        15,
+        -1.0499999999999998,
+        17,
+        -2.8,
+        18,
+        -5.25,
+        20,
+        -28
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        15,
+        0,
+        15.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "tertiary"
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_left_tertiary-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        10,
+        -0.21,
+        12,
+        -0.35,
+        14,
+        -1.0499999999999998,
+        17,
+        -4.199999999999999,
+        18,
+        -7.699999999999999,
+        20,
+        -35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "secondary"
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_left_primary-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 13,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        -0.27999999999999997,
+        11,
+        -0.4375,
+        12,
+        -0.7,
+        14,
+        -1.4,
+        17,
+        -5.6,
+        18,
+        -10.5,
+        20,
+        -35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13,
+        0,
+        13.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "trunk",
+          "primary"
+        ],
+        true,
+        false
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_left_trunk-casing",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": "hsl(0, 0%, 100%)",
+      "line-gap-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        7,
+        -0.24499999999999997,
+        9,
+        -0.27999999999999997,
+        11,
+        -0.7,
+        12,
+        -1.0499999999999998,
+        14,
+        -1.75,
+        17,
+        -7,
+        18,
+        -17.5,
+        20,
+        -70
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        1,
+        13,
+        1.5,
+        15,
+        1.5
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind"
+        ],
+        [
+          "minor_road",
+          "unclassified",
+          "track"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_minor",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 15,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13.5,
+        0.35,
+        15,
+        1.0499999999999998,
+        17,
+        2.8,
+        18,
+        5.25,
+        20,
+        28
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        15,
+        0,
+        15.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "tertiary"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_tertiary",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        10,
+        0.21,
+        12,
+        0.35,
+        14,
+        1.0499999999999998,
+        17,
+        4.199999999999999,
+        18,
+        7.699999999999999,
+        20,
+        35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "secondary"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_primary",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 13,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        0.27999999999999997,
+        11,
+        0.4375,
+        12,
+        0.7,
+        14,
+        1.4,
+        17,
+        5.6,
+        18,
+        10.5,
+        20,
+        35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13,
+        0,
+        13.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "trunk",
+          "primary"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_trunk",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        7,
+        0.24499999999999997,
+        9,
+        0.27999999999999997,
+        11,
+        0.7,
+        12,
+        1.0499999999999998,
+        14,
+        1.75,
+        17,
+        7,
+        18,
+        17.5,
+        20,
+        70
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "motorway"
+        ],
+        true,
+        false
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_motorway",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        1.5,
+        10,
+        2,
+        14,
+        2,
+        17,
+        0
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        17,
+        18,
+        18,
+        40,
+        20,
+        100
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "has",
+        "is_link"
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_link",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind"
+        ],
+        [
+          "minor_road",
+          "unclassified",
+          "track"
+        ],
+        true,
+        false
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_left_minor",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 15,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13.5,
+        -0.35,
+        15,
+        -1.0499999999999998,
+        17,
+        -2.8,
+        18,
+        -5.25,
+        20,
+        -28
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        15,
+        0,
+        15.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "tertiary"
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_left_tertiary",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 14,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        10,
+        -0.21,
+        12,
+        -0.35,
+        14,
+        -1.0499999999999998,
+        17,
+        -4.199999999999999,
+        18,
+        -7.699999999999999,
+        20,
+        -35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        14,
+        0,
+        14.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "==",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        "secondary"
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_left_primary",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 13,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        -0.27999999999999997,
+        11,
+        -0.4375,
+        12,
+        -0.7,
+        14,
+        -1.4,
+        17,
+        -5.6,
+        18,
+        -10.5,
+        20,
+        -35
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        13,
+        0,
+        13.5,
+        1
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "filter": [
+      "all",
+      [
+        "any",
+        [
+          "has",
+          "is_bridge"
+        ],
+        [
+          ">",
+          [
+            "get",
+            "z_level"
+          ],
+          0
+        ]
+      ],
+      [
+        "!",
+        [
+          "has",
+          "is_link"
+        ]
+      ],
+      [
+        "match",
+        [
+          "get",
+          "road_kind_detail"
+        ],
+        [
+          "trunk",
+          "primary"
+        ],
+        true,
+        false
+      ],
+      [
+        "==",
+        [
+          "get",
+          "drives_on_left"
+        ],
+        1
+      ],
+      [
+        "!=",
+        [
+          "get",
+          "kind"
+        ],
+        "none"
+      ],
+      true
+    ],
+    "id": "bridge_traffic_left_trunk",
+    "layout": {
+      "line-cap": "square",
+      "line-join": "round",
+      "line-sort-key": [
+        "get",
+        "congestion"
+      ]
+    },
+    "minzoom": 8,
+    "paint": {
+      "line-color": [
+        "match",
+        [
+          "get",
+          "kind"
+        ],
+        "free",
+        "hsl(122, 49%, 66%)",
+        "minor",
+        "hsl(45, 90%, 60%)",
+        "slow",
+        "hsl(26, 80%, 60%)",
+        "queuing",
+        "hsl(4, 80%, 60%)",
+        "stationary",
+        "hsl(350, 64%, 40%)",
+        "hsl(0, 0%, 80%)"
+      ],
+      "line-offset": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        7,
+        -0.24499999999999997,
+        9,
+        -0.27999999999999997,
+        11,
+        -0.7,
+        12,
+        -1.0499999999999998,
+        14,
+        -1.75,
+        17,
+        -7,
+        18,
+        -17.5,
+        20,
+        -70
+      ],
+      "line-opacity": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        8,
+        0,
+        8.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          0,
+          1
+        ],
+        10.5,
+        [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "min_zoom"
+            ],
+            10
+          ],
+          1,
+          1
+        ]
+      ],
+      "line-width": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        9,
+        3,
+        13,
+        6,
+        18,
+        10,
+        20,
+        20
+      ]
+    },
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_flow",
+    "type": "line"
+  },
+  {
+    "id": "traffic_incident_icons",
+    "layout": {
+      "icon-image": [
+        "concat",
+        "aws-standard-light:",
+        [
+          "coalesce",
+          [
+            "get",
+            "kind"
+          ],
+          "other"
+        ]
+      ],
+      "icon-size": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "zoom"
+        ],
+        10,
+        0.6,
+        20,
+        1
+      ]
+    },
+    "minzoom": 10,
+    "paint": {},
+    "source": "AWS Location Vector Traffic",
+    "source-layer": "traffic_incidents",
+    "type": "symbol"
+  }
+]

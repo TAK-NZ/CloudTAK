@@ -45,6 +45,8 @@ const NAMED_SPRITE_PREFIXES = [
     'freenauticalchart:',
     'aws-standard-light:',
     'aws-standard-dark:',
+    'aws-hybrid-light:',
+    'aws-hybrid-dark:',
 ];
 
 /** Atlas worker calls that rehydrate the Dexie icon cache and report what changed */
@@ -214,8 +216,8 @@ export default class IconManager {
             this.addColoredImage(id, baseId, color);
         } else {
             // Skip named-sprite images - `linz-topographic` (LINZ),
-            // `freenauticalchart` (Open Waters Seamap) and `aws-standard-light`
-            // / `aws-standard-dark` (Amazon Location) are loaded by MapLibre
+            // `freenauticalchart` (Open Waters Seamap) and `aws-<style>-<scheme>`
+            // (Amazon Location) are loaded by MapLibre
             // itself. Routing them to loadIconsetImage would look for a Dexie
             // iconset with that name, which does not exist.
             if (!NAMED_SPRITE_PREFIXES.some((prefix) => id.startsWith(prefix))) {
