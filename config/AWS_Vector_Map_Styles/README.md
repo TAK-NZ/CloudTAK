@@ -34,6 +34,13 @@ region it was created in, so use a key from the same region as the URL.
   - Encoding is `mapbox`. The descriptor sets none, and MapLibre's default is `mapbox`. Sea level decodes
     to 0 m, and Mount Everest to about 5,300 to 5,900 m in the zoom 9 tile.
 
+## Overlay slot
+
+The Standard and Monochrome styles tag `water_ocean` (the last ocean fill) as the `ocean` slot
+(`cloudtak:slot`, position `above`). An overlay that asks for that slot, such as Seascape, is drawn directly above
+it, under the piers, buildings, roads and labels. `scripts/migrate-aws-style.mjs` adds the tag. See
+`docs/OVERLAY-SLOTS.md`.
+
 ## Sprites
 
 The style layers name their icons as `<sprite ID>:<image>`. The sprites are registered in

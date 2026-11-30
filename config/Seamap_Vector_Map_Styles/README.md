@@ -25,6 +25,12 @@ for the data limits and how to add the overlays. Not for navigational use.
 The TileJSON documents do not state a tile size. 512 is the MapLibre default for vector tiles, and is what
 the Open Waters viewer uses.
 
+## Overlay slot
+
+`Seascape_Overlay_CDN.migrated.json` asks for the `ocean` slot (`cloudtak:place` on its `depth-areas` layer), so it
+is drawn inside a basemap that provides that slot, above the ocean fill. `Seamap_Overlay_CDN.migrated.json` has no
+tag and always draws above the basemap. See `docs/OVERLAY-SLOTS.md`.
+
 ## Sprites
 
 Icons and fill patterns in the style layers are named `freenauticalchart:<image>`. The sprite is registered in

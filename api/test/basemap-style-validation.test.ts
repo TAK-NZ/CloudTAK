@@ -18,6 +18,13 @@ test('BasemapProtocol.isValidStyle - hillshade on a named source', () => {
     ]));
 });
 
+// Overlay slots are written as layer metadata, on the basemap's layers and on the overlay's
+test('BasemapProtocol.isValidStyle - accepts overlay slot metadata on layers', () => {
+    assert.doesNotThrow(() => BasemapProtocol.isValidStyle('vector', [
+        { id: 'water', type: 'fill', source: '1', 'source-layer': 'water', metadata: { 'cloudtak:slot': 'ocean', 'cloudtak:slot-position': 'above' } },
+        { id: 'depth', type: 'fill', source: '1', 'source-layer': 'depare', metadata: { 'cloudtak:place': 'ocean' } },
+    ]));
+});
 test('BasemapProtocol.isValidStyle - still rejects a mismatched layer type', () => {
     assert.throws(() => BasemapProtocol.isValidStyle('raster', [
         { id: 'fill', type: 'fill', source: '1', 'source-layer': 'land' },

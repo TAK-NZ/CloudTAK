@@ -7,8 +7,14 @@ How to add two maritime vector overlays from [Open Waters](https://openwaters.io
 | **Seamap** | Nautical chart symbols: buoys, beacons, lights and light sectors, hazards, rocks and wrecks, traffic separation schemes, restricted areas, cables and pipelines, coastline | `config/Seamap_Vector_Map_Styles/Seamap_Overlay_CDN.migrated.json` |
 | **Seascape** | Bathymetry: depth areas, depth contours with labels, soundings, unsurveyed-area pattern | `config/Seamap_Vector_Map_Styles/Seascape_Overlay_CDN.migrated.json` |
 
-Both are overlays: they draw on top of whichever basemap is selected. They are independent, so
-you can add either one or both. Put Seascape below Seamap in the overlay list.
+Both are overlays. They are independent, so you can add either one or both.
+
+- **Seamap** draws on top of whichever basemap is selected, like any overlay.
+- **Seascape** replaces the ocean of the basemap under it. Its style asks for the `ocean` slot, so it is drawn
+  inside the basemap, above the ocean fill and below the piers, roads and labels. The Amazon Location
+  Standard and Monochrome basemaps and the LINZ Topographic V2 basemap provide that slot. On a basemap
+  without one, Seascape is drawn straight above the basemap, below Seamap. See
+  [`OVERLAY-SLOTS.md`](OVERLAY-SLOTS.md).
 
 > **Not for navigational use.** Open Waters states that Seamap is built from crowd-sourced
 > OpenStreetMap data and that Seascape depths are not reduced to a chart datum and ignore tides.
@@ -123,6 +129,9 @@ Notes on the values:
 - **Attribution is a licence condition.** Open Waters tiles, styles and sprites are CC BY 4.0, and
   Seamap derives from OpenStreetMap (ODbL). Keep the attribution text above.
 - The **Feature Title Field** and **Snapping** options are optional and not needed for display.
+- **The ocean slot needs fresh styles.** Paste the current `Seascape_Overlay_CDN.migrated.json` and the
+  current basemap style (they carry the slot tags), then remove and add the overlay and basemap again, because
+  a profile keeps its own copy of the styles.
 
 ## Check that it works
 

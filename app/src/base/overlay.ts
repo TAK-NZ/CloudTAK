@@ -7,6 +7,8 @@ import BaseInterface from './interface.ts';
 import Overlay from './overlay-class.ts';
 import { useMapStore } from '../stores/map.ts';
 import { syncOverlays, OVERLAY_LIST_CACHE_KEY } from './overlay-sync.ts';
+import { placeOf, slotAnchor, slotPlaced, slotRef } from '../utils/overlay-slot.ts';
+import type { SlotAnchor } from '../utils/overlay-slot.ts';
 import type {
     BaseInterface_ListOptions,
     BaseInterface_FromOptions
@@ -112,34 +114,49 @@ export default class OverlayManager extends BaseInterface {
     }
 
     /**
-     * Basemaps are pinned to the bottom of the stack and internal overlays
-     * (e.g. "Map Features") to the top - their `pos` is a sentinel and is
-     * never driven by drag order
+     * Basemaps are pinned to the bottom of the stack, overlays that ask for a basemap slot sit
+     * just above them, and internal overlays (e.g. "Map Features") are pinned to the top - their
+     * `pos` is a sentinel and is never driven by drag order
      */
-    static isPinned(overlay: { mode: string; _internal?: boolean }): boolean {
+    static isPinned(overlay: { mode: string; _internal?: boolean; styles?: unknown }): boolean {
         return this.stackRank(overlay) !== 0;
     }
-
     /**
      * Stack comparator (bottom first) - pinned placement is decided from the
      * overlay itself so a stale or corrupted `pos` cannot misplace it
      */
     static compareStack(
         this: void,
-        a: { id: number; mode: string; pos: number; _internal?: boolean },
-        b: { id: number; mode: string; pos: number; _internal?: boolean }
+        a: { id: number; mode: string; pos: number; _internal?: boolean; styles?: unknown },
+        b: { id: number; mode: string; pos: number; _internal?: boolean; styles?: unknown }
     ): number {
         return OverlayManager.stackRank(a) - OverlayManager.stackRank(b)
             || a.pos - b.pos
             || a.id - b.id;
     }
-
-    private static stackRank(overlay: { mode: string; _internal?: boolean }): number {
+    private static stackRank(overlay: { mode: string; _internal?: boolean; styles?: unknown }): number {
         if (overlay._internal || overlay.mode === 'internal') return 1;
         if (overlay.mode === 'basemap') return -1;
+        // Slotted overlays are listed straight above the basemap. When the basemap has no matching
+        // slot they are packed there too, which is the fallback place.
+        if (overlay.mode === 'overlay' && placeOf(overlay.styles) !== null) return -0.5;
         return 0;
     }
-
+    /**
+     * Where a loaded overlay that asks for a slot is drawn: the layer of the visible basemap that
+     * is tagged with that slot, or null when the overlay asks for none or no basemap offers it
+     */
+    static slotAnchorFor(overlay: Overlay): SlotAnchor | null {
+        if (overlay.mode !== 'overlay') return null;
+        const place = placeOf(overlay.styles);
+        if (place === null) return null;
+        const map = useMapStore().map;
+        for (const basemap of this.visible('basemap')) {
+            const anchor = slotAnchor(basemap.styles, place);
+            if (anchor && map.getLayer(anchor.layerId)) return anchor;
+        }
+        return null;
+    }
     /**
      * Bring the loaded overlays' map layers in line with stack() - idempotent,
      * so it runs after every reconcile.
@@ -153,7 +170,17 @@ export default class OverlayManager extends BaseInterface {
      * weather radar.
      */
     static applyOrder(): void {
-        const stack = this.stack().filter((overlay) => overlay.layerIds().length > 0);
+        this.applyStackOrder();
+        this.applySlots();
+    }
+    /**
+     * Order the overlays that are packed in blocks. An overlay drawn inside the basemap's slot is
+     * left out: its layers are not part of any block, and applySlots places them.
+     */
+    private static applyStackOrder(): void {
+        const stack = this.stack().filter((overlay) => {
+            return overlay.layerIds().length > 0 && this.slotAnchorFor(overlay) === null;
+        });
         const map = useMapStore().map;
 
         // Moving a layer forces a full symbol re-placement even when it does
@@ -182,6 +209,35 @@ export default class OverlayManager extends BaseInterface {
         }
     }
 
+    /**
+     * Put each slotted overlay's layers inside the basemap, directly beside the layer its slot is
+     * tagged on. Idempotent, and run after the stack order because moving a basemap to the bottom
+     * of the map carries its layers below the slotted ones.
+     */
+    private static applySlots(): void {
+        const groups = new Map<string, { anchor: SlotAnchor; overlays: Overlay[] }>();
+        for (const overlay of this.stack()) {
+            if (overlay.layerIds().length === 0) continue;
+            const anchor = this.slotAnchorFor(overlay);
+            if (!anchor) continue;
+            const key = `${anchor.position}:${anchor.layerId}`;
+            const group = groups.get(key) ?? { anchor, overlays: [] };
+            group.overlays.push(overlay);
+            groups.set(key, group);
+        }
+        const map = useMapStore().map;
+        for (const { anchor, overlays } of groups.values()) {
+            const slotted = overlays.flatMap((overlay) => overlay.layerIds());
+            const order = map.getLayersOrder();
+            const ref = slotRef(order, anchor, new Set(slotted));
+            if (ref === undefined || slotPlaced(order, slotted, ref)) continue;
+            // Bottom first, each directly below the same layer, so they end up together and in order
+            for (const id of slotted) {
+                if (ref === null) map.moveLayer(id);
+                else map.moveLayer(id, ref);
+            }
+        }
+    }
     /** Delete the overlay record and wait for the map to drop it */
     static async deleteLoaded(idOrOverlay: string | number | Overlay): Promise<void> {
         const id = typeof idOrOverlay === 'object' ? idOrOverlay.id : this.overlayId(idOrOverlay);

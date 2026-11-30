@@ -33,6 +33,9 @@
  *     when there is none. It sits where AWS puts its own vector hillshade (before `admin_region`,
  *     under water, roads and labels). AWS's version needs `?additional-features=Hillshade` on the
  *     tile URL, fades out by z15.5 and does not use the DEM, so it is not copied.
+ *   - Standard and Monochrome tag `water_ocean`, the last ocean fill, as the `ocean` overlay slot
+ *     (`cloudtak:slot`). An overlay that asks for that slot, such as Seascape, is drawn directly above
+ *     it, under the piers, buildings, roads and labels. See docs/OVERLAY-SLOTS.md.
  */
 const args = process.argv.slice(2);
 const flag = args.indexOf('--traffic');
@@ -115,6 +118,9 @@ if (keepBackground) {
             'hillshade-accent-color': dark ? 'rgba(0, 0, 0, 0.2)' : 'rgba(0, 0, 0, 0.15)'
         }
     };
+    const ocean = out.find((l) => l.id === 'water_ocean');
+    if (!ocean) throw new Error('No water_ocean layer to tag as the ocean slot');
+    ocean.metadata = { ...ocean.metadata, 'cloudtak:slot': 'ocean', 'cloudtak:slot-position': 'above' };
     const at = out.findIndex((l) => l.id === 'admin_region');
     if (at === -1) throw new Error('No admin_region layer to place the hillshade before');
     out.splice(at, 0, hillshade);

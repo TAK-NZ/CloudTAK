@@ -32,7 +32,11 @@
         },
         "source": "LINZ Basemaps",
         "minzoom": 8,
-        "source-layer": "land"
+        "source-layer": "land",
+        "metadata": {
+            "cloudtak:slot": "ocean",
+            "cloudtak:slot-position": "below"
+        }
     },
     {
         "id": "Landcover-Rock-Ln",
