@@ -34,6 +34,12 @@ LINZ Basemaps needs an API key: add `?api=<key>` to the URL. Data is licensed CC
 - Tiles are 256 x 256. Encoding is `mapbox`. Elevations decode to plausible values (1,300 to 2,050 m
   around Mount Ruapehu).
 
+## Overlay slot
+
+`LINZ_Topographic_V2_Hillshade_CDN.migrated.json` tags `Landcover-Sand`, its first land layer, as the `ocean` slot
+with position `below`. LINZ draws land on top of a sea-coloured background, so an overlay that asks for the slot,
+such as Seascape, is drawn under all land layers. See `docs/OVERLAY-SLOTS.md`.
+
 ## Sprites
 
 Icons, fill patterns and line patterns in the style layers are named `linz-topographic:<image>`. The sprite is

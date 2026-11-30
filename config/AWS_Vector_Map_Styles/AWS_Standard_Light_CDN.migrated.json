@@ -1158,7 +1158,11 @@
     },
     "source": "AWS Location Vector Basemap",
     "source-layer": "water",
-    "type": "fill"
+    "type": "fill",
+    "metadata": {
+      "cloudtak:slot": "ocean",
+      "cloudtak:slot-position": "above"
+    }
   },
   {
     "filter": [

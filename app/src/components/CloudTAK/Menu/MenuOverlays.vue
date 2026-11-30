@@ -341,6 +341,7 @@ import type { SortableEvent } from 'sortablejs';
 import type Overlay from '../../../../src/base/overlay-class.ts';
 import type { DBOverlay } from '../../../../src/database.ts';
 import OverlayManager from '../../../../src/base/overlay.ts';
+import { placeOf } from '../../../utils/overlay-slot.ts';
 import { useMapStore } from '../../../stores/map.ts';
 import { profileAssetIdFromUrl } from '../../../utils/offline-tiles.ts';
 
@@ -598,6 +599,9 @@ function getOverlayBadges(overlay: Overlay): OverlayBadge[] {
     } else if (overlay.mode === 'profile') {
         addBadge({ label: 'Profile', variant: 'info' });
     }
+    // Drawn inside the basemap, so its place in the list and on the map is fixed
+    const place = OverlayManager.slotAnchorFor(overlay) ? placeOf(overlay.styles) : null;
+    if (place) addBadge({ label: `Slot: ${place}`, variant: 'secondary' });
 
     if (overlay.type === 'raster') {
         addBadge({ label: 'Raster', variant: 'secondary' });

@@ -585,6 +585,15 @@ changes. The API's `OverlayTileJSON` response schema had to list `sprite` and `s
 strips unlisted keys. `Setting.typed()` now also parses object-valued settings. Setup and rules are in
 [`BASEMAP-SPRITE-TERRAIN.md`](../BASEMAP-SPRITE-TERRAIN.md).
 
+### Overlay slots
+`app/src/utils/overlay-slot.ts`, `app/src/base/overlay.ts`,
+`app/src/components/CloudTAK/Menu/MenuOverlays.vue`, `scripts/migrate-aws-style.mjs`
+A basemap tags a layer as a slot (`metadata["cloudtak:slot"]`) and an overlay asks for it
+(`metadata["cloudtak:place"]`). `OverlayManager.applySlots()` then draws the overlay inside the basemap, beside
+the tagged layer, instead of above the whole basemap. Used by Seascape, to replace the ocean. A slotted
+overlay ranks just above the basemap in `compareStack()`, is pinned in the overlay list, and is left out of
+`applyStackOrder()`'s block packing. No migration and no new setting. Details in
+[`OVERLAY-SLOTS.md`](../OVERLAY-SLOTS.md).
 ### Hillshade and terrain sources
 
 `api/stateless/lib/interface-basemap.ts`, `app/src/base/overlay-class.ts`
