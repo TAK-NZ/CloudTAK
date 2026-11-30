@@ -34,6 +34,32 @@ region it was created in, so use a key from the same region as the URL.
   - Encoding is `mapbox`. The descriptor sets none, and MapLibre's default is `mapbox`. Sea level decodes
     to 0 m, and Mount Everest to about 5,300 to 5,900 m in the zoom 9 tile.
 
+## Sprites
+
+The style layers name their icons as `<sprite ID>:<image>`. The sprites are registered in
+`app/src/stores/map.ts`, so the basemap's own Sprite URL and Sprite ID fields can stay empty. The sprite
+host is in Sydney even when the tiles come from `us-west-2`, so `https://maps.geo.ap-southeast-2.api.aws` must be
+in `CLOUDTAK_TILE_ORIGINS`. It needs no key.
+
+Sprite URL: `https://maps.geo.ap-southeast-2.api.aws/v2/styles/4_1_0-beta_1/<Style>/<Scheme>/Default/sprites/sprites`
+(no `.json` or `.png` ending).
+
+| Style file | Sprite ID | `<Style>` / `<Scheme>` in the URL |
+|---|---|---|
+| `AWS_Standard_Light_CDN.migrated.json` | `aws-standard-light` | `Standard` / `Light` |
+| `AWS_Standard_Dark_CDN.migrated.json` | `aws-standard-dark` | `Standard` / `Dark` |
+| `AWS_Monochrome_Light_CDN.migrated.json` | `aws-monochrome-light` | `Monochrome` / `Light` |
+| `AWS_Monochrome_Dark_CDN.migrated.json` | `aws-monochrome-dark` | `Monochrome` / `Dark` |
+| `AWS_Hybrid_Light_Overlay_CDN.migrated.json` | `aws-hybrid-light` | `Hybrid` / `Light` |
+| `AWS_Hybrid_Dark_Overlay_CDN.migrated.json` | `aws-hybrid-dark` | `Hybrid` / `Dark` |
+| `AWS_Traffic_{All,Congestion}_Light_Overlay_CDN.migrated.json` | `aws-standard-light` | `Standard` / `Light` (one icon) |
+| `AWS_Traffic_{All,Congestion}_Dark_Overlay_CDN.migrated.json` | `aws-standard-dark` | `Standard` / `Dark` (one icon) |
+| `AWS_Buildings_3D_Overlay.json` | none | no icons |
+
+If a basemap's Sprite URL and ID are set to an ID that is already registered here, the built-in sprite is
+used and the console warns about the different URL. Make sure the Light and Dark basemaps each use their own
+scheme in the URL.
+
 ## Style files
 
 | File | Source | Notes |

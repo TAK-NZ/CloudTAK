@@ -34,6 +34,18 @@ LINZ Basemaps needs an API key: add `?api=<key>` to the URL. Data is licensed CC
 - Tiles are 256 x 256. Encoding is `mapbox`. Elevations decode to plausible values (1,300 to 2,050 m
   around Mount Ruapehu).
 
+## Sprites
+
+Icons, fill patterns and line patterns in the style layers are named `linz-topographic:<image>`. The sprite is
+registered in `app/src/stores/map.ts`, so the basemap's own Sprite URL and Sprite ID fields can stay empty.
+`https://basemaps.linz.govt.nz` must be in `CLOUDTAK_TILE_ORIGINS`. The sprite needs no key.
+
+| Sprite ID | Sprite URL | Used by |
+|---|---|---|
+| `linz-topographic` | `https://basemaps.linz.govt.nz/v1/sprites/topographic` | `LINZ_Topographic_V2_Hillshade_CDN.migrated.json` (icons and patterns), `LINZ_Overlay_CDN.migrated.json` (icons and a pattern) |
+
+`LINZ_ContourLines_CDN.migrated.json` uses no sprite.
+
 ## Style files
 
 | File | Source | Notes |
