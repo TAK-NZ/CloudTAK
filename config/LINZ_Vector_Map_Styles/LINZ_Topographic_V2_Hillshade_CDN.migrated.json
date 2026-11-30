@@ -1886,11 +1886,11 @@
                 "stops": [
                     [
                         12,
-                        "moraine_poly_half"
+                        "linz-topographic:moraine_poly_half"
                     ],
                     [
                         15,
-                        "moraine_poly"
+                        "linz-topographic:moraine_poly"
                     ]
                 ]
             },
@@ -9345,11 +9345,11 @@
                 "stops": [
                     [
                         12,
-                        "rail_station_pnt_red"
+                        "linz-topographic:rail_station_pnt_red"
                     ],
                     [
                         13,
-                        "rail_station_train_diesel_pnt_red"
+                        "linz-topographic:rail_station_train_diesel_pnt_red"
                     ]
                 ]
             },
@@ -9864,19 +9864,19 @@
                 "stops": [
                     [
                         12,
-                        "well_pnt_small_line"
+                        "linz-topographic:well_pnt_small_line"
                     ],
                     [
                         14,
-                        "well_pnt_small_line"
+                        "linz-topographic:well_pnt_small_line"
                     ],
                     [
                         15,
-                        "well_pnt_large_line"
+                        "linz-topographic:well_pnt_large_line"
                     ],
                     [
                         16,
-                        "well_pnt_large_line"
+                        "linz-topographic:well_pnt_large_line"
                     ]
                 ]
             },

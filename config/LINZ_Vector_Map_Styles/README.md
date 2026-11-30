@@ -36,7 +36,7 @@ LINZ Basemaps needs an API key: add `?api=<key>` to the URL. Data is licensed CC
 
 ## Overlay slot
 
-`LINZ_Topographic_V2_Hillshade_CDN.migrated.json` tags `Landcover-Sand`, its first land layer, as the `ocean` slot
+`LINZ_Topographic_V2_Hillshade_CDN.migrated.json` and `LINZ_Topolite_V2_Hillshade_CDN.migrated.json` tag `Landcover-Sand`, their first land layer, as the `ocean` slot
 with position `below`. LINZ draws land on top of a sea-coloured background, so an overlay that asks for the slot,
 such as Seascape, is drawn under all land layers. See `docs/OVERLAY-SLOTS.md`.
 
@@ -48,7 +48,7 @@ registered in `app/src/stores/map.ts`, so the basemap's own Sprite URL and Sprit
 
 | Sprite ID | Sprite URL | Used by |
 |---|---|---|
-| `linz-topographic` | `https://basemaps.linz.govt.nz/v1/sprites/topographic` | `LINZ_Topographic_V2_Hillshade_CDN.migrated.json` (icons and patterns), `LINZ_Overlay_CDN.migrated.json` (icons and a pattern) |
+| `linz-topographic` | `https://basemaps.linz.govt.nz/v1/sprites/topographic` | `LINZ_Topographic_V2_Hillshade_CDN.migrated.json` and `LINZ_Topolite_V2_Hillshade_CDN.migrated.json` (icons and patterns), `LINZ_Overlay_CDN.migrated.json` (icons and a pattern) |
 
 `LINZ_ContourLines_CDN.migrated.json` uses no sprite.
 
@@ -57,7 +57,17 @@ registered in `app/src/stores/map.ts`, so the basemap's own Sprite URL and Sprit
 | File | Source | Notes |
 |---|---|---|
 | `LINZ_Topographic_V2_Hillshade_CDN.migrated.json` | Topographic V2 vector | Full basemap, with a `hillshade` layer on `__terrain__` |
+| `LINZ_Topolite_V2_Hillshade_CDN.migrated.json` | Topographic V2 vector | Lighter full basemap (121 layers), with a `hillshade` layer on `__terrain__` |
 | `LINZ_Overlay_CDN.migrated.json` | Topographic V2 vector | Mostly symbols (labels, POIs) and lines, with few fills, for use over another basemap |
 | `LINZ_ContourLines_CDN.migrated.json` | Topographic V2 vector | Contour lines only |
+
+Topolite V2 is LINZ's lighter version of the same data, so it uses the same source, sprite and DEM. LINZ draws its
+hillshade from pre-rendered raster tiles, which a CloudTAK basemap cannot carry (one tile source per basemap), so
+the file uses a `hillshade` layer on the DEM assigned to the basemap instead. It does nothing until a DEM is
+assigned.
+
+To regenerate Topolite V2, or convert another LINZ style, run
+`LINZ_API_KEY=<key> node scripts/migrate-linz-style.mjs topolite-v2 > <file>`. LINZ also publishes its styles for
+the `NZTM2000Quad` tile matrix. MapLibre only draws Web Mercator, so the script always asks for `WebMercatorQuad`.
 
 Style layers set `minzoom` and `maxzoom` up to 24, so their detail past zoom 15 is overzoomed vector data.

@@ -717,7 +717,7 @@ Elevation and profile route additions with their test suites, plus
 `tasks/pmtiles/lib/auth.ts`. Note the LINZ vector style JSON files in
 `LINZ_Vector_Map_Styles/` prefix every `fill-pattern`, `line-pattern` and
 `icon-image` with `linz-topographic:` to match the sprite id MapLibre assigns to
-non-default named sprites.
+non-default named sprites. `scripts/migrate-linz-style.mjs` regenerates them from the LINZ style JSON.
 
 ### Basemap tile proxy: upstream User-Agent, Referer and errors
 
