@@ -21,6 +21,9 @@ for the data limits and how to add the overlays. Not for navigational use.
 - URL: `https://tiles.openwaters.io/seascape/{z}/{x}/{y}.pbf` (TileJSON: `https://tiles.openwaters.io/seascape/vector.json`).
 - Zoom 4 to 15 from the TileJSON. Zoom 0 and zoom 16 and above answer 204 with no body. Style layers start at zoom 6.
 - Source layers: `contours`, `soundings`, `depare`.
+- The style draws only the `depare` polygons that carry a depth (`drval1`). Polygons without one are an
+  "unsurveyed" shape, which in practice only covers lakes with no survey data, and the Open Waters style fills
+  them blue with a dot pattern. The style leaves them out, so those lakes show the basemap's own water.
 
 The TileJSON documents do not state a tile size. 512 is the MapLibre default for vector tiles, and is what
 the Open Waters viewer uses.
@@ -39,7 +42,7 @@ Icons and fill patterns in the style layers are named `freenauticalchart:<image>
 
 | Sprite ID | Sprite URL | Used by |
 |---|---|---|
-| `freenauticalchart` | `https://tiles.openwaters.io/seamap/sprites/freenauticalchart` | `Seamap_Overlay_CDN.migrated.json` (icons and patterns), `Seascape_Overlay_CDN.migrated.json` (one fill pattern) |
+| `freenauticalchart` | `https://tiles.openwaters.io/seamap/sprites/freenauticalchart` | `Seamap_Overlay_CDN.migrated.json` (icons and patterns), `Seascape_Overlay_CDN.migrated.json` uses no sprite |
 
 The `seamark:...` strings in the Seamap style are feature properties such as `seamark:light:colour`, not a
 second sprite.

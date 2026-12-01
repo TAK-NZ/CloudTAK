@@ -5,21 +5,28 @@
     "source": "Open Waters Seascape",
     "source-layer": "depare",
     "filter": [
-      "any",
+      "all",
       [
-        "!",
-        [
-          "has",
-          "sys"
-        ]
+        "has",
+        "drval1"
       ],
       [
-        "==",
+        "any",
         [
-          "get",
-          "sys"
+          "!",
+          [
+            "has",
+            "sys"
+          ]
         ],
-        "m"
+        [
+          "==",
+          [
+            "get",
+            "sys"
+          ],
+          "m"
+        ]
       ]
     ],
     "minzoom": 6,
@@ -84,22 +91,6 @@
     },
     "metadata": {
       "cloudtak:place": "ocean"
-    }
-  },
-  {
-    "id": "unsurveyed",
-    "type": "fill",
-    "source": "Open Waters Seascape",
-    "source-layer": "depare",
-    "filter": [
-      "!",
-      [
-        "has",
-        "drval1"
-      ]
-    ],
-    "paint": {
-      "fill-pattern": "freenauticalchart:unsurveyed"
     }
   },
   {

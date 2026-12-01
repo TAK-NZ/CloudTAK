@@ -561,7 +561,7 @@ same way, and `IconManager` skips `freenauticalchart:` image ids like it does
 `linz-topographic:` ones. The matching style layers are CloudTAK `styles` arrays in
 `config/Seamap_Vector_Map_Styles/`: `Seamap_Overlay_CDN.migrated.json` (the `seamap` source,
 55 layers) and `Seascape_Overlay_CDN.migrated.json` (the Seascape layers from Seamap's own
-`style.json`, 5 layers, which is what the Open Waters viewer draws). Both are zxy/mvt/vector
+`style.json`, 4 layers, which is what the Open Waters viewer draws). Both are zxy/mvt/vector
 overlays that must be set to Tile Size 512, because at the form default of 256 MapLibre
 evaluates zoom one level deeper. `tiles.openwaters.io` must be in `CLOUDTAK_TILE_ORIGINS`, or the
 browser blocks the sprite. Labels use `Open Sans Bold`, the only face declared in `font-faces`.
