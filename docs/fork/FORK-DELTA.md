@@ -135,20 +135,26 @@ See [`README-OIDC.md`](README-OIDC.md) and
 
 `api/stateless/lib/authentik-provider.ts`, `api/stateless/routes/login.ts`
 
-`enrollUserCertificate(username, takServerUrl)` sets a random temporary password
-on the Authentik account, generates a TAK client certificate via
-`APIAuthPassword` + `Credentials.generate()`, then revokes the temp password in a
-`finally` block. The v13 port dropped certificate provisioning entirely, leaving
+`enrollUserCertificate(username, takServerUrl)` first tries the bearer-token (M2M)
+exchange, then falls back to a short-lived Authentik **app password** for the user
+(`withAppPasswordToken`: create a token of intent `app_password`, read its key, log in to
+TAK Server with it via `APIAuthPassword` + `Credentials.generate()`, delete it in a
+`finally` block). The v13 port dropped certificate provisioning entirely, leaving
 every OIDC user with an empty `auth` — restoring it is why this exists.
+**The fallback no longer sets an account password.** TAK Server logs in people through an
+LDAP bind that accepts app passwords only (auth-infra: "people sign in with app passwords
+only"), so a password set on the account was refused and the enrolment failed with a TAK
+Server `405`. The M2M path needs `client_credentials` in the provider's `grant_types` and the
+CloudTAK and WebTAK providers in `jwt_federation_providers`; the setup Lambda
+(`cdk/src/cloudtak-oidc-setup`, `federation.js`) now sets both on every deploy. Authentik 2026.8
+rejects a grant that is not in the provider's list ("Invalid grant_type for provider").
 
-**The advisory lock is load-bearing.** Because the temporary password is set on
-the *shared* Authentik account, two concurrent logins for the same user can
-interleave: one request's password-set lands between the other's password-set and
-its TAK Server login, and that login fails with a stale-credential `400`/`405`.
-This was confirmed in production logs — a `499` aborted `/login/oidc` followed
-5.6s later by a `302`-completing one, same user. The set-password → TAK-login →
-revoke sequence is wrapped in `pg_advisory_xact_lock`, keyed on a hash of the
-username, so it serialises correctly across ECS tasks.
+**The advisory lock is load-bearing.** It dates from the temporary-password fallback, where the
+password was set on the *shared* Authentik account and two concurrent logins for the same user could
+interleave (a `499` aborted `/login/oidc` followed 5.6s later by a `302`-completing one, same user,
+seen in production logs). An app password is one token per attempt, so the interleaving is gone, but
+the lock still stops two logins from enrolling two certificates at once. The sequence is wrapped in
+`pg_advisory_xact_lock`, keyed on a hash of the username, so it serialises across ECS tasks.
 
 **Certificate enrollment and attribute sync have separate `try`/`catch` blocks,
 deliberately.** They used to share one, so a cert-enrollment failure aborted the

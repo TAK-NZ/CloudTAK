@@ -17,6 +17,7 @@ import {
     isMachineUser,
     channelGroupName,
     isDuplicateUsernameError,
+    withAppPasswordToken,
 } from '../stateless/lib/authentik-provider.js';
 
 /**
@@ -301,4 +302,67 @@ test('caChain: collects every ca<N> field in numeric order, not just ca0 and ca1
 test('caChain: ignores other fields and empty values', () => {
     assert.deepEqual(caChain({ signedCert: 'CERT', ca0: 'ZERO', ca1: '', cadence: 'x', ca: 'y', ca2: 3 }), ['ZERO']);
     assert.deepEqual(caChain({ signedCert: 'CERT' }), []);
+});
+
+/**
+ * Certificate enrolment logs in to TAK Server (and so to the LDAP bind) as the user. People can bind with app
+ * passwords only, so the enrolment mints a short-lived app password instead of setting an account password.
+ */
+function fakeAuthentik(opts: { createStatus?: number; viewBody?: unknown } = {}) {
+    const calls: { method: string; path: string; body?: Record<string, unknown> }[] = [];
+    const fetchFn = (async (input: URL | string, init: RequestInit = {}) => {
+        const url = new URL(String(input));
+        const method = init.method || 'GET';
+        calls.push({ method, path: url.pathname, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined });
+        if (method === 'POST') return new Response('{}', { status: opts.createStatus ?? 201 });
+        if (method === 'DELETE') return new Response(null, { status: 204 });
+        return new Response(JSON.stringify(opts.viewBody ?? { key: 'the-app-password' }), { status: 200 });
+    }) as typeof fetch;
+    return { calls, fetchFn };
+}
+
+test('withAppPasswordToken: creates an app password for the user, hands it to the callback, then deletes it', async () => {
+    const { calls, fetchFn } = fakeAuthentik();
+    const seen: string[] = [];
+    const result = await withAppPasswordToken('https://account.example.test', 'admin-token', { pk: 42, username: 'chris@example.test' },
+        async (key) => { seen.push(key); return 'done'; },
+        { fetchFn, now: () => Date.parse('2026-12-01T00:00:00Z') });
+    assert.equal(result, 'done');
+    assert.deepEqual(seen, ['the-app-password']);
+    assert.deepEqual(calls.map(c => `${c.method} ${c.path.replace(/cloudtak-enroll-[0-9a-f]+/, 'ID')}`), [
+        'POST /api/v3/core/tokens/',
+        'GET /api/v3/core/tokens/ID/view_key/',
+        'DELETE /api/v3/core/tokens/ID/',
+    ]);
+    const body = calls[0].body!;
+    assert.equal(body.intent, 'app_password');
+    assert.equal(body.user, 42);
+    assert.equal(body.expiring, true);
+    assert.equal(body.expires, '2026-12-01T00:10:00.000Z');
+    assert.match(String(body.identifier), /^cloudtak-enroll-[0-9a-f]{24}$/);
+});
+
+test('withAppPasswordToken: deletes the app password when the callback fails, and passes the error on', async () => {
+    const { calls, fetchFn } = fakeAuthentik();
+    await assert.rejects(
+        withAppPasswordToken('https://account.example.test', 't', { pk: 1, username: 'u' }, async () => { throw new Error('TAK Server said no'); }, { fetchFn }),
+        /TAK Server said no/,
+    );
+    assert.equal(calls.at(-1)!.method, 'DELETE');
+});
+
+test('withAppPasswordToken: when it cannot create the app password it stops before the callback and deletes nothing', async () => {
+    const { calls, fetchFn } = fakeAuthentik({ createStatus: 403 });
+    let ran = false;
+    await assert.rejects(
+        withAppPasswordToken('https://account.example.test', 't', { pk: 1, username: 'u' }, async () => { ran = true; return 1; }, { fetchFn }),
+    );
+    assert.equal(ran, false);
+    assert.deepEqual(calls.map(c => c.method), ['POST']);
+});
+
+test('withAppPasswordToken: an answer without a key is an error, and the app password is still deleted', async () => {
+    const { calls, fetchFn } = fakeAuthentik({ viewBody: {} });
+    await assert.rejects(withAppPasswordToken('https://account.example.test', 't', { pk: 1, username: 'u' }, async () => 1, { fetchFn }));
+    assert.equal(calls.at(-1)!.method, 'DELETE');
 });

@@ -3,6 +3,7 @@ const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
 const FormData = require('form-data');
+const { GRANT_TYPES, mergeFederationProviders } = require('./federation');
 
 exports.handler = async (event, context) => {
   console.log('CloudTAK OIDC Setup - Event:', JSON.stringify(event, null, 2));
@@ -73,8 +74,9 @@ exports.handler = async (event, context) => {
       client_type: 'confidential',
       // REQUIRED. Authentik 2026.8 defaults `grant_types` to an empty list when it is omitted, and a
       // provider with no grant types rejects every authorize request with `invalid_request` ("The request is
-      // otherwise malformed"), so logins fail. The same set as the TAK Team Manager provider.
-      grant_types: ['authorization_code', 'implicit', 'hybrid'],
+      // otherwise malformed"), so logins fail. `client_credentials` is for the certificate enrolment with a bearer
+      // token (see federation.js); without it that exchange fails with `invalid_grant`.
+      grant_types: GRANT_TYPES,
       include_claims_in_id_token: true,
       access_code_validity: 'minutes=1',
       access_token_validity: 'minutes=5',
@@ -82,6 +84,8 @@ exports.handler = async (event, context) => {
       property_mappings: scopeMappings,
     });
     
+    // The providers whose tokens may be exchanged (federation.js): this one and the WebTAK provider of TAK Server
+    await ensureJwtFederation(api, provider);
     // Create application
     const applicationName = process.env.APPLICATION_NAME;
     const applicationSlug = process.env.APPLICATION_SLUG;
@@ -156,6 +160,27 @@ async function getFlowByName(api, name) {
   throw new Error(`Flow not found: ${name}`);
 }
 
+async function ensureJwtFederation(api, provider) {
+  const names = (process.env.JWT_FEDERATION_PROVIDER_NAMES || 'TAK-WebTAK').split(',').map(n => n.trim()).filter(Boolean);
+  const found = [];
+  for (const name of names) {
+    const response = await api.get('/api/v3/providers/oauth2/', { params: { name } });
+    const match = (response.data.results || []).find(p => p.name === name);
+    if (match) {
+      found.push(match.pk);
+    } else {
+      console.warn(`JWT federation: provider ${name} not found in Authentik, not added`);
+    }
+  }
+  const { providers, changed } = mergeFederationProviders(provider.jwt_federation_providers, provider.pk, found);
+  if (!changed) {
+    console.log('JWT federation providers are in place:', providers);
+    return;
+  }
+  await api.patch(`/api/v3/providers/oauth2/${provider.pk}/`, { jwt_federation_providers: providers });
+  provider.jwt_federation_providers = providers;
+  console.log('JWT federation providers set:', providers);
+}
 async function createOrUpdateProvider(api, providerData) {
   const existing = await api.get('/api/v3/providers/oauth2/', {
     params: { name: providerData.name }
