@@ -5,7 +5,7 @@ How to add two maritime vector overlays from [Open Waters](https://openwaters.io
 | Overlay | What it draws | Style file |
 |---------|---------------|------------|
 | **Seamap** | Nautical chart symbols: buoys, beacons, lights and light sectors, hazards, rocks and wrecks, traffic separation schemes, restricted areas, cables and pipelines, coastline | `config/Seamap_Vector_Map_Styles/Seamap_Overlay_CDN.migrated.json` |
-| **Seascape** | Bathymetry: depth areas, depth contours with labels, soundings, unsurveyed-area pattern | `config/Seamap_Vector_Map_Styles/Seascape_Overlay_CDN.migrated.json` |
+| **Seascape** | Bathymetry: depth areas, depth contours with labels, soundings | `config/Seamap_Vector_Map_Styles/Seascape_Overlay_CDN.migrated.json` |
 
 Both are overlays. They are independent, so you can add either one or both.
 
@@ -27,7 +27,7 @@ CloudTAK cannot load it directly, because a CloudTAK basemap or overlay is **one
 a flat list of layers**. The style files in `config/` are that upstream style reduced to that
 shape:
 
-- Only the layers that use one vector tile source were kept: Seamap has 55 layers, Seascape has 5.
+- Only the layers that use one vector tile source were kept: Seamap has 55 layers, Seascape has 4.
   The Seascape layers come from the copies inside Seamap's own `style.json`, not from
   `seascape/style.json`, because those are the ones the Open Waters viewer draws (smaller, plain
   depth numbers and different contour rules).
@@ -42,13 +42,16 @@ shape:
     CloudTAK applies hillshade from one shared terrain source, normally your land elevation.
     Drawing Seascape depth colours from the land DEM would be wrong.
   - The Seascape source coverage layers, which are hidden in the upstream style.
+  - The "unsurveyed" shapes: depth areas with no depth value, filled blue with a dot pattern. They only cover
+    lakes that have no survey data, as one coarse shape with no information in it. The style draws a depth
+    area only when it has a depth, so those lakes show the basemap's own water.
 
 ## Prerequisites
 
 1. **Admin access.** Styles are edited from **Admin > Overlays**, which needs a system admin.
 2. **A CloudTAK build that includes the Open Waters sprite.** Both overlays draw symbols from a
    sprite sheet (`freenauticalchart`). Seamap uses it for buoys, lights and other point symbols,
-   and Seascape uses it for the unsurveyed-area pattern. It is registered in
+   and Seascape does not use it. It is registered in
    `app/src/stores/map.ts` and skipped by `IconManager` in `app/src/stores/modules/icons.ts`.
    If your deployment predates this change, redeploy first (see [Troubleshooting](#troubleshooting)).
 3. **`https://tiles.openwaters.io` in `CLOUDTAK_TILE_ORIGINS`.** Required for both overlays. The

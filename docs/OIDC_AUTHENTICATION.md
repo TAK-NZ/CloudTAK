@@ -169,11 +169,15 @@ and renews it for existing users whose certificate is expired or expiring within
    token endpoint using the JWT-bearer client-assertion grant (RFC 7523), tying the exchanged token to
    that user's identity rather than a generic service account. The result is presented as a bearer token
    to TAK Server's `/Marti/api/tls/config` and `/Marti/api/tls/signClient/v2`. Requires TAK Server to
-   trust the Authentik provider as a federated OIDC provider.
-2. **Temporary-password fallback.** Sets a random temporary password on the Authentik account, logs into
-   TAK Server with it, signs the CSR, then immediately overwrites the password to revoke it. Wrapped in a
-   Postgres advisory lock keyed on the username, so concurrent logins for the same user cannot interleave
-   and invalidate each other's credentials. See `docs/fork/README-CERT-ENROLLMENT-RACE.md`.
+   trust the Authentik provider as a federated OIDC provider, **and on the CloudTAK provider**
+   `client_credentials` in `grant_types` (Authentik 2026.8 rejects any grant that is not listed:
+   `Invalid grant_type for provider`) and the CloudTAK and WebTAK providers in
+   `jwt_federation_providers`. The setup Lambda sets both on every deploy.
+2. **App-password fallback.** Creates a short-lived Authentik app password (a token of intent
+   `app_password`, 10 minutes) for the user, logs into TAK Server with it, signs the CSR and deletes the
+   token. People can bind to TAK Server's LDAP with app passwords only, so a password set on the account
+   would be refused. Wrapped in a Postgres advisory lock keyed on the username, so concurrent logins for
+   the same user enrol one certificate at a time. See `docs/fork/README-CERT-ENROLLMENT-RACE.md`.
 
 Enrollment failure is non-fatal: the user still gets a session, and enrollment retries on next login.
 
@@ -251,7 +255,9 @@ approach implemented here). Authentik provider integration is
 
 **Certificate not enrolled** — enrollment is non-fatal and logged. Look for `Enrolling TAK certificate
 for OIDC user` and `[M2M]` lines; M2M failure falls back to the temporary-password path, which logs
-separately. Requires `config.server.webtak` plus the Authentik token ARN.
+separately. Requires `config.server.webtak` plus the Authentik token ARN. `Invalid grant_type for provider` in the
+Authentik server log means the CloudTAK provider lacks `client_credentials`; a `405` from the fallback
+means TAK Server's LDAP login refused the user (app password rejected or the outpost not reachable).
 
 **Callsign/group/role fields unexpectedly editable** — the lock markers are written only during the OIDC
 callback. A session predating a deployment won't have them until the user logs out and back in.

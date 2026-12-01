@@ -185,6 +185,56 @@ export function isMachineUser(user: { type?: string; username?: string }): boole
 }
 
 /**
+ * Runs `fn` with a short-lived Authentik app password for a user.
+ *
+ * Why not a temporary account password: people log in to the LDAP bind that TAK Server uses with app passwords only
+ * (an account password is refused at the `tak-ldap-password-app-password` stage), so a password set on the account
+ * cannot be used to enrol a certificate. An app password (a token of intent `app_password`) is what that stage
+ * accepts. It expires after `ttlMinutes` whatever happens and is deleted as soon as `fn` is done.
+ *
+ * `fetchFn` is for the tests.
+ */
+export async function withAppPasswordToken<T>(
+    authentikUrl: URL | string,
+    adminToken: string,
+    user: { pk: number; username: string },
+    fn: (appPassword: string) => Promise<T>,
+    opts: { ttlMinutes?: number; fetchFn?: typeof fetch; now?: () => number } = {},
+): Promise<T> {
+    const fetchFn = opts.fetchFn ?? fetch;
+    const ttlMinutes = opts.ttlMinutes ?? 10;
+    const now = opts.now ?? Date.now;
+    const identifier = `cloudtak-enroll-${crypto.randomBytes(12).toString('hex')}`;
+    const headers = { 'Authorization': `Bearer ${adminToken}`, 'Content-Type': 'application/json' };
+    const base = (path: string) => new URL(path, authentikUrl);
+
+    const created = await fetchFn(base('/api/v3/core/tokens/'), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+            identifier,
+            intent: 'app_password',
+            user: user.pk,
+            expiring: true,
+            expires: new Date(now() + ttlMinutes * 60 * 1000).toISOString(),
+            description: 'CloudTAK certificate enrollment (temporary)',
+        }),
+    });
+    if (!created.ok) throw new Err(500, new Error(await created.text()), 'Failed to create an app password for cert enrollment');
+
+    try {
+        const viewed = await fetchFn(base(`/api/v3/core/tokens/${identifier}/view_key/`), { headers });
+        if (!viewed.ok) throw new Err(500, new Error(await viewed.text()), 'Failed to read the app password for cert enrollment');
+        const key = (await viewed.json() as { key?: string }).key;
+        if (!key) throw new Err(500, null, 'Authentik returned no app password key for cert enrollment');
+        return await fn(key);
+    } finally {
+        await fetchFn(base(`/api/v3/core/tokens/${identifier}/`), { method: 'DELETE', headers })
+            .catch(err => console.error('Failed to delete the temporary app password after cert enrollment:', err));
+    }
+}
+
+/**
  * Does an Authentik service-account create response indicate the username is
  * already taken? Authentik returns 400 with a body like
  * {"name":["This field must be unique."]}. Because the machine-user username is
@@ -1020,38 +1070,16 @@ export default class AuthentikProvider {
             const user = await this.findUserByEmailOrUsername(creds.token, username);
             if (!user) throw new Err(404, null, `User ${username} not found in Authentik`);
 
-            // Set a random temporary password on the user account (overwritten after enrollment)
-            const tempPassword = crypto.randomBytes(32).toString('base64url');
-            const passwordUrl = new URL(`/api/v3/core/users/${user.pk}/set_password/`, this.authentikUrl);
-            const passwordResponse = await fetch(passwordUrl, {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${creds.token}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ password: tempPassword }),
-            });
-            if (!passwordResponse.ok) throw new Err(500, new Error(await passwordResponse.text()), 'Failed to set temporary password for cert enrollment');
-
-            try {
-                // Authenticate to the TAK Server using Authentik's actual
-                // `username` field (may differ from the OIDC email claim
-                // passed into this method).
-                const takAuth = new APIAuthPassword(user.username, tempPassword);
+            // Authenticate to the TAK Server with a short-lived app password, using Authentik's actual `username` field
+            // (may differ from the OIDC email claim passed into this method). The account password is not touched.
+            return await withAppPasswordToken(this.authentikUrl, creds.token, user, async (appPassword) => {
+                const takAuth = new APIAuthPassword(user.username, appPassword);
                 const takApi = await TAKAPI.init(new URL(takServerUrl), takAuth);
                 const enrollment = await takApi.Credentials.generate();
                 return { cert: enrollment.cert, key: enrollment.key, ca: enrollment.ca || [] };
-            } finally {
-                // Always revoke the temporary password by setting a new random one,
-                // so the account cannot be used with password auth after enrollment.
-                const revokePassword = crypto.randomBytes(32).toString('base64url');
-                const revokeUrl = new URL(`/api/v3/core/users/${user.pk}/set_password/`, this.authentikUrl);
-                await fetch(revokeUrl, {
-                    method: 'POST',
-                    headers: { 'Authorization': `Bearer ${creds.token}`, 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ password: revokePassword }),
-                }).catch(err => console.error('Failed to revoke temporary password after cert enrollment:', err));
-            }
+            });
         });
     }
-
     async renewConnectionCertificate(
         machineUserId: number,
         takServerUrl: string,
