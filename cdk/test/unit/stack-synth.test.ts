@@ -284,3 +284,35 @@ describe('inbound email wiring', () => {
     expect(mx).toHaveLength(0);
   });
 });
+
+describe('TAK Server keystore passphrase (admin.p12)', () => {
+  // The API container of every task definition, with its env and secrets by name
+  function apiContainers(t: Template) {
+    return Object.values(t.findResources('AWS::ECS::TaskDefinition'))
+      .flatMap((r: any) => r.Properties.ContainerDefinitions)
+      .filter((c: any) => (c.Secrets ?? []).some((s: any) => s.Name === 'CLOUDTAK_Server_auth_password')
+        || (c.Environment ?? []).some((e: any) => e.Name === 'CLOUDTAK_Server_auth_password'));
+  }
+  it('reads the passphrase from the TakInfra secret and has no literal', () => {
+    const t = template('prod', true);
+    const containers = apiContainers(t);
+    expect(containers.length).toBeGreaterThan(0);
+    for (const c of containers) {
+      expect((c.Environment ?? []).map((e: any) => e.Name)).not.toContain('CLOUDTAK_Server_auth_password');
+      const secret = c.Secrets.find((s: any) => s.Name === 'CLOUDTAK_Server_auth_password');
+      expect(JSON.stringify(secret.ValueFrom)).toContain('-TakInfra-TakKeystorePassSecretArn');
+    }
+    expect(JSON.stringify(t.toJSON())).not.toContain('atakatak');
+  });
+  it('keeps the default passphrase only with the temporary takLegacyKeystorePass switch', () => {
+    const t = synthTemplate('prod', { ...PREBUILT_CONTEXT, takLegacyKeystorePass: 'true' });
+    const containers = apiContainers(t);
+    expect(containers.length).toBeGreaterThan(0);
+    for (const c of containers) {
+      const env = (c.Environment ?? []).find((e: any) => e.Name === 'CLOUDTAK_Server_auth_password');
+      expect(env.Value).toBe('atakatak');
+      expect((c.Secrets ?? []).map((s: any) => s.Name)).not.toContain('CLOUDTAK_Server_auth_password');
+    }
+    expect(JSON.stringify(t.toJSON())).not.toContain('TakKeystorePassSecretArn');
+  });
+});

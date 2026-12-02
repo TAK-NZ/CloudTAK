@@ -23,6 +23,7 @@ export const BASE_EXPORT_NAMES = {
 
 export const TAK_EXPORT_NAMES = {
   TAK_ADMIN_CERT_SECRET_ARN: 'TakAdminCertSecretArn',
+  TAK_KEYSTORE_PASS_SECRET_ARN: 'TakKeystorePassSecretArn',
   TAK_SERVICE_NAME: 'TakServiceName'
 } as const;
 

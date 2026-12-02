@@ -285,6 +285,10 @@ origins into `connect-src` / `img-src` at container start.
 The `large_client_header_buffers` increase was **removed** once OIDC moved
 in-app — it existed only for large ALB-injected OIDC cookies.
 
+The CDK passes the passphrase of the admin P12 (`CLOUDTAK_Server_auth_password`) as an ECS secret from the TakInfra
+export `TakKeystorePassSecretArn` (`cdk/lib/constructs/cloudtak-api.ts`). The context `takLegacyKeystorePass=true`
+(Demo pipeline only, temporary) keeps the old default instead.
+
 See [`README-ADMIN-ENV-VARS.md`](README-ADMIN-ENV-VARS.md).
 
 ### Sibling-stack export names (webhooks and inbound email)

@@ -32,7 +32,7 @@ CLOUDTAK_Server_url="ssl://tak.example.com:8089"
 CLOUDTAK_Server_api="https://tak.example.com:8443"
 CLOUDTAK_Server_webtak="https://tak.example.com:8444"
 CLOUDTAK_Server_auth_p12_secret_arn="arn:aws:secretsmanager:..."
-CLOUDTAK_Server_auth_password="password"
+CLOUDTAK_Server_auth_password="<passphrase of the p12>"
 CLOUDTAK_Server_auth_p12_refresh_interval=3600
 ```
 
@@ -41,6 +41,11 @@ every `CLOUDTAK_Server_auth_p12_refresh_interval` seconds (default 3600, `0` tur
 certificate is written to the `server` table, applied in memory and the hub reconnects its admin connection. A
 call made with the admin certificate that fails with a closed socket or TLS alert also triggers one reload (at most
 once a minute) and is retried once. A failed load logs `AdminCertReloadFailed` and keeps the certificate in use.
+
+In the CDK deployment the passphrase is not a plain variable: the API and hub tasks get `CLOUDTAK_Server_auth_password`
+as an ECS secret from the per-stack TAK Server keystore passphrase (the TakInfra export `TakKeystorePassSecretArn`).
+The temporary context `takLegacyKeystorePass=true` keeps the default passphrase of the old TAK Server PKI and skips
+that import; only the Demo pipeline sets it, until the Demo flag day.
 ## SAR travel-time relay (`SAR_SERVICE_URL`, `SAR_SERVICE_KEY`, `SAR_RATE_LIMIT`)
 These variables configure the `/api/sar` relay for the `cloudtak-plugin-sar` plugin. They are plain
 environment variables, not `CLOUDTAK_Server_*` settings.
