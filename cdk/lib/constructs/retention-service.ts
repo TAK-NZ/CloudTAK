@@ -126,6 +126,11 @@ export class RetentionService extends Construct {
         family: `TAK-${envConfig.stackName}-CloudTAK-retention`,
         cpu: 256,
         memoryLimitMiB: 512,
+        // Graviton: images are built for linux/arm64 (see Dockerfile / CI workflows).
+        runtimePlatform: {
+          cpuArchitecture: ecs.CpuArchitecture.ARM64,
+          operatingSystemFamily: ecs.OperatingSystemFamily.LINUX,
+        },
         taskRole,
         executionRole,
       },

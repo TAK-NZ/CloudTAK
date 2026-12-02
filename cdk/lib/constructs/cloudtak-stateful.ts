@@ -87,6 +87,11 @@ export class CloudTakStateful extends Construct {
       family: `TAK-${envConfig.stackName}-CloudTAK-stateful`,
       cpu: envConfig.ecs.taskCpu,
       memoryLimitMiB: envConfig.ecs.taskMemory,
+      // Graviton: images are built for linux/arm64 (see Dockerfile / CI workflows).
+      runtimePlatform: {
+        cpuArchitecture: ecs.CpuArchitecture.ARM64,
+        operatingSystemFamily: ecs.OperatingSystemFamily.LINUX,
+      },
       taskRole,
       executionRole
     });

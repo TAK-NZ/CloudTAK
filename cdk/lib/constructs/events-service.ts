@@ -120,6 +120,11 @@ export class EventsService extends Construct {
       family: `TAK-${envConfig.stackName}-CloudTAK-events`,
       cpu: 1024,
       memoryLimitMiB: 4096,
+      // Graviton: images are built for linux/arm64 (see Dockerfile / CI workflows).
+      runtimePlatform: {
+        cpuArchitecture: ecs.CpuArchitecture.ARM64,
+        operatingSystemFamily: ecs.OperatingSystemFamily.LINUX,
+      },
       taskRole: taskRole,
       executionRole: executionRole
     });

@@ -113,6 +113,8 @@ export class LambdaFunctions extends Construct {
             tagOrDigest: tilesTag,
           }),
       handler: lambda.Handler.FROM_IMAGE,
+      // Graviton: the pmtiles image is built for linux/arm64.
+      architecture: lambda.Architecture.ARM_64,
       role: tilesLambdaRole,
       memorySize: 512,
       timeout: cdk.Duration.seconds(60),
