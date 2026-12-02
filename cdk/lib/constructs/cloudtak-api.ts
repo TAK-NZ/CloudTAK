@@ -389,6 +389,15 @@ export class CloudTakApi extends Construct {
     
 
     
+    // The passphrase of admin.p12 is the per-stack keystore passphrase of TAK Server (secret in TakInfra). A stack whose
+    // TAK Server still has the default PKI (no first-boot PKI) keeps the default passphrase, which the Demo deploy workflow
+    // selects with --context takLegacyKeystorePass=true. Remove that switch after the last flag day.
+    const takLegacyKeystorePass = [true, 'true'].includes(this.node.tryGetContext('takLegacyKeystorePass'));
+    const takKeystorePassSecret = takLegacyKeystorePass ? undefined : secretsmanager.Secret.fromSecretCompleteArn(
+      this,
+      'TakKeystorePassSecret',
+      cdk.Fn.importValue(createTakImportValue(envConfig.stackName, TAK_EXPORT_NAMES.TAK_KEYSTORE_PASS_SECRET_ARN))
+    );
     // Import S3 config bucket from BaseInfra
     const configBucket = s3.Bucket.fromBucketArn(
       this,
@@ -501,7 +510,7 @@ export class CloudTakApi extends Construct {
         'CLOUDTAK_Server_url': `ssl://${cdk.Fn.importValue(createTakImportValue(envConfig.stackName, TAK_EXPORT_NAMES.TAK_SERVICE_NAME))}:8089`,
         'CLOUDTAK_Server_api': `https://${cdk.Fn.importValue(createTakImportValue(envConfig.stackName, TAK_EXPORT_NAMES.TAK_SERVICE_NAME))}:8443`,
         'CLOUDTAK_Server_webtak': `https://${cdk.Fn.importValue(createTakImportValue(envConfig.stackName, TAK_EXPORT_NAMES.TAK_SERVICE_NAME))}:8446`,
-        'CLOUDTAK_Server_auth_password': 'atakatak',
+        ...(takLegacyKeystorePass && { 'CLOUDTAK_Server_auth_password': 'atakatak' }),
         'CLOUDTAK_Server_auth_p12_secret_arn': cdk.Fn.importValue(createTakImportValue(envConfig.stackName, TAK_EXPORT_NAMES.TAK_ADMIN_CERT_SECRET_ARN)),
         // PR #717 - Configurable ECR and ECS names
         'ECR_TASKS_REPOSITORY_NAME': etlEcrRepository.repositoryName,
@@ -538,6 +547,9 @@ export class CloudTakApi extends Construct {
         'SigningSecret': ecs.Secret.fromSecretsManager(signingSecret),
         'POSTGRES': ecs.Secret.fromSecretsManager(connectionStringSecret),
         'CLOUDTAK_Config_geofence_password': ecs.Secret.fromSecretsManager(geofenceSecret),
+        ...(takKeystorePassSecret && {
+          'CLOUDTAK_Server_auth_password': ecs.Secret.fromSecretsManager(takKeystorePassSecret),
+        }),
         ...(envConfig.cloudtak.oidcEnabled && oidcClientSecret && {
           'OIDC_CLIENT_SECRET': ecs.Secret.fromSecretsManager(oidcClientSecret),
         }),

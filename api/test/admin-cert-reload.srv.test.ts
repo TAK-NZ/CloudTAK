@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import Sinon from 'sinon';
+import crypto from 'node:crypto';
 import CP from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,13 +16,14 @@ flight.init({ takserver: true });
 flight.takeoff();
 flight.user();
 flight.server('admin@example.com', 'password123');
+const P12_PASS = crypto.randomBytes(16).toString('hex');
 /** A throwaway admin certificate as the P12 the secret holds */
 function adminP12(cn: string): { p12: Buffer; cert: string } {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-cert-'));
     try {
         const file = (name: string) => path.join(dir, name);
         CP.execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', `/CN=${cn}`, '-keyout', file('k.pem'), '-out', file('c.pem')], { stdio: 'ignore' });
-        CP.execFileSync('openssl', ['pkcs12', '-export', '-inkey', file('k.pem'), '-in', file('c.pem'), '-out', file('a.p12'), '-passout', 'pass:atakatak'], { stdio: 'ignore' });
+        CP.execFileSync('openssl', ['pkcs12', '-export', '-inkey', file('k.pem'), '-in', file('c.pem'), '-out', file('a.p12'), '-passout', `pass:${P12_PASS}`], { stdio: 'ignore' });
         return { p12: fs.readFileSync(file('a.p12')), cert: fs.readFileSync(file('c.pem'), 'utf8') };
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
@@ -35,7 +37,7 @@ let send: Sinon.SinonStub;
 const env = { ...process.env };
 test.before(() => {
     process.env.CLOUDTAK_Server_auth_p12_secret_arn = 'arn:aws:secretsmanager:us-west-2:123456789012:secret:admin';
-    process.env.CLOUDTAK_Server_auth_password = 'atakatak';
+    process.env.CLOUDTAK_Server_auth_password = P12_PASS;
     delete process.env.CLOUDTAK_Server_auth_cert;
     delete process.env.CLOUDTAK_Server_auth_key;
     send = Sinon.stub(SecretsManager.SecretsManagerClient.prototype, 'send').callsFake(async () => {
