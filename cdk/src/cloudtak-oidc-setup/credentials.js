@@ -28,4 +28,20 @@ function credentialsApplied(provider, credentials) {
     && provider.client_secret === credentials.client_secret;
 }
 
-module.exports = { providerCredentials, credentialsApplied, MIN_SECRET_LENGTH };
+/**
+ * The key pair that signs the tokens of the provider. Without one Authentik signs with the client secret (HS256) and publishes no
+ * key (empty JWKS): TAK Server, which validates CloudTAK's tokens with the public key from the discovery document, can then not
+ * validate them, and anyone who holds the client secret could make a token. So a missing key pair fails the setup instead of
+ * leaving the provider on the client secret.
+ */
+const DEFAULT_SIGNING_KEY_NAME = 'authentik Self-signed Certificate';
+
+function selectSigningKey(results, name) {
+  const match = (Array.isArray(results) ? results : []).find(k => k && k.name === name && k.private_key_available !== false);
+  if (!match || !match.pk) {
+    throw new Error(`The signing key pair "${name}" was not found in Authentik (or has no private key): refusing to leave the provider signing with its client secret`);
+  }
+  return match.pk;
+}
+
+module.exports = { providerCredentials, credentialsApplied, selectSigningKey, MIN_SECRET_LENGTH, DEFAULT_SIGNING_KEY_NAME };

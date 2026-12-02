@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const FormData = require('form-data');
 const { GRANT_TYPES, mergeFederationProviders } = require('./federation');
-const { providerCredentials, credentialsApplied } = require('./credentials');
+const { providerCredentials, credentialsApplied, selectSigningKey, DEFAULT_SIGNING_KEY_NAME } = require('./credentials');
 
 exports.handler = async (event, context) => {
   console.log('CloudTAK OIDC Setup - Event:', JSON.stringify(event, null, 2));
@@ -72,8 +72,13 @@ exports.handler = async (event, context) => {
       process.env.CLIENT_ID,
       await getSecretString(secretsManager, process.env.CLIENT_SECRET_ARN, 'secret'),
     );
+    // RS256 key pair for the tokens: TAK Server validates them with the public key of the discovery document (credentials.js)
+    const signingKeyName = process.env.SIGNING_KEY_NAME || DEFAULT_SIGNING_KEY_NAME;
+    const keyPairs = await api.get('/api/v3/crypto/certificatekeypairs/', { params: { name: signingKeyName } });
+    const signingKey = selectSigningKey(keyPairs.data.results, signingKeyName);
     const provider = await createOrUpdateProvider(api, {
       ...credentials,
+      signing_key: signingKey,
       name: providerName,
       authorization_flow: authorizationFlow.pk,
       invalidation_flow: invalidationFlow.pk,

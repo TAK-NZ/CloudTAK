@@ -126,7 +126,11 @@ client ID (`cloudtak-<stack>`) and generates the secret. This stack imports them
 and updates the provider with both (and fails if Authentik does not keep them), and the API container reads the
 same secret as `OIDC_CLIENT_SECRET`. No value is copied by hand into TAK Server's configuration, and the secret
 does not pass through the custom resource response. The services wait for the setup custom resource, because it
-sets the secret on the provider. To rotate the secret, change the value of the TakInfra secret, deploy this
+sets the secret on the provider. The Lambda also sets the provider's signing key to the Authentik self-signed
+key pair (`SIGNING_KEY_NAME`, default `authentik Self-signed Certificate`) and fails if it is missing: a provider
+without a signing key signs its tokens with the client secret (HS256) and publishes no key, so TAK Server, which
+validates CloudTAK's bearer tokens with the RS256 public key from the discovery document, could not validate them.
+To rotate the secret, change the value of the TakInfra secret, deploy this
 stack (the Lambda sets it on the provider) and restart TAK Server (it reads the secret at start).
 
 Enable per environment in `cdk.json`:
