@@ -5,7 +5,7 @@
  * suites. Every HTTPS and TLS listener of the stack must name a policy that allows TLS 1.2 (restricted suites) and 1.3 only.
  */
 import { synthTemplate, EnvType } from '../__helpers__/synth-stack';
-const TLS_POLICY = 'ELBSecurityPolicy-TLS13-1-2-Res-2021-06';
+const TLS_POLICY = 'ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09';
 const PREBUILT_CONTEXT = { usePreBuiltImages: true, cloudtakImageTag: 'cloudtak-testsha' };
 describe.each(['dev-test', 'prod'] as EnvType[])('listener TLS policy (%s)', (envType) => {
   const template = synthTemplate(envType, PREBUILT_CONTEXT);
@@ -14,7 +14,7 @@ describe.each(['dev-test', 'prod'] as EnvType[])('listener TLS policy (%s)', (en
   test('the stack has its HTTPS listener (the hub load balancer is internal HTTP)', () => {
     expect(listeners).toHaveLength(1);
   });
-  test.each(listeners.map(([id]) => [id]))('%s names the TLS 1.2 and 1.3 policy', (id) => {
+  test.each(listeners.map(([id]) => [id]))('%s names the TLS 1.2 and 1.3 policy with hybrid post-quantum key exchange', (id) => {
     const resource = listeners.find(([listenerId]) => listenerId === id)?.[1] as { Properties: { SslPolicy?: string } };
     expect(resource.Properties.SslPolicy).toBe(TLS_POLICY);
   });
