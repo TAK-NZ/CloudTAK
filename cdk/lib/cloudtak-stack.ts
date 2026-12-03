@@ -43,7 +43,7 @@ import { PMTilesEfs } from './constructs/pmtiles-efs';
 import { RetentionService } from './constructs/retention-service';
 
 import { registerOutputs } from './outputs';
-import { createBaseImportValue, BASE_EXPORT_NAMES } from './cloudformation-imports';
+import { createBaseImportValue, BASE_EXPORT_NAMES, createTakImportValue, TAK_EXPORT_NAMES } from './cloudformation-imports';
 import { ContextEnvironmentConfig } from './stack-config';
 import { generateStandardTags, TagDefaults } from './utils/tag-helpers';
 import { ConfigValidator } from './utils/config-validator';
@@ -367,6 +367,7 @@ export class CloudTakStack extends cdk.Stack {
     // so oidcSetup only needs to provision the Authentik OAuth2 client and hand
     // back credentials for the CloudTAK API container.
     let oidcClientId: string | undefined;
+    let oidcSetupConstruct: CloudTakOidcSetup | undefined;
     let oidcClientSecret: cdk.aws_secretsmanager.ISecret | undefined;
     let scimToken: cdk.aws_secretsmanager.ISecret | undefined;
     if (envConfig.cloudtak.scimEnabled && !envConfig.cloudtak.oidcEnabled) {
@@ -388,12 +389,21 @@ export class CloudTakStack extends cdk.Stack {
         authentikUrl,
         authentikAdminSecretArn,
         cloudtakUrl: serviceUrl,
+        // From TakInfra (deployed first): the client ID is fixed and the client secret is generated there, so that TAK Server
+        // can trust this application without a value copied by hand (B-TAK-06)
+        clientId: cdk.Fn.importValue(createTakImportValue(envConfig.stackName, TAK_EXPORT_NAMES.CLOUDTAK_OIDC_CLIENT_ID)),
+        clientSecret: cdk.aws_secretsmanager.Secret.fromSecretCompleteArn(
+          this,
+          'TakInfraOidcClientSecret',
+          cdk.Fn.importValue(createTakImportValue(envConfig.stackName, TAK_EXPORT_NAMES.CLOUDTAK_OIDC_CLIENT_SECRET_ARN))
+        ),
         kmsKeyArn: kmsKey.keyArn,
         vpc,
         securityGroup: securityGroups.ecs,
         scimEnabled: envConfig.cloudtak.scimEnabled,
       });
 
+      oidcSetupConstruct = oidcSetup;
       oidcClientId = oidcSetup.clientId;
       oidcClientSecret = oidcSetup.clientSecret;
       scimToken = oidcSetup.scimToken;
@@ -500,6 +510,12 @@ export class CloudTakStack extends cdk.Stack {
       taskRole: cloudtakApi.taskRole,
       executionRole: cloudtakApi.executionRole
     });
+    // The client ID and the secret now come from TakInfra, so no value of the setup custom resource reaches the tasks: make them
+    // wait for it explicitly, because it sets the secret on the Authentik provider (a login with the new secret fails before)
+    if (oidcSetupConstruct) {
+      cloudtakApi.node.addDependency(oidcSetupConstruct.setupResource);
+      cloudtakStateful.node.addDependency(oidcSetupConstruct.setupResource);
+    }
 
     // Create ETL role for Lambda layer functions
     const etlRole = new EtlRole(this, 'EtlRole', {

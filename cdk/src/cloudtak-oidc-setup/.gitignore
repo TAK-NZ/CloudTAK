@@ -13,3 +13,4 @@ node_modules/
 !index.js
 !test-local.js
 !federation.js
+!credentials.js

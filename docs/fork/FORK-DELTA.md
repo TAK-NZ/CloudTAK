@@ -288,6 +288,10 @@ in-app — it existed only for large ALB-injected OIDC cookies.
 The CDK passes the passphrase of the admin P12 (`CLOUDTAK_Server_auth_password`) as an ECS secret from the TakInfra
 export `TakKeystorePassSecretArn` (`cdk/lib/constructs/cloudtak-api.ts`). The context `takLegacyKeystorePass=true`
 (Demo pipeline only, temporary) keeps the old default instead.
+The client ID and the client secret of the Authentik OIDC provider come from the TakInfra exports `CloudTakOidcClientId` and
+`CloudTakOidcClientSecretArn` (`cdk/lib/constructs/cloudtak-oidc-setup.ts`, `cdk/src/cloudtak-oidc-setup/credentials.js`): TakInfra generates
+the secret and its TAK Server trusts the application, so nothing is copied by hand. See
+[`../OIDC_AUTHENTICATION.md`](../OIDC_AUTHENTICATION.md#infrastructure).
 
 See [`README-ADMIN-ENV-VARS.md`](README-ADMIN-ENV-VARS.md).
 
