@@ -44,7 +44,10 @@ export class LoadBalancer extends Construct {
     this.httpsListener = this.alb.addListener('HTTPSListener', {
       port: 443,
       protocol: elbv2.ApplicationProtocol.HTTPS,
-      certificates: [certificate]
+      certificates: [certificate],
+      // TLS 1.2 (restricted suites) and 1.3 only. Without sslPolicy AWS applies ELBSecurityPolicy-2016-08, which still
+      // allows TLS 1.0 and 1.1 and CBC suites.
+      sslPolicy: elbv2.SslPolicy.TLS13_RES
     });
 
     this.alb.addListener('HTTPListener', {
