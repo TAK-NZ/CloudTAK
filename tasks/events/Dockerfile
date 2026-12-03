@@ -25,8 +25,15 @@ RUN apk add --no-cache curl libstdc++ sqlite-libs zlib \
     gdal-tools gdal-driver-all
 
 # PMTiles: https://github.com/protomaps/go-pmtiles/releases
+# Release assets are named Linux_x86_64 / Linux_arm64; pick by the build platform.
+ARG TARGETARCH
 RUN export VERSION_PMTILES='1.28.3' && \
-    curl -L "https://github.com/protomaps/go-pmtiles/releases/download/v${VERSION_PMTILES}/go-pmtiles_${VERSION_PMTILES}_Linux_x86_64.tar.gz" > /tmp/pmtiles.tar.gz && \
+    case "${TARGETARCH:-$(uname -m)}" in \
+      amd64|x86_64) PMTILES_ARCH=x86_64 ;; \
+      arm64|aarch64) PMTILES_ARCH=arm64 ;; \
+      *) echo "Unsupported architecture: ${TARGETARCH:-$(uname -m)}" >&2; exit 1 ;; \
+    esac && \
+    curl -fL "https://github.com/protomaps/go-pmtiles/releases/download/v${VERSION_PMTILES}/go-pmtiles_${VERSION_PMTILES}_Linux_${PMTILES_ARCH}.tar.gz" > /tmp/pmtiles.tar.gz && \
     tar -xzvf /tmp/pmtiles.tar.gz && \
     mv pmtiles /usr/local/bin/
 

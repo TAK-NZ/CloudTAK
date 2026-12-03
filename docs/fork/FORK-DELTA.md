@@ -291,6 +291,23 @@ export `TakKeystorePassSecretArn` (`cdk/lib/constructs/cloudtak-api.ts`). The co
 
 See [`README-ADMIN-ENV-VARS.md`](README-ADMIN-ENV-VARS.md).
 
+### Graviton (linux/arm64)
+`cdk/lib/cloudtak-stack.ts`, `cdk/lib/constructs/{cloudtak-api,cloudtak-stateful,events-service,retention-service,lambda-functions}.ts`,
+`tasks/events/Dockerfile`, `.github/workflows/{demo,production}-build.yml`
+The API, stateful, events and retention Fargate tasks and the pmtiles Lambda run on ARM64. The four
+docker assets set `platform: LINUX_ARM64`, and CI builds with `--platform linux/arm64` on the native
+`ubuntu-24.04-arm` runner (QEMU would be far too slow for `npm ci`, tippecanoe and the Vue build).
+The workflows fold `PLATFORM=linux/arm64` into the content hash, so a tag built for another
+architecture is never reused.
+`tasks/events/Dockerfile` picks the go-pmtiles release asset (`Linux_x86_64` or `Linux_arm64`) from
+`TARGETARCH`; this is the only Dockerfile change. The root `Dockerfile` and the other task Dockerfiles
+are unchanged: their base images are multi-arch, and `api/package-lock.json` already carries the arm64 musl
+builds of sharp, oxlint and esbuild (the x64 sharp `optionalDependencies` pin in `api/package.json`
+is skipped by npm on arm64).
+ETL Lambdas stay x86_64. `api/stateless/lib/aws/lambda.ts` sets no `Architectures`, and the ETL images
+come from the separate etl-* repos, which build for amd64. Do not add `Architectures` there.
+A local `cdk deploy` without `usePreBuiltImages` builds for arm64 and needs arm64 emulation
+(binfmt/QEMU) on an x86 host.
 ### Sibling-stack export names (webhooks and inbound email)
 
 `api/stateless/lib/aws/lambda.ts` (`Lambda.siblingExport`),
