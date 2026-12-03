@@ -44,7 +44,9 @@ jobs:
     uses: ./.github/workflows/cloudtak-test.yml
 
   build-images:
-    runs-on: ubuntu-latest
+    # Native ARM runner: images are built for linux/arm64 (Graviton). QEMU emulation
+    # would make npm ci, the tippecanoe compile and the Vue build very slow.
+    runs-on: ubuntu-24.04-arm
     environment: demo
     needs: [cloudtak-test]
     outputs:
@@ -93,6 +95,9 @@ jobs:
           fi
           # Create deterministic hash based on actual file contents
           CONTENT_HASH=$(find api/ app/ tasks/ Dockerfile .dockerignore -type f -exec sha256sum {} \; | sort | sha256sum)
+          # Fold the target platform into the hash so an image built for another
+          # architecture under the same file contents is never reused.
+          CONTENT_HASH=$(printf '%s\nPLATFORM=linux/arm64\n' "$CONTENT_HASH" | sha256sum)
           # Only when plugins are configured, fold them into the hash so a plugin
           # change produces a new tag. Without plugins the hash is unchanged.
           if [[ -n "$WEB_PLUGINS" ]]; then
@@ -167,7 +172,7 @@ jobs:
             docker buildx build \
               -f Dockerfile \
               --no-cache \
-              --platform linux/amd64 \
+              --platform linux/arm64 \
               --output type=docker \
               --provenance=false \
               "${WEB_PLUGIN_ARGS[@]}" \
@@ -189,7 +194,7 @@ jobs:
                 docker buildx build \
                   -f tasks/$task/Dockerfile \
                   --no-cache \
-                  --platform linux/amd64 \
+                  --platform linux/arm64 \
                   --output type=docker \
                   --provenance=false \
                   -t ${{ steps.tags.outputs.ecr-repo-uri }}:$TASK_TAG \

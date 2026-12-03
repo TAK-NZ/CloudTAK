@@ -156,6 +156,8 @@ export class CloudTakStack extends cdk.Stack {
         // (the web frontend, formerly api/web/) side by side, so it needs both
         // in its context.
         directory: '..',
+        // Graviton: Fargate tasks and the pmtiles Lambda run on ARM64.
+        platform: ecrAssets.Platform.LINUX_ARM64,
         file: 'Dockerfile',
         buildArgs: {
           NODE_ENV: environment === 'prod' ? 'production' : 'development',
@@ -202,6 +204,8 @@ export class CloudTakStack extends cdk.Stack {
       });
       eventsImageAsset = new ecrAssets.DockerImageAsset(this, 'EventsDockerAsset', {
         directory: '..',
+        // Graviton: Fargate tasks and the pmtiles Lambda run on ARM64.
+        platform: ecrAssets.Platform.LINUX_ARM64,
         file: 'tasks/events/Dockerfile',
         buildArgs: {
           NODE_ENV: environment === 'prod' ? 'production' : 'development'
@@ -239,6 +243,8 @@ export class CloudTakStack extends cdk.Stack {
       
       tilesImageAsset = new ecrAssets.DockerImageAsset(this, 'TilesDockerAsset', {
         directory: '..',
+        // Graviton: Fargate tasks and the pmtiles Lambda run on ARM64.
+        platform: ecrAssets.Platform.LINUX_ARM64,
         file: 'tasks/pmtiles/Dockerfile',
         buildArgs: {
           NODE_ENV: environment === 'prod' ? 'production' : 'development'
@@ -276,6 +282,8 @@ export class CloudTakStack extends cdk.Stack {
 
       retentionImageAsset = new ecrAssets.DockerImageAsset(this, 'RetentionDockerAsset', {
         directory: '..',
+        // Graviton: Fargate tasks and the pmtiles Lambda run on ARM64.
+        platform: ecrAssets.Platform.LINUX_ARM64,
         file: 'tasks/retention/Dockerfile',
         buildArgs: {
           NODE_ENV: environment === 'prod' ? 'production' : 'development'
