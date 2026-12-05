@@ -139,7 +139,7 @@ client and redirect URI, which ends on CloudTAK's callback with `jwt malformed`.
 signing key of `TAK-CloudTAK` with that of `TAK-WebTAK` on every deploy and fails the deploy when they differ or when the
 WebTAK provider has none (`webtak.signingKeyName` in TakInfra). A stack without a `TAK-WebTAK` provider gets the discovery
 entry from TakInfra instead, and nothing is compared. After rotating the key pair, restart TAK Server: it reads the WebTAK key
-once, at start. Background: study `tak-server-bearer-trust` in TAK-NZ/feasibility-studies.
+once, at start.
 To rotate the client secret, change the value of the TakInfra secret and deploy this stack (the Lambda sets it on the
 provider). TAK Server does not read this secret when the stack has WebTAK OIDC.
 Enable per environment in `cdk.json`:
