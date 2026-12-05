@@ -1,6 +1,6 @@
 export {};
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { providerCredentials, credentialsApplied, selectSigningKey, MIN_SECRET_LENGTH, DEFAULT_SIGNING_KEY_NAME } = require('../../../src/cloudtak-oidc-setup/credentials');
+const { providerCredentials, credentialsApplied, selectSigningKey, assertSharedSigningKey, MIN_SECRET_LENGTH, DEFAULT_SIGNING_KEY_NAME } = require('../../../src/cloudtak-oidc-setup/credentials');
 
 const SECRET = 'a'.repeat(64);
 
@@ -57,5 +57,31 @@ describe('CloudTAK OIDC provider: client ID and secret from TakInfra', () => {
       expect(() => selectSigningKey([{ pk: 'a', name: 'other', private_key_available: true }], NAME)).toThrow(/signing key pair/);
       expect(() => selectSigningKey([{ pk: 'a', name: NAME, private_key_available: false }], NAME)).toThrow(/signing key pair/);
     });
+  });
+});
+
+describe('CloudTAK and WebTAK sign with the same key pair (TAK Server trusts CloudTAK through the WebTAK key)', () => {
+  const own = { name: 'TAK-CloudTAK', signing_key: 'key-1' };
+  test('passes when both providers use the same key pair', () => {
+    expect(() => assertSharedSigningKey(own, { name: 'TAK-WebTAK', signing_key: 'key-1' })).not.toThrow();
+  });
+  test('fails when the WebTAK provider uses another key pair: TAK Server would refuse the enrolment tokens after the deploy', () => {
+    expect(() => assertSharedSigningKey(own, { name: 'TAK-WebTAK', signing_key: 'key-2' })).toThrow(/different key pairs/);
+  });
+  test('fails when the WebTAK provider has no key pair (it signs with its client secret and publishes no key)', () => {
+    for (const none of [null, undefined, '']) {
+      expect(() => assertSharedSigningKey(own, { name: 'TAK-WebTAK', signing_key: none })).toThrow(/no signing key pair.*webtak\.signingKeyName/);
+    }
+  });
+  test('fails when this provider has no key pair', () => {
+    expect(() => assertSharedSigningKey({ name: 'TAK-CloudTAK', signing_key: null }, { name: 'TAK-WebTAK', signing_key: 'key-1' })).toThrow(/no signing key pair/);
+    expect(() => assertSharedSigningKey(undefined, { name: 'TAK-WebTAK', signing_key: 'key-1' })).toThrow(/no signing key pair/);
+  });
+  test('the error names the provider and never contains a key', () => {
+    try {
+      assertSharedSigningKey(own, { name: 'TAK-WebTAK', signing_key: 'key-2' });
+    } catch (err) {
+      expect(String((err as Error).message)).toContain('TAK-WebTAK');
+    }
   });
 });

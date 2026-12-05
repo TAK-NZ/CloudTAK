@@ -44,4 +44,26 @@ function selectSigningKey(results, name) {
   return match.pk;
 }
 
-module.exports = { providerCredentials, credentialsApplied, selectSigningKey, MIN_SECRET_LENGTH, DEFAULT_SIGNING_KEY_NAME };
+/**
+ * TAK Server trusts the tokens of this provider through the WebTAK provider: it validates an external bearer token by its
+ * signature only (no issuer, audience or client ID check) and holds the public key of the WebTAK provider
+ * (`oauth-public-key.pem`), and CoreConfig.xml has no entry of its own for CloudTAK (a second entry can take over the web
+ * login of TAK Server, which uses one entry, picked by the hash of the entry names). That holds only while both providers sign
+ * with the same key pair, so a provider that signs with another key (or with its client secret, when it has no key pair) makes
+ * the certificate enrolment with a bearer token fail at TAK Server, after the deploy. Fail the deploy instead.
+ *
+ * `own` and `webtak` are Authentik OAuth2 providers as the API returns them; `signing_key` is the primary key of the key pair.
+ */
+function assertSharedSigningKey(own, webtak) {
+  if (!own || !own.signing_key) {
+    throw new Error('The CloudTAK provider has no signing key pair: TAK Server could not validate its tokens');
+  }
+  const name = (webtak && webtak.name) || 'TAK-WebTAK';
+  if (!webtak || !webtak.signing_key) {
+    throw new Error(`The ${name} provider has no signing key pair (it would sign with its client secret and publish no key): TAK Server trusts the tokens of CloudTAK through its key, so set webtak.signingKeyName in TakInfra to the key pair of this provider`);
+  }
+  if (webtak.signing_key !== own.signing_key) {
+    throw new Error(`The ${name} provider and the CloudTAK provider sign with different key pairs: TAK Server trusts the tokens of CloudTAK through the key of ${name}, so both must use the same one (webtak.signingKeyName in TakInfra and SIGNING_KEY_NAME here)`);
+  }
+}
+module.exports = { providerCredentials, credentialsApplied, selectSigningKey, assertSharedSigningKey, MIN_SECRET_LENGTH, DEFAULT_SIGNING_KEY_NAME };
