@@ -397,6 +397,8 @@ export class CloudTakStack extends cdk.Stack {
           'TakInfraOidcClientSecret',
           cdk.Fn.importValue(createTakImportValue(envConfig.stackName, TAK_EXPORT_NAMES.CLOUDTAK_OIDC_CLIENT_SECRET_ARN))
         ),
+        // From TakInfra: the key pair that TAK Server trusts. TakInfra creates it, so it is deployed first
+        signingKeyName: cdk.Fn.importValue(createTakImportValue(envConfig.stackName, TAK_EXPORT_NAMES.TAK_OIDC_SIGNING_KEY_NAME)),
         kmsKeyArn: kmsKey.keyArn,
         vpc,
         securityGroup: securityGroups.ecs,

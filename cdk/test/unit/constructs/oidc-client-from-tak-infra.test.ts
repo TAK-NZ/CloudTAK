@@ -86,3 +86,20 @@ describe('OIDC client ID and secret from TakInfra', () => {
     expect(JSON.stringify(off.toJSON())).not.toContain('CloudTakOidcClientId');
   });
 });
+
+describe('the signing key pair comes from TakInfra', () => {
+  const template = synth({ oidcEnabled: true });
+  it('imports the key pair name from TakInfra and passes it to the setup Lambda, which signs the provider with it', () => {
+    const { env } = oidcLambda(template);
+    expect(JSON.stringify(env.SIGNING_KEY_NAME)).toContain('-TakInfra-TakServerOidcSigningKeyName');
+  });
+  it('a change of the key pair name updates the custom resource (the name is one of its properties)', () => {
+    const resources = template.findResources('AWS::CloudFormation::CustomResource');
+    const setup = Object.values(resources).find((r: any) => r.Properties.CloudTakUrl !== undefined) as any;
+    expect(JSON.stringify(setup.Properties.SigningKeyName)).toContain('TakServerOidcSigningKeyName');
+  });
+  it('without OIDC the key pair name is not imported', () => {
+    const off = synth({ oidcEnabled: false, scimEnabled: false });
+    expect(JSON.stringify(off.toJSON())).not.toContain('TakServerOidcSigningKeyName');
+  });
+});

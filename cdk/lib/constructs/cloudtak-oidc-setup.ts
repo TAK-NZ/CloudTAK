@@ -19,6 +19,12 @@ export interface CloudTakOidcSetupProps {
    */
   clientId: string;
   clientSecret: secretsmanager.ISecret;
+  /**
+   * Name of the Authentik key pair that signs the tokens of this provider. From TakInfra: TAK Server trusts the tokens of this
+   * provider through the key of the WebTAK provider, so both providers must sign with the same key pair (the setup Lambda fails
+   * the deploy otherwise). The key pair is created by TakInfra, which is deployed first.
+   */
+  signingKeyName: string;
   kmsKeyArn: string;
   vpc?: cdk.aws_ec2.IVpc;
   securityGroup?: cdk.aws_ec2.ISecurityGroup;
@@ -82,6 +88,7 @@ export class CloudTakOidcSetup extends Construct {
         PROVIDER_NAME: 'CloudTAK OAuth Provider',
         CLIENT_ID: props.clientId,
         CLIENT_SECRET_ARN: props.clientSecret.secretArn,
+        SIGNING_KEY_NAME: props.signingKeyName,
         APPLICATION_NAME: 'CloudTAK',
         APPLICATION_SLUG: 'cloudtak',
         // CloudTAK performs the OIDC Authorization Code flow itself (no ALB
@@ -126,6 +133,7 @@ export class CloudTakOidcSetup extends Construct {
         AuthentikUrl: props.authentikUrl,
         CloudTakUrl: props.cloudtakUrl,
         ClientId: props.clientId,
+        SigningKeyName: props.signingKeyName,
         Timestamp: Date.now(), // Force update on each deployment
       },
     });

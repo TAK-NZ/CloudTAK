@@ -26,7 +26,9 @@ export const TAK_EXPORT_NAMES = {
   TAK_KEYSTORE_PASS_SECRET_ARN: 'TakKeystorePassSecretArn',
   TAK_SERVICE_NAME: 'TakServiceName',
   CLOUDTAK_OIDC_CLIENT_ID: 'CloudTakOidcClientId',
-  CLOUDTAK_OIDC_CLIENT_SECRET_ARN: 'CloudTakOidcClientSecretArn'
+  CLOUDTAK_OIDC_CLIENT_SECRET_ARN: 'CloudTakOidcClientSecretArn',
+  /** Name of the Authentik key pair that signs the tokens TAK Server trusts (the WebTAK provider's), see cloudtak-oidc-setup */
+  TAK_OIDC_SIGNING_KEY_NAME: 'TakServerOidcSigningKeyName'
 } as const;
 
 export const AUTH_EXPORT_NAMES = {
