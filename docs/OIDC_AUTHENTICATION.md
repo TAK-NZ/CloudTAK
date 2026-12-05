@@ -126,9 +126,9 @@ client ID (`cloudtak-<stack>`) and generates the secret. This stack imports them
 and updates the provider with both (and fails if Authentik does not keep them), and the API container reads the
 same secret as `OIDC_CLIENT_SECRET`. No value is copied by hand into TAK Server's configuration, and the secret
 does not pass through the custom resource response. The services wait for the setup custom resource, because it
-sets the secret on the provider. The Lambda also sets the provider's signing key to the Authentik self-signed
-key pair (`SIGNING_KEY_NAME`, default `authentik Self-signed Certificate`) and fails if it is missing: a provider
-without a signing key signs its tokens with the client secret (HS256) and publishes no key.
+sets the secret on the provider. The Lambda also sets the provider's signing key to the key pair whose name it gets from TakInfra
+(`SIGNING_KEY_NAME`, imported as `TakServerOidcSigningKeyName`; `TAK Server OIDC signing key`, created by TakInfra) and fails if it
+is missing: a provider without a signing key signs its tokens with the client secret (HS256) and publishes no key.
 
 **TAK Server trusts these tokens through the WebTAK provider, not through an entry of its own.** TAK Server validates an
 external bearer token by its signature only (no issuer, audience or client ID check) and holds the public key of the
@@ -138,8 +138,11 @@ web login of `ops.<domain>` to one entry, picked by the hash of the entry names,
 client and redirect URI, which ends on CloudTAK's callback with `jwt malformed`. The setup Lambda therefore compares the
 signing key of `TAK-CloudTAK` with that of `TAK-WebTAK` on every deploy and fails the deploy when they differ or when the
 WebTAK provider has none (`webtak.signingKeyName` in TakInfra). A stack without a `TAK-WebTAK` provider gets the discovery
-entry from TakInfra instead, and nothing is compared. After rotating the key pair, restart TAK Server: it reads the WebTAK key
-once, at start.
+entry from TakInfra instead, and nothing is compared. The key pair is dedicated on purpose: TAK Server accepts any token that
+a key it holds has signed, so no other application (Team Manager, for one) may sign with it; TakInfra's setup fails its deploy when
+one does. A new key pair restarts TAK Server by itself (TakInfra puts its fingerprint into the task definition). To rotate, change
+`webtak.signingKeyName` in TakInfra, deploy TakInfra, then this stack. Until this stack has deployed, the CloudTAK provider still
+signs with the old key and the bearer-token enrolment falls back to the app-password enrolment.
 To rotate the client secret, change the value of the TakInfra secret and deploy this stack (the Lambda sets it on the
 provider). TAK Server does not read this secret when the stack has WebTAK OIDC.
 Enable per environment in `cdk.json`:
