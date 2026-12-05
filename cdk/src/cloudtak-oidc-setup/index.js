@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const FormData = require('form-data');
 const { GRANT_TYPES, mergeFederationProviders } = require('./federation');
-const { providerCredentials, credentialsApplied, selectSigningKey, DEFAULT_SIGNING_KEY_NAME } = require('./credentials');
+const { providerCredentials, credentialsApplied, selectSigningKey, assertSharedSigningKey, DEFAULT_SIGNING_KEY_NAME } = require('./credentials');
 
 exports.handler = async (event, context) => {
   console.log('CloudTAK OIDC Setup - Event:', JSON.stringify(event, null, 2));
@@ -72,7 +72,8 @@ exports.handler = async (event, context) => {
       process.env.CLIENT_ID,
       await getSecretString(secretsManager, process.env.CLIENT_SECRET_ARN, 'secret'),
     );
-    // RS256 key pair for the tokens: TAK Server validates them with the public key of the discovery document (credentials.js)
+    // RS256 key pair for the tokens: TAK Server validates them with the public key of the WebTAK provider, which signs with the same
+    // key pair (ensureSharedSigningKey checks it), so CoreConfig.xml needs no entry of its own for this provider (credentials.js)
     const signingKeyName = process.env.SIGNING_KEY_NAME || DEFAULT_SIGNING_KEY_NAME;
     const keyPairs = await api.get('/api/v3/crypto/certificatekeypairs/', { params: { name: signingKeyName } });
     const signingKey = selectSigningKey(keyPairs.data.results, signingKeyName);
@@ -101,6 +102,7 @@ exports.handler = async (event, context) => {
     }
     console.log(`Provider ${provider.pk} has the client ID and client secret from TakInfra`);
     // The providers whose tokens may be exchanged (federation.js): this one and the WebTAK provider of TAK Server
+    await ensureSharedSigningKey(api, provider);
     await ensureJwtFederation(api, provider);
     // Create application
     const applicationName = process.env.APPLICATION_NAME;
@@ -176,6 +178,19 @@ async function getFlowByName(api, name) {
   throw new Error(`Flow not found: ${name}`);
 }
 
+// TAK Server trusts the tokens of this provider through the WebTAK provider, whose public key it holds (see assertSharedSigningKey).
+// Stack without a WebTAK provider: TAK Server then has a discovery entry for this provider instead, and there is nothing to compare.
+async function ensureSharedSigningKey(api, provider) {
+  const name = process.env.WEBTAK_PROVIDER_NAME || 'TAK-WebTAK';
+  const response = await api.get('/api/v3/providers/oauth2/', { params: { name } });
+  const webtak = (response.data.results || []).find(p => p.name === name);
+  if (!webtak) {
+    console.warn(`Provider ${name} not found in Authentik: no key pair to compare the signing key with`);
+    return;
+  }
+  assertSharedSigningKey(provider, webtak);
+  console.log(`CloudTAK and ${name} sign with the same key pair`);
+}
 async function ensureJwtFederation(api, provider) {
   const names = (process.env.JWT_FEDERATION_PROVIDER_NAMES || 'TAK-WebTAK').split(',').map(n => n.trim()).filter(Boolean);
   const found = [];
