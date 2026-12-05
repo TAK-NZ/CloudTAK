@@ -222,6 +222,19 @@
                             </MenuDropdownItem>
 
                             <MenuDropdownItem
+                                v-if='canOrthogonalize'
+                                label='Orthogonalize'
+                                @click='orthogonalizeGeometry'
+                            >
+                                <template #icon>
+                                    <IconBorderCornerSquare
+                                        :size='18'
+                                        stroke='1.5'
+                                    />
+                                </template>
+                            </MenuDropdownItem>
+
+                            <MenuDropdownItem
                                 v-if='cot.geometry.type === "LineString" && !cot.is_route'
                                 label='Convert to Route'
                                 @click='cot.toRoute()'
@@ -567,6 +580,7 @@
 <script setup lang='ts'>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router'
+import turfOrthogonalize from '@turf/orthogonalize';
 import BufferInput from './Inputs/BufferInput.vue';
 import MenuTemplate from './util/MenuTemplate.vue';
 import type COT from '../../base/cot.ts';
@@ -635,6 +649,7 @@ import {
     IconPaperclip,
     IconFence,
     IconAdjustments,
+    IconBorderCornerSquare,
     IconLock,
     IconLockOpen,
     IconNavigation,
@@ -646,6 +661,7 @@ import {
 import Subscriptions from './util/Subscriptions.vue';
 import { server } from '../../std.ts';
 import { useMapStore } from '../../stores/map.ts';
+import { useNavigationStore } from '../../plugins/routes/navigation.ts';
 import { useFloatStore } from '../../stores/float.ts';
 import { useDeviceStore } from '../../stores/device.ts';
 import ProfileConfig from '../../base/profile.ts';
@@ -656,6 +672,7 @@ import { useRouteTab } from '../../utils/route-tab.ts';
 import { setCircleRadius } from '../../base/cot/ellipse.ts';
 
 const mapStore = useMapStore();
+const navigation = useNavigationStore();
 
 const floatStore = useFloatStore();
 
@@ -714,18 +731,18 @@ const offlineEntity = ref<CoreEntityRef | undefined>(undefined);
 const retrying = ref(false);
 
 const isNavigating = computed(() => {
-    return mapStore.navigation.active
+    return navigation.active
         && !!cot.value
-        && mapStore.navigation.cotId === cot.value.id;
+        && navigation.cotId === cot.value.id;
 });
 
 async function toggleNavigation() {
     if (!cot.value) return;
 
     if (isNavigating.value) {
-        mapStore.stopNavigation();
+        navigation.stop();
     } else {
-        await mapStore.startNavigation(cot.value.id);
+        await navigation.start(cot.value.id);
     }
 }
 
@@ -842,6 +859,13 @@ const isLocked = computed(() => {
 
 const hasGeoJSONTransforms = computed(() => {
     return !!cot.value && cot.value.geometry.type !== 'GeometryCollection';
+});
+
+const canOrthogonalize = computed(() => {
+    return !!cot.value
+        && is_editable.value
+        && cot.value.geometry.type === 'Polygon'
+        && !cot.value.properties.shape?.ellipse;
 });
 
 const canChat = computed(() => {
@@ -1023,6 +1047,14 @@ async function editGeometry() {
 function openBufferInput(): void {
     if (!cot.value) return;
     bufferCotId.value = cot.value.properties.id || String(cot.value.id);
+}
+
+function orthogonalizeGeometry(): void {
+    if (!cot.value || cot.value.geometry.type !== 'Polygon') return;
+
+    void cot.value.update({
+        geometry: turfOrthogonalize(cot.value.geometry)
+    });
 }
 
 async function fetchType() {

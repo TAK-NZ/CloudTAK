@@ -10,8 +10,10 @@ import { LayerMapping } from '../../common/schema.js';
 import { LayerMapping_Destination } from '../../common/enums.js';
 import { StandardResponse, LayerMappingResponse } from '../../common/types.js';
 import Mapping from '../../common/mapping.js';
+import { connectionMemberChannels, ensureMemberChannels } from '../../common/control/tak-channels.js';
 import { uniqueViolation } from '../lib/pg-error.js';
-import * as Default from '../lib/limits.js';
+import LayerControl from '../lib/control/layer.js';
+import * as Default from '../lib/constants.js';
 
 const MappingQuery = Type.Union([Type.Null(), Type.String({ minLength: 1 })], {
     description: 'JSONata query evaluated against each record - null matches every record',
@@ -41,6 +43,8 @@ const MappingParams = Type.Composite([LayerParams, Type.Object({
 })]);
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const layerControl = new LayerControl(config);
+
     async function layerAccess(req: Parameters<typeof Auth.is_connection>[1], connectionid: number, layerid: number) {
         const { connection } = await Auth.is_connection(config, req, {
             resources: [
@@ -49,17 +53,23 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             ],
         }, connectionid);
 
-        if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+        const layer = await layerControl.from(connection, layerid);
 
-        const layer = await config.models.Layer.augmented_from(layerid);
-
-        if (layer.connection !== connection.id) {
-            throw new Err(400, null, 'Layer does not belong to this connection');
-        } else if (!layer.incoming) {
+        if (!layer.incoming) {
             throw new Err(400, null, 'Layer does not have incoming config');
         }
 
         return layer;
+    }
+
+    async function ensureChannels(connectionid: number, mapping: Record<string, unknown> | undefined) {
+        // A field is either its value or { value, update }
+        const field = mapping?.channels;
+        const channels = Array.isArray(field) ? field : (field as { value?: unknown } | undefined)?.value;
+        if (!Array.isArray(channels) || !channels.length) return;
+
+        const member = await connectionMemberChannels(config, await config.models.Connection.from(connectionid), channels.map(Number));
+        ensureMemberChannels(member, channels.map(Number), 'the Connection is');
     }
 
     async function mappingFrom(layerid: number, mappingid: number) {
@@ -146,6 +156,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             validateQuery(req.body.query);
             Mapping.validate(req.body.destination, req.body.mapping ?? {});
+            await ensureChannels(req.params.connectionid, req.body.mapping);
 
             await ensureSingleDefault({
                 layer: req.params.layerid,
@@ -207,6 +218,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             validateQuery(req.body.query);
             Mapping.validate(req.body.destination ?? existing.destination, req.body.mapping ?? existing.mapping);
+            await ensureChannels(req.params.connectionid, req.body.mapping);
 
             await ensureSingleDefault({
                 layer: existing.layer,

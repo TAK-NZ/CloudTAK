@@ -1,20 +1,18 @@
 import { Type } from '@sinclair/typebox';
 import { StandardResponse, CoreEventResponse, CoreEntityLink, CoreEntityStyle, CoreEventMission, CoreEntityExternalId, GeoJSONFeatureGeometryPoint } from '../../common/types.js';
-import { sql, getTableColumns } from 'drizzle-orm';
+import { getTableColumns } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth, { AuthUser, AuthResource } from '../../common/auth.js';
-import { CoreEntity, CoreEntityEvent } from '../../common/schema.js';
-import { sharedWith, setChannels, setExternalId } from '../../common/models/CoreEntity.js';
-import { CoreEvent_Priority, LayerMapping_Destination } from '../../common/enums.js';
+import { CoreEntity } from '../../common/schema.js';
+import { CoreEvent_Priority } from '../../common/enums.js';
 import type ConfigStateless from '../config.js';
-import { userChannels } from '../../common/control/tak-channels.js';
 import { notifyCoreEvent } from '../lib/core-event.js';
 import EntityControl from '../lib/control/entity.js';
 import { placementResponse } from '../lib/control/board.js';
 import { ETLEventAction } from '../../common/etl-events.js';
 import { uniqueViolation } from '../lib/pg-error.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const eventControl = new EntityControl(config, 'Event');
@@ -51,36 +49,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const auth = await Auth.is_auth(config, req);
 
-            const filterChannels = req.query.channel === undefined
-                ? []
-                : Array.isArray(req.query.channel) ? req.query.channel : [req.query.channel];
-
-            const channel = filterChannels.length === 0 ? sql`True` : sharedWith(filterChannels);
-
-            let where;
-            if (auth instanceof AuthResource) {
-                const connection = await resourceConnection(auth);
-
-                where = sql`
-                    name ~* ${req.query.filter}
-                    AND connection = ${connection}
-                    AND ${channel}
-                `;
-            } else if (auth.is_admin()) {
-                where = sql`
-                    name ~* ${req.query.filter}
-                    AND ${channel}
-                `;
-            } else {
-                const user = auth;
-                const channels = [...await userChannels(config, user.email)];
-
-                where = sql`
-                    name ~* ${req.query.filter}
-                    AND (username = ${user.email} OR ${sharedWith(channels)})
-                    AND ${channel}
-                `;
-            }
+            const where = await eventControl.listWhere(auth, req.query);
 
             const list = await config.models.CoreEntity.augmented_list({
                 limit: req.query.limit,
@@ -188,21 +157,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const connection = auth instanceof AuthResource ? await resourceConnection(auth) : null;
 
-            const channels = await eventControl.createChannels(connection, requested);
+            const channels = await eventControl.createChannels(auth, connection, requested);
 
-            const id = await config.pg.transaction(async (tx) => {
-                const id = await config.models.CoreEntity.generateEvent({
-                    ...body,
-                    username: auth instanceof AuthUser ? auth.email : null,
-                    connection,
-                }, tx);
-
-                await setChannels(tx, id, channels);
-
-                if (external_id !== undefined) await setExternalId(tx, { id, kind: LayerMapping_Destination.COREEVENT, connection }, external_id);
-
-                return id;
-            }).catch(uniqueViolation('external_id is already used by another Event of the Connection'));
+            const id = await config.models.CoreEntity.createEvent({
+                ...body,
+                username: auth instanceof AuthUser ? auth.email : null,
+                connection,
+            }, channels, external_id).catch(uniqueViolation('external_id is already used by another Event of the Connection'));
 
             const created = await config.models.CoreEntity.augmented_from(id);
 
@@ -290,32 +251,20 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(403, null, 'The Event creator has disabled editing of this Event');
             }
 
+            const shared = await eventControl.fillChannels(auth, connection, event, channels);
+
             if (changed) {
                 const { active, ...columns } = body;
 
-                // An explicit ended in the body wins - ending an Event never
-                // moves an end time that has already passed
-                let ended: typeof body.ended | ReturnType<typeof sql> = body.ended;
-                if (body.ended === undefined) {
-                    if (active === false) {
-                        ended = sql`LEAST(COALESCE(${CoreEntityEvent.ended}, Now()), Now())`;
-                    } else if (active === true) {
-                        ended = null;
-                    }
-                }
+                const ended = eventControl.ended(active, body.ended);
 
-                await config.pg.transaction(async (tx) => {
-                    await config.models.CoreEntity.commitEvent(req.params.event, {
-                        ...columns,
-                        ...(ended === undefined ? {} : { ended }),
-                    }, tx);
-
-                    if (external_id !== undefined) await setExternalId(tx, { id: event.id, kind: LayerMapping_Destination.COREEVENT, connection: event.connection }, external_id);
-                }).catch(uniqueViolation('external_id is already used by another Event of the Connection'));
+                await config.models.CoreEntity.updateEvent(event, {
+                    ...columns,
+                    ...(ended === undefined ? {} : { ended }),
+                }, external_id).catch(uniqueViolation('external_id is already used by another Event of the Connection'));
             }
 
-            const shared = await eventControl.fillChannels(event, channels);
-            if (shared !== undefined) await setChannels(config.pg, req.params.event, shared);
+            if (shared !== undefined) await config.models.CoreEntity.setChannels(req.params.event, shared);
 
             const updated = await config.models.CoreEntity.augmented_from(req.params.event);
 

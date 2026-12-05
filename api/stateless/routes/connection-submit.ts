@@ -11,7 +11,8 @@ import type { MappingRow } from '../../common/mapping.js';
 import { LayerMapping } from '../../common/schema.js';
 import { LayerMapping_Destination } from '../../common/enums.js';
 import SubmitControl from '../lib/control/submit.js';
-import { connectionChannels } from '../../common/control/tak-channels.js';
+import ConnectionControl from '../../common/control/connection.js';
+import { connectionChannels, connectionMemberChannels } from '../../common/control/tak-channels.js';
 import { archiveCots } from '../lib/control/feature.js';
 import type ConfigStateless from '../config.js';
 
@@ -91,7 +92,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }, req.params.connectionid);
 
             if (!req.headers['content-type']) throw new Err(400, null, 'Content-Type not set');
-            if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+            ConnectionControl.assertWritable(connection);
 
             // 1.0 Layers predate per-Layer permissions so only 1.1 Layers are held to feature:submit
             if (layer && layer.schema === StaticCapabilities.versions.V1_1 && !hasScope(layer.permissions, 'feature:submit')) {
@@ -134,6 +135,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     return [];
                 });
 
+            let membership: Promise<Set<number> | null> | undefined;
+            const member = () => membership ??= connectionMemberChannels(config, connection)
+                .catch((err) => {
+                    console.error(`not ok - failed to resolve the Channel membership of Connection ${connection.id}:`, err);
+                    return null;
+                });
+
             const features = req.body.features.map(feature => ({ ...feature, properties: feature.properties ?? {} }));
 
             // A Feature is directed to the single destination of the Mapping it matches
@@ -147,7 +155,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     if (!row || row.destination !== destination) continue;
 
                     try {
-                        await control[kind](connection.id, feature, mapping.render(row, feature), { createOnly: Mapping.createOnly(row), inherit });
+                        await control[kind](connection.id, feature, mapping.render(row, feature), { createOnly: Mapping.createOnly(row), inherit, member });
                         counts[kind]++;
                     } catch (err) {
                         errors.push({ error: err instanceof Error ? err.message : String(err), feature });

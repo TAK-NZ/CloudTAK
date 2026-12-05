@@ -735,6 +735,9 @@ export interface paths {
          *                 Alternatively, if the Content-Type is a MultiPart upload, assume the input is a TAK XML document
          *
          *                 Both return as many BaseMap fields as possible to use in the creation of a new BaseMap
+         *
+         *                 When the upstream source styles features with images, they are returned as an unsaved "iconset"
+         *                 whose icons the returned style references as <iconset uid>:<icon name>
          */
         put: {
             parameters: {
@@ -805,6 +808,34 @@ export interface paths {
                                 /** @description CSS color of the legend swatch */
                                 color: string;
                             }[];
+                            /** @description MapLibre Style document */
+                            style?: {
+                                /** @constant */
+                                version: 8;
+                                name?: string;
+                                metadata?: {
+                                    [key: string]: unknown;
+                                };
+                                sources: {
+                                    [key: string]: unknown;
+                                };
+                                layers: unknown[];
+                            };
+                            /** @description Iconset the upstream source styles its features with - not yet persisted */
+                            iconset?: {
+                                uid: string;
+                                version: number;
+                                name: string;
+                                skip_resize: boolean;
+                                icons: {
+                                    name: string;
+                                    format: string;
+                                    iconset: string;
+                                    path: string;
+                                    data: string;
+                                    type2525b: string | null;
+                                }[];
+                            };
                         };
                     };
                 };
@@ -935,7 +966,21 @@ export interface paths {
                         center?: number[];
                         styles?: unknown[];
                         title?: string;
-                        iconset?: null | string;
+                        /** @description UID of an existing Iconset, or an Iconset with its Icons to create alongside the Basemap */
+                        iconset?: null | string | {
+                            uid: string;
+                            version: number;
+                            name: string;
+                            skip_resize: boolean;
+                            icons: {
+                                name: string;
+                                format: string;
+                                iconset: string;
+                                path: string;
+                                data: string;
+                                type2525b: string | null;
+                            }[];
+                        };
                         tilejson?: string;
                         /** @description Query params the client appends to every tile request. A string is a single value, an array is a repeated param */
                         args?: {
@@ -46455,6 +46500,10 @@ export interface paths {
                             active: boolean;
                             alias: string;
                             url: string;
+                            ignoreEmbeddedKLV?: string;
+                            networkTimeout?: string;
+                            bufferTime?: string;
+                            rtspReliable?: string;
                         }[];
                     };
                 };
@@ -46732,6 +46781,10 @@ export interface paths {
                             active: boolean;
                             alias: string;
                             url: string;
+                            ignoreEmbeddedKLV?: string;
+                            networkTimeout?: string;
+                            bufferTime?: string;
+                            rtspReliable?: string;
                         }[];
                     };
                 };
@@ -49342,7 +49395,7 @@ export interface paths {
                     /** @description Order in which results are returned based on the "sort" query param */
                     order: "asc" | "desc";
                     /** @description No Description */
-                    sort: "id" | "created" | "updated" | "name" | "description" | "author" | "license" | "homepage" | "logo" | "enabled" | "api_version" | "version" | "sha256" | "size" | "username" | "enableRLS";
+                    sort: "id" | "created" | "updated" | "name" | "description" | "author" | "license" | "homepage" | "logo" | "enabled" | "api_version" | "cloudtak" | "version" | "sha256" | "size" | "username" | "enableRLS";
                     /** @description Filter results by a human readable name field */
                     filter: string;
                     /** @description Filter by enabled state */
@@ -49375,6 +49428,8 @@ export interface paths {
                                 logo: null | string;
                                 enabled: boolean;
                                 api_version: number;
+                                /** @description Semver range of CloudTAK versions the Plugin supports */
+                                cloudtak: null | string;
                                 version: null | string;
                                 sha256: null | string;
                                 size: null | number;
@@ -49502,6 +49557,8 @@ export interface paths {
                             logo: null | string;
                             enabled: boolean;
                             api_version: number;
+                            /** @description Semver range of CloudTAK versions the Plugin supports */
+                            cloudtak: null | string;
                             version: null | string;
                             sha256: null | string;
                             size: null | number;
@@ -49583,7 +49640,7 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Delete a Plugin and its bundles */
+        /** Delete a Plugin, its bundles and its settings */
         delete: {
             parameters: {
                 query?: never;
@@ -49722,6 +49779,8 @@ export interface paths {
                             logo: null | string;
                             enabled: boolean;
                             api_version: number;
+                            /** @description Semver range of CloudTAK versions the Plugin supports */
+                            cloudtak: null | string;
                             version: null | string;
                             sha256: null | string;
                             size: null | number;
@@ -49845,6 +49904,8 @@ export interface paths {
                             logo: null | string;
                             enabled: boolean;
                             api_version: number;
+                            /** @description Semver range of CloudTAK versions the Plugin supports */
+                            cloudtak: null | string;
                             version: null | string;
                             sha256: null | string;
                             size: null | number;
@@ -50037,6 +50098,460 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugin/{:plugin}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the keys a Plugin has stored on the server */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description No Description */
+                    ":plugin": string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            total: number;
+                            /** @description Bytes used by every value of the Plugin */
+                            size: number;
+                            /** @description Bytes the Plugin may store in total */
+                            limit: number;
+                            items: {
+                                key: string;
+                                created: string;
+                                updated: string;
+                                /** @description Size of the JSON encoded value in bytes */
+                                size: number;
+                                username: null | string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Error Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugin/{:plugin}/settings/{:key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a value a Plugin has stored on the server */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description No Description */
+                    ":plugin": string;
+                    /** @description Key of the Plugin Setting */
+                    ":key": string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            key: string;
+                            created: string;
+                            updated: string;
+                            /** @description Size of the JSON encoded value in bytes */
+                            size: number;
+                            username: null | string;
+                            /** @description Any JSON value */
+                            value: unknown;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+            };
+        };
+        /** Create or replace a value a Plugin stores on the server */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description No Description */
+                    ":plugin": string;
+                    /** @description Key of the Plugin Setting */
+                    ":key": string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Any JSON value */
+                        value: unknown;
+                    };
+                };
+            };
+            responses: {
+                /** @description Successful Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            key: string;
+                            created: string;
+                            updated: string;
+                            /** @description Size of the JSON encoded value in bytes */
+                            size: number;
+                            username: null | string;
+                            /** @description Any JSON value */
+                            value: unknown;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete a value a Plugin has stored on the server */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description No Description */
+                    ":plugin": string;
+                    /** @description Key of the Plugin Setting */
+                    ":key": string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -54839,7 +55354,7 @@ export interface paths {
                     /** @description Order in which results are returned based on the "sort" query param */
                     order: "asc" | "desc";
                     /** @description No Description */
-                    sort: "id" | "name" | "active" | "username" | "created" | "updated" | "pos" | "type" | "frequency" | "iconset" | "opacity" | "visible" | "token" | "styles" | "mode" | "mode_id" | "url" | "args" | "enableRLS";
+                    sort: "id" | "name" | "active" | "username" | "created" | "updated" | "pos" | "type" | "frequency" | "iconset" | "opacity" | "visible" | "token" | "styles" | "mode" | "mode_id" | "parent" | "url" | "args" | "enableRLS";
                 };
                 header?: never;
                 path?: never;
@@ -54872,6 +55387,7 @@ export interface paths {
                                 styles: unknown[];
                                 mode: string;
                                 mode_id: string | null;
+                                parent: null | number;
                                 url: string;
                                 /** @description Query params the client appends to every tile request. A string is a single value, an array is a repeated param */
                                 args: {
@@ -54899,6 +55415,7 @@ export interface paths {
                                 styles: unknown[];
                                 mode: string;
                                 mode_id: string | null;
+                                parent: null | number;
                                 url: string;
                                 /** @description Query params the client appends to every tile request. A string is a single value, an array is a repeated param */
                                 args: {
@@ -55049,6 +55566,8 @@ export interface paths {
                         visible?: boolean;
                         mode: string;
                         mode_id?: string;
+                        /** @description Overlay this overlay is nested under. Overlays nest a single level and children are deleted with their parent */
+                        parent?: null | number;
                         styles?: unknown[];
                         /** @description Query params the client appends to every tile request. A string is a single value, an array is a repeated param */
                         args?: {
@@ -55083,6 +55602,7 @@ export interface paths {
                             styles: unknown[];
                             mode: string;
                             mode_id: string | null;
+                            parent: null | number;
                             url: string;
                             /** @description Query params the client appends to every tile request. A string is a single value, an array is a repeated param */
                             args: {
@@ -55366,6 +55886,7 @@ export interface paths {
                                 styles: unknown[];
                                 mode: string;
                                 mode_id: string | null;
+                                parent: null | number;
                                 url: string;
                                 /** @description Query params the client appends to every tile request. A string is a single value, an array is a repeated param */
                                 args: {
@@ -55492,6 +56013,7 @@ export interface paths {
                             styles: unknown[];
                             mode: string;
                             mode_id: string | null;
+                            parent: null | number;
                             url: string;
                             /** @description Query params the client appends to every tile request. A string is a single value, an array is a repeated param */
                             args: {
@@ -55642,6 +56164,8 @@ export interface paths {
                         visible?: boolean;
                         url?: string;
                         mode_id?: string;
+                        /** @description Overlay this overlay is nested under. Overlays nest a single level and children are deleted with their parent */
+                        parent?: null | number;
                         styles?: unknown[];
                         /** @description Query params the client appends to every tile request. A string is a single value, an array is a repeated param */
                         args?: {
@@ -55674,6 +56198,7 @@ export interface paths {
                             styles: unknown[];
                             mode: string;
                             mode_id: string | null;
+                            parent: null | number;
                             url: string;
                             /** @description Query params the client appends to every tile request. A string is a single value, an array is a repeated param */
                             args: {

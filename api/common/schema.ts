@@ -940,10 +940,12 @@ export const ProfileOverlay = pgTable('profile_overlays', {
     styles: jsonb().$type<Array<unknown>>().notNull().default([]),
     mode: text().notNull(),
     mode_id: text(), // Used for Data not for Profile
+    parent: integer().references((): AnyPgColumn => ProfileOverlay.id, { onDelete: 'cascade' }),
     url: text().notNull(),
     args: jsonb().$type<Record<string, string | string[]>>().notNull().default({}),
 }, t => ({
     unq: unique().on(t.username, t.url),
+    parent_idx: index('profile_overlays_parent_idx').on(t.parent),
 }));
 
 export const Plugin = pgTable('plugin', {
@@ -958,8 +960,21 @@ export const Plugin = pgTable('plugin', {
     logo: text(),
     enabled: boolean().notNull().default(false),
     api_version: integer().notNull().default(1),
+    cloudtak: text(),
     version: text(),
     sha256: text(),
     size: integer(),
     username: text().references(() => Profile.username, { onDelete: 'set null' }),
 });
+
+export const PluginSetting = pgTable('plugin_setting', {
+    plugin: uuid().notNull().references(() => Plugin.id, { onDelete: 'cascade' }),
+    key: text().notNull(),
+    created: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    updated: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    value: jsonb().$type<unknown>().notNull(),
+    size: integer().notNull(),
+    username: text().references(() => Profile.username, { onDelete: 'set null' }),
+}, (table) => ({
+    pk: primaryKey({ columns: [table.plugin, table.key] }),
+}));

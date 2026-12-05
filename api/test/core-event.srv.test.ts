@@ -746,6 +746,85 @@ test('POST: api/core/event - connection token', async () => {
     }
 });
 
+test('POST: api/core/event - 400 for channels the user is not a member of', async () => {
+    try {
+        const res = await flight.fetch('/api/core/event', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'Unknown Channel',
+                type: '10031000001213000000',
+                geometry: {
+                    type: 'Point',
+                    coordinates: [-104.9903, 39.7392],
+                },
+                channels: [7, 99, 100],
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+        assert.equal(res.body.message, 'channels contains Channels that do not exist or that you are not a member of: 99, 100');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('PATCH: api/core/event/:event - 400 for added channels the user is not a member of', async () => {
+    try {
+        const created = await flight.fetch('/api/core/event', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'Membership',
+                type: '10031000001213000000',
+                geometry: {
+                    type: 'Point',
+                    coordinates: [-104.9903, 39.7392],
+                },
+                channels: [7],
+            },
+        }, true);
+
+        assert.deepEqual(created.body.channels, [7]);
+
+        const res = await flight.fetch(`/api/core/event/${created.body.id}`, {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'Renamed',
+                channels: [7, 99],
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+        assert.equal(res.body.message, 'channels contains Channels that do not exist or that you are not a member of: 99');
+
+        // Channels already on the Event are kept even once the requester has left them
+        await setChannels(flight.config!.pg, created.body.id, [99]);
+
+        const kept = await flight.fetch(`/api/core/event/${created.body.id}`, {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                channels: [7, 99],
+            },
+        }, true);
+
+        assert.equal(kept.body.name, 'Membership');
+        assert.deepEqual(kept.body.channels, [7, 99]);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('POST: api/core/event - 400 for a user without channels', async () => {
     try {
         const res = await flight.fetch('/api/core/event', {
@@ -1020,6 +1099,55 @@ test('GET: api/core/event/:event - connection token with a shared channel active
         assert.deepEqual(res.body.channels, [7]);
     } catch (err) {
         assert.ifError(err);
+    }
+});
+
+test('POST: api/core/event - active channels are validated without asking the TAK Server', async () => {
+    let lookups = 0;
+    const counter = async (request: IncomingMessage): Promise<boolean> => {
+        if (request.url === '/Marti/api/groups/all?useCache=true') lookups++;
+        return false;
+    };
+
+    try {
+        flight.tak.mockMarti.unshift(counter);
+
+        const created = await flight.fetch('/api/core/event', {
+            method: 'POST',
+            auth: {
+                bearer: connectionToken,
+            },
+            body: {
+                name: 'Hub Validated',
+                type: '13031100001110000000',
+                geometry: { type: 'Point', coordinates: [-108.4357, 38.5663] },
+                channels: [7],
+            },
+        }, true);
+
+        assert.deepEqual(created.body.channels, [7]);
+        assert.equal(lookups, 0);
+
+        const res = await flight.fetch('/api/core/event', {
+            method: 'POST',
+            auth: {
+                bearer: connectionToken,
+            },
+            body: {
+                name: 'Inactive Channel',
+                type: '13031100001110000000',
+                geometry: { type: 'Point', coordinates: [-108.4357, 38.5663] },
+                channels: [7, 99],
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+        assert.equal(res.body.message, 'channels contains Channels that do not exist or that the Connection is not a member of: 99');
+        assert.equal(lookups, 1);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(counter), 1);
     }
 });
 
