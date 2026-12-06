@@ -63,11 +63,13 @@ jobs:
       force_rebuild: ${{ inputs.force_rebuild || false }}
     secrets: inherit
   # Validate the demo configuration without deploying
-  # Runs in parallel with build-images to save time
+  # Runs after build-images, because the change set has to be made from the template that gets
+  # deployed: with the built image tag. A template built without it names a local image asset for
+  # the PMTiles Lambda, which shows up as a different Lambda version and a false delete.
   validate-demo:
     runs-on: ubuntu-latest
     environment: demo
-    needs: [cdk-test]
+    needs: [cdk-test, build-images]
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -80,7 +82,7 @@ jobs:
       - name: Validate CDK Synthesis
         run: |
           cd cdk
-          npm run cdk synth -- $CDK_CONTEXT
+          npm run cdk synth -- $CDK_CONTEXT --context usePreBuiltImages=true --context cloudtakImageTag=${{ needs.build-images.outputs.cloudtak-tag }}
       - name: Validate Change Set
         # Blocks the deploy when a resource would be deleted, unless its logical ID is listed
         # in .github/accepted-deletes.txt (changed through a reviewed pull request).

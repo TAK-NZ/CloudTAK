@@ -93,6 +93,18 @@ CHANGES=$(aws cloudformation describe-change-set \
     --query 'Changes[?ResourceChange.Action==`Remove`]' \
     --output json)
 
+# A Lambda function that CDK publishes with currentVersion gets a new Version logical ID whenever the
+# function changes (for example a new image tag), so every such deploy removes one Version and adds
+# another. A Version is an immutable snapshot with no data, so these removals are not treated as deletes.
+IGNORED_TYPES='["AWS::Lambda::Version"]'
+IGNORED=$(echo "$CHANGES" | jq --argjson t "$IGNORED_TYPES" \
+    '[.[] | select(.ResourceChange.ResourceType as $x | ($t | index($x)) != null)]')
+CHANGES=$(echo "$CHANGES" | jq --argjson t "$IGNORED_TYPES" \
+    '[.[] | select(.ResourceChange.ResourceType as $x | ($t | index($x)) == null)]')
+if [ "$IGNORED" != "[]" ]; then
+    echo "ℹ  Ignored removals of resource types that are replaced on every change:"
+    echo "$IGNORED" | jq -r '.[] | "- " + .ResourceChange.LogicalResourceId + " (" + .ResourceChange.ResourceType + ")"'
+fi
 # A resource delete is only allowed when its logical ID is listed in
 # .github/accepted-deletes.txt (one ID per line, '#' starts a comment). The list changes
 # through a reviewed pull request, so there is no way to skip this check from a commit
