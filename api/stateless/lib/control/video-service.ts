@@ -44,6 +44,19 @@ export const StreamProtocol = Type.Object({
     })),
 });
 const ProxyProtocols = ['http:', 'https:', 'rtsp:', 'rtsps:', 'rtmp:', 'rtmps:', 'srt:'];
+/**
+ * Whether a lease proxies an existing HTTP(S) (HLS) source. The media server serves such a
+ * lease only through its own HLS proxy and creates no MediaMTX path for it, so every other
+ * protocol fails with "path is not configured"
+ */
+export function isHlsSource(source?: string | null): boolean {
+    if (!source) return false;
+    try {
+        return ['http:', 'https:'].includes(new URL(source).protocol);
+    } catch {
+        return false;
+    }
+}
 
 export const Protocols = Type.Object({
     rtsps: Type.Optional(StreamProtocol),
@@ -291,6 +304,8 @@ export default class VideoServiceControl {
 
         const external = c.external;
         const ports = this.mediaPorts();
+        // Only HLS can be served for a lease whose source is an HLS URL
+        const hlsOnly = isHlsSource(lease.proxy);
 
         // Format: rtsp://localhost:8554/mystream, rtsps://localhost:8555/mystream
         const rtsp = (scheme: 'rtsp' | 'rtsps', port: string, name: string): Static<typeof StreamProtocol> => {
@@ -350,7 +365,7 @@ export default class VideoServiceControl {
             return protocol;
         };
 
-        if (c.config && c.config.rtsp) {
+        if (!hlsOnly && c.config && c.config.rtsp) {
             if (ports.rtsps) {
                 protocols.rtsps = rtsp('rtsps', String(ports.rtsps), 'Real-Time Streaming Protocol Secure (RTSPS)');
             }
@@ -360,7 +375,7 @@ export default class VideoServiceControl {
             }
         }
 
-        if (c.config && c.config.rtmp) {
+        if (!hlsOnly && c.config && c.config.rtmp) {
             if (ports.rtmps) {
                 protocols.rtmps = rtmp('rtmps', String(ports.rtmps), 'Real-Time Messaging Protocol Secure (RTMPS)');
             }
@@ -370,7 +385,7 @@ export default class VideoServiceControl {
             }
         }
 
-        if (c.config && c.config.srt) {
+        if (!hlsOnly && c.config && c.config.srt) {
             // Format: srt://localhost:8890?streamid=publish:mystream
             const url = new URL(c.external.replace(/^http(s)?:/, 'srt:'));
             url.port = c.config.srtAddress.replace(':', '');
@@ -446,7 +461,7 @@ export default class VideoServiceControl {
             }
         }
 
-        if (c.config && c.config.webrtc) {
+        if (!hlsOnly && c.config && c.config.webrtc) {
             // Format: http://localhost:8889/mystream
             const url = new URL(`/${lease.path}`, c.external);
             url.port = c.config.webrtcAddress.replace(':', '');
