@@ -4,6 +4,7 @@ import type { Static } from '@sinclair/typebox';
 import type Config from '../common/config.js';
 import type { VideoLeaseResponse } from '../common/types.js';
 import VideoServiceControl, { ProtocolPopulation, isHlsSource } from '../stateless/lib/control/video-service.js';
+import { srtPassphrase } from '../stateless/lib/srt-passphrase.js';
 
 type Lease = Static<typeof VideoLeaseResponse>;
 
@@ -50,7 +51,18 @@ function lease(proxy: string | null): Lease {
     } as unknown as Lease;
 }
 
-const control = new TestVideoServiceControl({} as Config);
+// The value media-infra derives for the same secret and path: pinned in both repositories
+const PATH = '754fe202-f273-44b5-b29c-d90ff75d569f';
+const PASSPHRASE = '6901852a5da486b4ae9dca9ce8c0d30b';
+
+const control = new TestVideoServiceControl({ SigningSecret: 'secret' } as Config);
+
+test('srtPassphrase - matches the value media-infra derives', () => {
+    assert.equal(srtPassphrase('secret', PATH), PASSPHRASE);
+    assert.match(srtPassphrase('secret', PATH), /^[0-9a-f]{32}$/);
+    assert.notEqual(srtPassphrase('secret', PATH), srtPassphrase('secret', 'other-lease'));
+    assert.notEqual(srtPassphrase('secret', PATH), srtPassphrase('other-secret', PATH));
+});
 
 test('isHlsSource - only HTTP(S) sources are HLS', () => {
     assert.equal(isHlsSource('https://cam.example.com/live/index.m3u8'), true);
@@ -88,4 +100,27 @@ test('VideoServiceControl.feedUrl - an HLS source is pushed to TAK Server as HLS
 test('VideoServiceControl.feedUrl - a stream on the media server is still pushed as SRT', async () => {
     const protocols = await control.protocols(lease(null), ProtocolPopulation.READ);
     assert.match(control.feedUrl(protocols), /^srt:\/\//);
+});
+
+test('VideoServiceControl.protocols - the SRT URL carries the lease passphrase and is marked encrypted', async () => {
+    for (const populated of [ProtocolPopulation.TEMPLATE, ProtocolPopulation.READ, ProtocolPopulation.WRITE]) {
+        const protocols = await control.protocols(lease(null), populated);
+        assert.ok(protocols.srt);
+        assert.equal(protocols.srt.encrypted, true);
+        const url = new URL(protocols.srt.url);
+        assert.equal(url.searchParams.get('passphrase'), PASSPHRASE);
+        assert.ok(url.searchParams.get('streamid'));
+    }
+});
+
+test('VideoServiceControl.protocols - the passphrase differs per lease', async () => {
+    const other = { ...lease(null), path: 'a1b0f1c6-c42d-4b81-8641-4363f9e33ebf' } as Lease;
+    const a = new URL((await control.protocols(lease(null), ProtocolPopulation.READ)).srt!.url);
+    const b = new URL((await control.protocols(other, ProtocolPopulation.READ)).srt!.url);
+    assert.notEqual(a.searchParams.get('passphrase'), b.searchParams.get('passphrase'));
+});
+
+test('VideoServiceControl.feedUrl - the SRT feed pushed to TAK Server carries the passphrase', async () => {
+    const protocols = await control.protocols(lease(null), ProtocolPopulation.READ);
+    assert.equal(new URL(control.feedUrl(protocols)).searchParams.get('passphrase'), PASSPHRASE);
 });

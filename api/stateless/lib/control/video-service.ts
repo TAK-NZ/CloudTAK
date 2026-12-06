@@ -6,6 +6,7 @@ import { AuthResourceAccess } from '../../../common/auth.js';
 import { Type, Static } from '@sinclair/typebox';
 import { VideoLease } from '../../../common/schema.js';
 import { VideoLeaseResponse } from '../../../common/types.js';
+import { srtPassphrase } from '../srt-passphrase.js';
 import { VideoLease_SourceType } from '../../../common/enums.js';
 import { fetch, isSafeUrl } from '@tak-ps/node-safeurl';
 import TAKServerControl from '../../../common/control/takserver.js';
@@ -412,10 +413,12 @@ export default class VideoServiceControl {
 
             protocols.srt = {
                 name: 'Secure Reliable Transport (SRT)',
-                url: String(url) + `?streamid=${streamid}`,
-                // SRT only encrypts when both ends use a passphrase, and none is configured
-                encrypted: false,
-                note: 'SRT only encrypts when a passphrase is set, and none is configured',
+                // SRT only encrypts when both ends use a passphrase. media-infra sets one per lease on
+                // the MediaMTX path and rejects a client that sends none, so it is part of the URL.
+                // It is not a credential to fill in, so it is the same for every population
+                url: String(url) + `?streamid=${streamid}&passphrase=${srtPassphrase(this.config.SigningSecret, lease.path)}`,
+                encrypted: true,
+                note: 'Encrypted with a passphrase that is part of the URL',
             };
         }
 
