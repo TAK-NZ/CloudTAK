@@ -1,13 +1,12 @@
 name: Build and Push Docker Images - Production
 
 # This workflow builds and pushes CloudTAK Docker images for production deployment.
-# It is triggered on version tags, syncs with upstream, applies branding, and builds all container images.
-# Images are tagged with git SHA and pushed to ECR for production use.
+# It is called by Production Deployment, which runs on version tags, and it can be run manually.
+# There is no tag trigger of its own: it would build the same image a second time, at the same time.
+# It applies branding and builds all container images.
+# Images are tagged with a hash of the image contents and pushed to ECR for production use.
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_call:
     inputs:
       force_rebuild:

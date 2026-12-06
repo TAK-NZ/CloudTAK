@@ -1,20 +1,11 @@
 name: Build and Push Docker Images - Demo
 
 # This workflow builds and pushes CloudTAK Docker images for the demo environment.
-# It is triggered on pushes to main when API, app or tasks change, or can be called by other workflows.
-# Images are tagged with git SHA and pushed to ECR for deployment.
+# It is called by Demo Deployment, which runs on every push to main, and it can be run manually.
+# There is no push trigger of its own: it would build the same image a second time, at the same time.
+# Images are tagged with a hash of the image contents and pushed to ECR for deployment.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'api/**'
-      - 'app/**'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - 'tasks/**'
-      - 'cdk.json'
-      - 'cdk/cdk.json'
   workflow_call:
     inputs:
       force_rebuild:
