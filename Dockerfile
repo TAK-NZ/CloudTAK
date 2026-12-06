@@ -15,25 +15,21 @@ RUN if [ "$USE_LOCAL_ZIP" != "true" ]; then wget -O data.zip "$DATA_SOURCE_URL";
 # https://hub.docker.com/_/node
 FROM node:26-alpine3.24 AS node
 
-# https://hub.docker.com/_/nginx
-FROM nginx:alpine3.24
-
-EXPOSE 5000
-
+# TAK-NZ: build on the machine that runs the build, not on the target platform.
+#
+# The image is linux/arm64 (Graviton). Built on an x86 host that runs under QEMU
+# emulation, which made the lint, vue-tsc and tsc steps below take about 20 minutes on every
+# code change (eslint and vue-tsc 680 s, tsc 500 s; natively they take under a minute).
+# None of those steps produce anything that depends on the CPU: they emit JavaScript, CSS
+# and HTML. So they run in this stage on $BUILDPLATFORM (native), and the final stage,
+# which is the target platform, only installs the runtime dependencies (those can have
+# native code, such as sharp) and copies the built files in. On a native arm64 builder, such
+# as CI, the two platforms are the same and nothing changes.
+FROM --platform=$BUILDPLATFORM node:26-alpine3.24 AS build
 ENV HOME=/home/etl
-WORKDIR $HOME
-
-ARG API_URL
 ARG WEB_PLUGINS
-
-RUN apk add --no-cache git libstdc++ python3 make bash g++ openssl postgresql-client grep wget unzip perf
-
-COPY --from=node /usr/local/bin/node /usr/local/bin/
-COPY --from=node /usr/local/include/node /usr/local/include/node
-COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
-
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
-    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+# git for web plugins (bin/plugin.ts), the rest for dependencies that have to compile
+RUN apk add --no-cache git libstdc++ python3 make bash g++
 
 # TAK-NZ: `npm ci` rather than upstream's `npm install`, for both api/ and app/.
 #
@@ -49,24 +45,19 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 # build if the lock and package.json disagree, which is where we want to find
 # that out.
 WORKDIR $HOME/api
-
 ADD api/package.json ./
 ADD api/package-lock.json ./
-
 RUN npm ci
 
 WORKDIR $HOME/app
-
 ADD app/package.json ./
 ADD app/package-lock.json ./
-
 RUN npm ci
 
 COPY api/ $HOME/api/
 COPY app/ $HOME/app/
 
 WORKDIR $HOME/api
-
 RUN WEB_PLUGINS="$WEB_PLUGINS" node bin/plugin.ts
 
 RUN cd ../app \
@@ -76,6 +67,36 @@ RUN cd ../app \
 
 RUN npm run lint \
     && npm run build
+
+# https://hub.docker.com/_/nginx
+FROM nginx:alpine3.24
+
+EXPOSE 5000
+
+ENV HOME=/home/etl
+WORKDIR $HOME
+
+ARG API_URL
+
+RUN apk add --no-cache git libstdc++ python3 make bash g++ openssl postgresql-client grep wget unzip perf
+
+COPY --from=node /usr/local/bin/node /usr/local/bin/
+COPY --from=node /usr/local/include/node /usr/local/include/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
+# Runtime dependencies of the API, installed for the target platform. The app (web frontend)
+# needs none: it is served as the static files built above.
+WORKDIR $HOME/api
+ADD api/package.json ./
+ADD api/package-lock.json ./
+RUN npm ci
+
+COPY api/ $HOME/api/
+COPY --from=build $HOME/api/dist $HOME/api/dist
+COPY --from=build $HOME/app/dist $HOME/app/dist
 
 COPY --from=data /data/ dist/data/
 

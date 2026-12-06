@@ -269,10 +269,18 @@ See [`README-AUTO-LOGOUT.md`](README-AUTO-LOGOUT.md).
 
 `api/common/config.ts`, `Dockerfile`, `api/nginx.conf.js`
 
-The root `Dockerfile` is upstream's with one change: `npm ci` instead of
+The root `Dockerfile` is upstream's with two changes. First, `npm ci` instead of
 `npm install` for both `api/` and `app/`, so a commit always builds against its
 committed lockfiles (an `npm install` once floated maplibre-gl to 6.4.1 and broke
-vector hillshading with no commit of ours to blame).
+vector hillshading with no commit of ours to blame). Second, two build stages: a
+`build` stage on `--platform=$BUILDPLATFORM` (native) runs `npm ci`, lint, `vue-tsc`, `vite build` and
+the API `tsc`, and the final `linux/arm64` stage runs `npm ci` for the runtime
+dependencies of `api/` (native code such as sharp) and copies in `api/dist` and `app/dist`. Built on an
+x86 host, the lint, type-check and compile steps used to run under QEMU and took about 20
+minutes per code change (eslint + vue-tsc 680 s, `tsc` 500 s); natively the whole
+build takes about 2 minutes. `app/` is not in the final image (nginx serves `app/dist`), which
+halves its size (2.6 GB to 1.3 GB). When porting an upstream `Dockerfile` change, put it in the stage that
+matches: build steps in `build`, system packages and runtime in the final stage.
 
 `CLOUDTAK_Server_*` environment seeding, `MediaSecret` / DynamoDB / VPC config
 fields, and admin profile provisioning. Also `tileOriginHostnames`, parsed from

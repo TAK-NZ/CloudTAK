@@ -107,7 +107,10 @@ Open a PR against `main`.
 > `Dockerfile` and `.dockerignore` are TAK-NZ-owned copies of upstream's (with
 > `npm ci`), so after every sync diff them against upstream's and port changes by
 > hand: `git diff <old-tag> <new-tag> -- Dockerfile .dockerignore`. The same goes
-> for anything else upstream keeps at its repo root that the build needs.
+> for anything else upstream keeps at its repo root that the build needs. Our
+> `Dockerfile` has two stages (a native `build` stage and the arm64 runtime stage,
+> see `docs/fork/FORK-DELTA.md`), so an upstream change has to be placed in the
+> matching one.
 
 ## ⚠️ Merge PRs with a merge commit — never squash
 
