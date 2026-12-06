@@ -1436,6 +1436,12 @@ cover at all.
   as deployed). `CopyField.vue` has a `label` slot for the lock.
 - `api/derived-types.d.ts` was edited by hand for the new protocol fields; regenerate it from
   Test after deploying.
+- The Go Live page (`plugins/videos/MenuVideosLive.vue`) no longer shows a "Stream URL" field: it was
+  the link attached to the position report for other TAK clients, which means nothing on its own.
+  A "Stream details" button opens the lease dialog (`VideoLeaseModal.vue`, new `readOnly` prop that
+  hides Edit and Delete, which would change or end the running stream). The position report link
+  (`shareUrl()` in `components/util/video/protocol.ts`) is RTSPS where the media server offers it,
+  then RTSP, HLS and WebRTC; upstream prefers RTSP.
 ---
 ## Notes for future syncs
 

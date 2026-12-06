@@ -110,7 +110,20 @@ describe('populateProtocolUrl', () => {
 });
 
 describe('shareUrl', () => {
-    it('prefers RTSP with read credentials', () => {
+    it('prefers RTSPS with read credentials', () => {
+        expect(shareUrl({
+            ...protocols,
+            rtsps: { name: 'RTSPS', url: 'rtsps://{{username}}:{{password}}@media.example.com:8555/abc', encrypted: true },
+            rtsp: { name: 'RTSP', url: 'rtsp://{{username}}:{{password}}@media.example.com:8554/abc' }
+        }, { username: 'read', password: 'secret' })).toBe('rtsps://read:secret@media.example.com:8555/abc');
+    });
+    it('uses RTSPS where the plain RTSP port is switched off', () => {
+        expect(shareUrl({
+            hls: protocols.hls,
+            rtsps: { name: 'RTSPS', url: 'rtsps://{{username}}:{{password}}@media.example.com:8555/abc', encrypted: true }
+        }, { username: 'read', password: 'secret' })).toBe('rtsps://read:secret@media.example.com:8555/abc');
+    });
+    it('uses RTSP with read credentials when there is no RTSPS', () => {
         expect(shareUrl({
             ...protocols,
             rtsp: { name: 'RTSP', url: 'rtsp://{{username}}:{{password}}@media.example.com:8554/abc' }
