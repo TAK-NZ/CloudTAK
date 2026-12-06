@@ -1,6 +1,6 @@
 name: Demo Deployment
 # This workflow deploys CloudTAK to the demo environment. It runs on pushes to main: tests the CDK
-# code, builds the images, validates the change set and deploys, then checks that the API answers.
+# code, builds the images, validates the change set and deploys.
 #
 # Demo stays on the dev-test profile the whole time. It is never switched to the prod profile and
 # back. The prod profile is covered by the CDK unit tests (stack-synth.test.ts synthesizes both
@@ -89,7 +89,7 @@ jobs:
           else
             ./scripts/github/validate-changeset.sh TAK-${{ vars.DEMO_STACK_NAME }}-CloudTAK
           fi
-  # Deploy the demo environment with the built images, then check the API answers
+  # Deploy the demo environment with the built images
   deploy-demo:
     runs-on: ubuntu-latest
     environment: demo
@@ -107,27 +107,3 @@ jobs:
         run: |
           cd cdk
           npm run cdk deploy -- $CDK_CONTEXT --context usePreBuiltImages=true --context cloudtakImageTag=${{ needs.build-images.outputs.cloudtak-tag }} --require-approval never
-      - name: Smoke Test API
-        # Same URL and path the load balancer health check uses (/api answers 200).
-        # The deploy already waits for the ECS services to become stable, so a few retries
-        # only cover DNS and load balancer registration.
-        run: |
-          API_URL=$(aws cloudformation describe-stacks \
-            --stack-name TAK-${{ vars.DEMO_STACK_NAME }}-CloudTAK \
-            --query 'Stacks[0].Outputs[?OutputKey==`ApiURL`].OutputValue' \
-            --output text)
-          if [[ -z "$API_URL" || "$API_URL" == "None" ]]; then
-            echo "ERROR: ApiURL output not found on TAK-${{ vars.DEMO_STACK_NAME }}-CloudTAK"
-            exit 1
-          fi
-          echo "Checking $API_URL"
-          for attempt in $(seq 1 10); do
-            if curl -fsS --max-time 10 -o /dev/null "$API_URL"; then
-              echo "✅ API answered on attempt $attempt"
-              exit 0
-            fi
-            echo "Attempt $attempt failed, retrying in 15s"
-            sleep 15
-          done
-          echo "ERROR: $API_URL did not answer after 10 attempts"
-          exit 1

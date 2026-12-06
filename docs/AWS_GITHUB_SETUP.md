@@ -75,7 +75,6 @@ graph TD
     B --> E[Validate Demo Change Set]
     D --> F[Deploy Demo]
     E --> F
-    F --> G[Smoke Test API]
     
     H[Create v* tag] --> I[CDK Tests]
     H --> J[Sync Upstream]
@@ -95,7 +94,7 @@ graph TD
 1. **test**: Run CDK unit tests and linting
 2. **build-images**: Sync upstream, apply branding, build CloudTAK images
 3. **validate-demo**: Synthesize the stack and validate the change set against the live Demo stack
-4. **deploy-demo**: Deploy the built images, then check that the API answers (`ApiURL` stack output)
+4. **deploy-demo**: Deploy the built images
 
 Demo stays on the `dev-test` profile for the whole run. It is not switched to the prod profile and back.
 The prod profile is covered by the CDK unit tests, and by Production Deployment on a version tag.
@@ -173,7 +172,7 @@ consolidates checkout, Node.js setup, AWS credentials, and dependency installati
 
 Test the CloudTAK setup:
 
-1. **Demo Deployment:** Push to `main` branch → Should sync upstream → Build images → Validate change set → Deploy demo → Smoke test
+1. **Demo Deployment:** Push to `main` branch → Should sync upstream → Build images → Validate change set → Deploy demo
 2. **Production:** Create and push version tag:
    ```
    git tag v1.0.0
