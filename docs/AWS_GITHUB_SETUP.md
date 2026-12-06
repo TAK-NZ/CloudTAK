@@ -48,6 +48,13 @@ In your CloudTAK GitHub repository, go to **Settings → Environments** and crea
 deploy if the change set **deletes any resource** (change action `Remove`). It runs in Demo Deployment and in
 Production Deployment, before `cdk deploy`. Resource replacements are not checked.
 
+The change set is made from the template that the deploy step uses, with the same profile, stack name and
+built image tag. A template made without the image tag differs from the deployed one in the PMTiles Lambda
+and shows false deletes.
+
+Removals of `AWS::Lambda::Version` are ignored. CDK names that resource after the function's properties,
+so every new image tag removes one Version and adds another. A Version is an immutable snapshot and holds no data.
+
 ### 5.2 Accepting a deliberate delete
 
 A delete passes only when its CloudFormation logical ID is listed in `.github/accepted-deletes.txt`. The
