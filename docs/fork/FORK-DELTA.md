@@ -1438,10 +1438,20 @@ cover at all.
   changes, which keeps other MediaMTX setups as they were.
 - Each protocol has an `encrypted` flag and the lease modal shows a closed lock for an
   encrypted one and an open lock for the others. RTSPS and RTMPS are encrypted, RTSP and
-  RTMP are not, HLS and WebRTC follow the scheme of the media URL, and SRT is shown open
-  with a note: SRT only encrypts when a passphrase is set, and neither media-infra nor
-  CloudTAK sets one (media-infra's comment saying SRT carries its own encryption is wrong
-  as deployed). `CopyField.vue` has a `label` slot for the lock.
+  RTMP are not, HLS and WebRTC follow the scheme of the media URL. `CopyField.vue` has a
+  `label` slot for the lock.
+- SRT is encrypted with a passphrase per lease. SRT only encrypts when both ends use one, and
+  nothing set one, so SRT ran in the clear. media-infra sets `srtReadPassphrase` and
+  `srtPublishPassphrase` on every MediaMTX path and rejects a client that sends none; the value is
+  derived from the signing secret both services share (`api/stateless/lib/srt-passphrase.ts`,
+  identical to media-infra's `docker-container/lib/srt-passphrase.ts`, a value pinned in both
+  test suites), and `protocols()` adds `&passphrase=` to the SRT URL (also in the TAK Server feed
+  URL) and marks SRT encrypted. The two must be deployed together.
+- A lease whose source is an HLS URL has no MediaMTX path (media-infra serves it through its HLS
+  proxy), so `protocols()` returns only HLS for it and `feedUrl()` falls back to HLS.
+- ATAK takes the passphrase from `passphrase=` in an SRT URL (separate Passphrase field in the
+  alias dialog). It crashes on a stream with an Opus audio track, which Go Live publishes: not
+  fixed here. `shareUrl()` prefers RTSP, which upstream says all TAK clients play natively.
 - `api/derived-types.d.ts` was edited by hand for the new protocol fields; regenerate it from
   Test after deploying.
 - The Go Live page (`plugins/videos/MenuVideosLive.vue`) no longer shows a "Stream URL" field: it was
