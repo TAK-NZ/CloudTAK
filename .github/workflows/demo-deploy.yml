@@ -1,17 +1,23 @@
-name: Demo Testing Pipeline
-
-# This workflow provides comprehensive testing by deploying to demo environment with production configuration.
-# It runs on pushes to main, validates production settings, deploys for testing, then reverts to dev-test.
-# This ensures production configuration is tested before actual production deployment.
+name: Demo Deployment
+# This workflow deploys CloudTAK to the demo environment. It runs on pushes to main: tests the CDK
+# code, builds the images, validates the change set and deploys, then checks that the API answers.
 #
-# Demo never receives inbound mail. The prod profile turns the SES Mail Manager ingress point on
-# (a public, open SMTP endpoint, about $49 a month), so every CDK command here passes
-# "--context enableInboundMail=false". Without it, each push to main created the ingress point and
-# its MX record for the length of the test, and the revert deleted them again.
+# Demo stays on the dev-test profile the whole time. It is never switched to the prod profile and
+# back. The prod profile is covered by the CDK unit tests (stack-synth.test.ts synthesizes both
+# profiles) and, for a real deploy, by Production Deployment on a version tag. To try the prod
+# profile on a live stack, deploy it by hand to Test.
 #
-# "--context takLegacyKeystorePass=true" keeps the default keystore passphrase of admin.p12 while the Demo TAK Server
-# still has its old PKI (no per-stack passphrase secret to import). Remove it after the Demo flag day.
-
+# Every CDK command uses the same flags, defined once in CDK_CONTEXT below:
+#   envType=dev-test               the profile Demo runs
+#   stackName=<DEMO_STACK_NAME>    deploy as TAK-<name>-*, not the "Dev" name baked into cdk.json
+#   enableInboundMail=false        Demo never receives inbound mail (no SES Mail Manager ingress
+#                                  point, about $49 a month, public SMTP endpoint)
+#   takLegacyKeystorePass=true     keeps the default keystore passphrase of admin.p12 while the
+#                                  Demo TAK Server still has its old PKI (no per-stack passphrase
+#                                  secret to import). Remove it after the Demo flag day.
+#   useS3CloudTAKConfigFile=true   load cloudtak-config.env from S3. dev-test defaults this to
+#                                  false. Without it the CSP has no external tile origins
+#                                  (CLOUDTAK_TILE_ORIGINS) and LINZ basemap tiles break.
 on:
   push:
     branches: [main]
@@ -33,49 +39,48 @@ on:
         required: false
         default: false
         type: boolean
-
 permissions:
   id-token: write
   contents: read
-
 concurrency:
   group: demo-deploy
   cancel-in-progress: false
-
+env:
+  CDK_CONTEXT: >-
+    --context envType=dev-test
+    --context stackName=${{ vars.DEMO_STACK_NAME }}
+    --context enableInboundMail=false
+    --context takLegacyKeystorePass=true
+    --context useS3CloudTAKConfigFile=true
 jobs:
   # Run CDK unit tests and linting
   cdk-test:
     uses: ./.github/workflows/cdk-test.yml
-
   # Build Docker images for demo environment
   build-images:
     uses: ./.github/workflows/demo-build.yml
     with:
       force_rebuild: ${{ inputs.force_rebuild || false }}
     secrets: inherit
-
-  # Validate production configuration without deploying
+  # Validate the demo configuration without deploying
   # Runs in parallel with build-images to save time
-  validate-prod:
+  validate-demo:
     runs-on: ubuntu-latest
     environment: demo
     needs: [cdk-test]
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-        
       - name: Setup CDK Environment
         uses: ./.github/actions/setup-cdk
         with:
           aws-role-arn: ${{ secrets.DEMO_AWS_ROLE_ARN }}
           aws-region: ${{ secrets.DEMO_AWS_REGION }}
           role-session-name: GitHubActions-Demo
-
-      - name: Validate CDK Synthesis (Prod Profile)
+      - name: Validate CDK Synthesis
         run: |
           cd cdk
-          npm run cdk synth -- --context envType=prod --context stackName=${{ vars.DEMO_STACK_NAME }} --context enableInboundMail=false --context takLegacyKeystorePass=true
-
+          npm run cdk synth -- $CDK_CONTEXT
       - name: Validate Change Set
         run: |
           # Check if override is requested
@@ -84,82 +89,45 @@ jobs:
           else
             ./scripts/github/validate-changeset.sh TAK-${{ vars.DEMO_STACK_NAME }}-CloudTAK
           fi
-
-  # Deploy demo environment with production configuration for testing
-  # Uses built images and runs automated tests
-  deploy-and-test:
+  # Deploy the demo environment with the built images, then check the API answers
+  deploy-demo:
     runs-on: ubuntu-latest
     environment: demo
-    needs: [validate-prod, build-images]
-    outputs:
-      cloudtak-tag: ${{ steps.images.outputs.cloudtak-tag }}
+    needs: [validate-demo, build-images]
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-        
       - name: Setup CDK Environment
         uses: ./.github/actions/setup-cdk
         with:
           aws-role-arn: ${{ secrets.DEMO_AWS_ROLE_ARN }}
           aws-region: ${{ secrets.DEMO_AWS_REGION }}
           role-session-name: GitHubActions-Demo
-
-      - name: Extract Image Tags
-        id: images
+      - name: Deploy Demo
         run: |
-          CLOUDTAK_TAG="${{ needs.build-images.outputs.cloudtak-tag }}"
-          echo "cloudtak-tag=$CLOUDTAK_TAG" >> $GITHUB_OUTPUT
-
-      - name: Configure Database Context
-        id: db-config
+          cd cdk
+          npm run cdk deploy -- $CDK_CONTEXT --context usePreBuiltImages=true --context cloudtakImageTag=${{ needs.build-images.outputs.cloudtak-tag }} --require-approval never
+      - name: Smoke Test API
+        # Same URL and path the load balancer health check uses (/api answers 200).
+        # The deploy already waits for the ECS services to become stable, so a few retries
+        # only cover DNS and load balancer registration.
         run: |
-          if printf '%s' "${{ github.event.head_commit.message }}" | grep -q '\[use-prod-db\]'; then
-            echo "🚀 Using production database settings"
-            echo "db-context=" >> $GITHUB_OUTPUT
-          else
-            echo "🔄 Using dev-test database settings for faster deployment"
-            echo "db-context=--context instanceClass=db.t4g.medium --context instanceCount=1 --context enablePerformanceInsights=false --context monitoringInterval=0 --context backupRetentionDays=7 --context deleteProtection=false" >> $GITHUB_OUTPUT
+          API_URL=$(aws cloudformation describe-stacks \
+            --stack-name TAK-${{ vars.DEMO_STACK_NAME }}-CloudTAK \
+            --query 'Stacks[0].Outputs[?OutputKey==`ApiURL`].OutputValue' \
+            --output text)
+          if [[ -z "$API_URL" || "$API_URL" == "None" ]]; then
+            echo "ERROR: ApiURL output not found on TAK-${{ vars.DEMO_STACK_NAME }}-CloudTAK"
+            exit 1
           fi
-
-      - name: Deploy Demo with Prod Profile
-        run: |
-          cd cdk
-          npm run cdk deploy -- --context envType=prod --context stackName=${{ vars.DEMO_STACK_NAME }} --context enableInboundMail=false --context takLegacyKeystorePass=true --context usePreBuiltImages=true --context cloudtakImageTag=${{ steps.images.outputs.cloudtak-tag }} ${{ steps.db-config.outputs.db-context }} --require-approval never
-
-      - name: Wait for Testing Period
-        run: sleep ${{ vars.DEMO_TEST_DURATION || '300' }}
-
-      - name: Run Automated Tests
-        run: |
-          echo "Placeholder for automated tests"
-          # TODO: Add health checks and integration tests
-          # Health check URL should be retrieved from BaseInfra stack outputs
-          # curl -f https://$(aws cloudformation describe-stacks --stack-name TAK-${{ vars.DEMO_STACK_NAME }}-BaseInfra --query 'Stacks[0].Outputs[?OutputKey==`DomainNameOutput`].OutputValue' --output text)/health || exit 1
-
-  # Always revert demo environment back to dev-test configuration
-  # Ensures demo environment is left in a consistent state regardless of test results
-  revert-to-dev-test:
-    runs-on: ubuntu-latest
-    environment: demo
-    needs: [deploy-and-test]
-    if: always()
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-        
-      - name: Setup CDK Environment
-        uses: ./.github/actions/setup-cdk
-        with:
-          aws-role-arn: ${{ secrets.DEMO_AWS_ROLE_ARN }}
-          aws-region: ${{ secrets.DEMO_AWS_REGION }}
-          role-session-name: GitHubActions-Demo
-
-      - name: Validate CDK Synthesis (Dev-Test Profile)
-        run: |
-          cd cdk
-          npm run cdk synth -- --context envType=dev-test --context stackName=${{ vars.DEMO_STACK_NAME }} --context enableInboundMail=false --context takLegacyKeystorePass=true
-
-      - name: Revert Demo to Dev-Test Profile
-        run: |
-          cd cdk
-          npm run cdk deploy -- --context envType=dev-test --context stackName=${{ vars.DEMO_STACK_NAME }} --context enableInboundMail=false --context takLegacyKeystorePass=true --context usePreBuiltImages=true --context cloudtakImageTag=${{ needs.deploy-and-test.outputs.cloudtak-tag }} --context useS3CloudTAKConfigFile=true --require-approval never
+          echo "Checking $API_URL"
+          for attempt in $(seq 1 10); do
+            if curl -fsS --max-time 10 -o /dev/null "$API_URL"; then
+              echo "✅ API answered on attempt $attempt"
+              exit 0
+            fi
+            echo "Attempt $attempt failed, retrying in 15s"
+            sleep 15
+          done
+          echo "ERROR: $API_URL did not answer after 10 attempts"
+          exit 1

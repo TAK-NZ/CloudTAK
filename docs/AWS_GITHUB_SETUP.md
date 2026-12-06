@@ -72,10 +72,10 @@ graph TD
     A[Push to main] --> B[CDK Tests]
     A --> C[Sync Upstream]
     C --> D[Build Demo Images]
-    B --> E[Validate Prod Config]
-    D --> F[Deploy & Test]
+    B --> E[Validate Demo Change Set]
+    D --> F[Deploy Demo]
     E --> F
-    F --> G[Revert to Dev-Test]
+    F --> G[Smoke Test API]
     
     H[Create v* tag] --> I[CDK Tests]
     H --> J[Sync Upstream]
@@ -85,7 +85,7 @@ graph TD
     L --> M[Deploy Production]
 ```
 
-### 6.2 Demo Testing Workflow (`demo-deploy.yml`)
+### 6.2 Demo Deployment Workflow (`demo-deploy.yml`)
 
 **Triggers:**
 - Push to `main` branch
@@ -94,12 +94,17 @@ graph TD
 **Jobs:**
 1. **test**: Run CDK unit tests and linting
 2. **build-images**: Sync upstream, apply branding, build CloudTAK images
-3. **validate-prod**: Validate production configuration
-4. **deploy-and-test**: Deploy with prod profile and run tests
-5. **revert-to-dev-test**: Always revert to dev-test configuration
+3. **validate-demo**: Synthesize the stack and validate the change set against the live Demo stack
+4. **deploy-demo**: Deploy the built images, then check that the API answers (`ApiURL` stack output)
 
-Every CDK command in this workflow passes "--context enableInboundMail=false", so Demo never gets the
-SES Mail Manager ingress point that the prod profile would otherwise create.
+Demo stays on the `dev-test` profile for the whole run. It is not switched to the prod profile and back.
+The prod profile is covered by the CDK unit tests, and by Production Deployment on a version tag.
+To try the prod profile on a live stack, deploy it by hand to Test.
+
+Every CDK command in this workflow uses the same flags, defined once as `CDK_CONTEXT` at the top of the file:
+`envType=dev-test`, `stackName`, `enableInboundMail=false` (Demo never gets the SES Mail Manager ingress point),
+`takLegacyKeystorePass=true` and `useS3CloudTAKConfigFile=true` (without it the CSP has no external tile origins
+and LINZ basemap tiles break).
 
 ### 6.3 Production Deployment Workflow (`production-deploy.yml`)
 
@@ -168,7 +173,7 @@ consolidates checkout, Node.js setup, AWS credentials, and dependency installati
 
 Test the CloudTAK setup:
 
-1. **Demo Testing:** Push to `main` branch → Should sync upstream → Build images → Deploy demo → Test → Revert
+1. **Demo Deployment:** Push to `main` branch → Should sync upstream → Build images → Validate change set → Deploy demo → Smoke test
 2. **Production:** Create and push version tag:
    ```
    git tag v1.0.0
