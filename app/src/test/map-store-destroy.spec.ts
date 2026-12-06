@@ -42,12 +42,12 @@ describe('mapStore teardown', () => {
         const store = useMapStore();
 
         store.startWorker();
-        expect(store.hasWorker).toBe(true);
+        expect(store.workerStarted).toBe(true);
 
         await expect(store.destroy()).resolves.toBeUndefined();
 
         expect(FakeWorker.terminated).toBe(1);
-        expect(store.hasWorker).toBe(false);
+        expect(store.workerStarted).toBe(false);
         expect(() => store.worker).toThrow('Atlas worker has not yet started');
     });
 
@@ -58,7 +58,7 @@ describe('mapStore teardown', () => {
         await store.destroy();
 
         store.startWorker();
-        expect(store.hasWorker).toBe(true);
+        expect(store.workerStarted).toBe(true);
 
         await store.destroy();
         expect(FakeWorker.terminated).toBe(2);

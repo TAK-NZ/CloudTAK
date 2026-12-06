@@ -812,6 +812,9 @@ ATAK-CIV icons for the navigation menu (16 of 18) and drawing tools (12 of 13),
 supplied by two TAK-NZ-only modules under `app/src/base/` that upstream will
 never create, so they cannot conflict. Each consuming file changes in exactly two
 places — one import and one `.map()` — leaving upstream's arrays byte-identical.
+Since upstream v14.5 the menu entries are registered by the plugins in
+`app/src/plugins/*/index.ts`, so the nav icons are swapped in `MenuManager.addMenuItem()`
+(`stores/modules/menu.ts`) by menu key instead of in an array.
 Selection and provenance are in `branding/atak-icons/`; attribution is in
 `NOTICE` at the repo root.
 
@@ -979,8 +982,9 @@ The fix has three parts, all of which need to stay together:
 3. `Map.vue` honours `init()`'s boolean return and stops wiring up a superseded
    mount.
 4. **The Atlas worker handles are not Pinia state either.** The Comlink remote
-   (`atlasWorker`, a module-level `shallowRef`), the raw `Worker` and the ready
-   promise live outside the store; `hasWorker` is the reactive check components
+   (`atlasWorker`, a plain module-level variable since upstream v14.5 fixed the same bug, with the
+   reactive `workerStarted` state flag), the raw `Worker` and the ready
+   promise live outside the store; `workerStarted` is the reactive check components
    use. A Comlink proxy answers every property read — including Vue's internal
    `__v_raw` — with another proxy, so when `$reset()` wrote `undefined` over a
    state-resident remote, the reactive `set` trap's `toRaw(oldValue)` recursed
@@ -990,8 +994,9 @@ The fix has three parts, all of which need to stay together:
    dialog on `/login` after a rejected session. `Map.vue` now catches teardown
    failures in both `onBeforeUnmount` and the boot-retry loop, so a failed
    teardown can never replace the original boot error. Regression test:
-   `app/src/test/map-store-destroy.spec.ts`. Upstream still holds `_worker` in
-   state ([dfpc-coe/CloudTAK#2014](https://github.com/dfpc-coe/CloudTAK/issues/2014)).
+   `app/src/test/map-store-destroy.spec.ts`. Upstream fixed it the same way
+   in v14.5+ (worker kept out of state), so the fork now carries upstream's version
+   ([dfpc-coe/CloudTAK#2014](https://github.com/dfpc-coe/CloudTAK/issues/2014)).
 
 See [`README-WEBSOCKET-RECONNECTION.md`](README-WEBSOCKET-RECONNECTION.md) and
 [`README-OIDC-WEBSOCKET-FIXES.md`](README-OIDC-WEBSOCKET-FIXES.md).
@@ -1079,8 +1084,9 @@ wake lock and location watch, and is never persisted.
 - The session label for the app is "TAK.NZ app" (`utils/session-label.ts`), upstream says "CloudTAK app".
 - **The map stays north up when the follow is armed.** Upstream's `armSelfFollow()` (`stores/map.ts`) also turns compass
   orientation on, and it runs at launch, on resume and on every tap of the locator button, so the map spins with the
-  phone. `SELF_FOLLOW_ROTATES_MAP = false` makes it arm only the centring follow. Compass rotation still works when the
-  user presses the compass button. `stores/map-self-follow.spec.ts` covers it. On a sync, keep that guard.
+  phone. Upstream v14.10 dropped that behaviour itself, so the fork's `SELF_FOLLOW_ROTATES_MAP` guard is gone.
+  Compass rotation still works when the user presses the compass button. `stores/map-self-follow.spec.ts` covers it.
+  If upstream brings auto-orientation back, add a guard again.
 
 The Android foreground-service notification text is fixed when the watch starts, so it
 no longer claims the team can see you.
@@ -1373,12 +1379,18 @@ upper bound, hours limits, possible double counting with ArcGIS traffic).
   the `EmptyInfo` type check was corrected to match. Not yet applied
   everywhere - some menu titles under `Menu/Mission/` still say "Mission".
 - The contacts badge counts contacts that have a live marker, not every stored contact. Upstream reads
-  `ContactManager.liveCount()` from the database instead. The worker (`atlas-database.ts`) keeps the count,
+  `ContactManager.liveCount()` from the database instead (`plugins/contacts/index.ts` uses
+  `countBadge(...)`). We use `onlineContactsBadge` and the module-level `onlineContactsCount` ref in
+  `stores/modules/menu.ts`, which `stores/map.ts` fills from `worker.db.onlineContactCount()` at startup and
+  from `Contact_Online_Change` afterwards. The worker (`atlas-database.ts`) keeps the count,
   `trackContacts()` posts `Contact_Online_Change` when the set changes, and also prunes contacts that are
   neither online nor seen within an hour. `diff()` must call `trackContacts()` on every refresh: it was
   written without a caller, so the badge never updated and pruning never ran until this was fixed.
   `workers/atlas-database-contacts.spec.ts` covers it. A manual refresh was added to the Contacts menu.
-- The video menu is hidden when no media server is configured.
+- The video menu is hidden when no media server is configured (`requiresMedia` on the menu item, resolved from
+  `media::url` in `MenuManager.init()`).
+- The Video Wall and Event Board are menu entries (`plugins/taknz/index.ts`, a TAK.NZ-only plugin), because the
+  Application Switcher that linked to them is removed.
 - Upstream's `.maplibregl-ctrl-scale` CSS overrides are removed to keep MapLibre's
   default styling; only `margin: 0` is re-added, because dropping the whole block
   also dropped the positioning.

@@ -74,6 +74,24 @@
                 </TablerIconButton>
 
                 <TablerIconButton
+                    v-if='hasMap'
+                    :title='isNavigating ? "End Navigation" : "Navigate"'
+                    @click='toggleNavigation'
+                >
+                    <IconNavigationFilled
+                        v-if='isNavigating'
+                        :size='actionIconSize'
+                        stroke='1'
+                        class='text-blue'
+                    />
+                    <IconNavigation
+                        v-else
+                        :size='actionIconSize'
+                        stroke='1'
+                    />
+                </TablerIconButton>
+
+                <TablerIconButton
                     v-if='is_editable && hasMap'
                     title='Move Marker'
                     @click='editGeometry'
@@ -328,6 +346,8 @@ import {
     IconLockOpen,
     IconPencil,
     IconZoomPan,
+    IconNavigation,
+    IconNavigationFilled,
     IconCircleX,
     IconPlayerStop,
     IconPlayerPlay,
@@ -364,6 +384,7 @@ import { server } from '../../std.ts';
 import { db, liveQuery } from '../../database.ts';
 import { missingRequiredForms } from '../../utils/column-forms.ts';
 import { useMapStore } from '../../stores/map.ts';
+import { useNavigationStore } from '../../plugins/routes/navigation.ts';
 import { useEntityAccess } from '../../utils/entity-access.ts';
 import { useRouteTab } from '../../utils/route-tab.ts';
 import { entityMarkerProperties, entityAppearance } from '../../utils/core-entity.ts';
@@ -382,6 +403,7 @@ const emit = defineEmits<{
 const route = useRoute();
 const router = useRouter();
 const mapStore = useMapStore();
+const navigation = useNavigationStore();
 
 const embedded = computed(() => props.eventId !== undefined);
 const eventKey = computed(() => props.eventId ?? String(route.params.event || ''));
@@ -661,7 +683,7 @@ async function completeFormWizard(): Promise<void> {
 }
 
 async function syncMapFeature(): Promise<void> {
-    if (!event.value || !mapStore.hasWorker) return;
+    if (!event.value || !mapStore.workerStarted) return;
 
     try {
         const cot = await mapStore.worker.db.get(event.value.id);
@@ -689,6 +711,29 @@ function flyTo(): void {
         center: [event.value.geometry.coordinates[0], event.value.geometry.coordinates[1]],
         zoom: Math.max(mapStore.map.getZoom(), 14),
     });
+}
+
+const isNavigating = computed(() => {
+    if (!navigation.active || !event.value) return false;
+    if (navigation.cotId) return navigation.cotId === event.value.id;
+
+    const coords = event.value.geometry?.coordinates;
+    return !!coords
+        && !!navigation.destination
+        && navigation.destination[0] === coords[0]
+        && navigation.destination[1] === coords[1];
+});
+
+async function toggleNavigation(): Promise<void> {
+    if (!event.value) return;
+
+    if (isNavigating.value) {
+        navigation.stop();
+    } else if (await mapStore.worker.db.get(event.value.id)) {
+        await navigation.start(event.value.id);
+    } else {
+        navigation.to(event.value.geometry.coordinates.slice(0, 2), event.value.name);
+    }
 }
 
 // The geometry change is synced back to the Event API by the Atlas Database
@@ -725,7 +770,7 @@ async function deleteEvent(): Promise<void> {
 
         // The Event is gone server side - drop its marker locally rather than
         // waiting for it to go stale on the map
-        if (mapStore.hasWorker) {
+        if (mapStore.workerStarted) {
             try {
                 await mapStore.worker.db.remove(event.value.id, { skipNetwork: true });
             } catch (err) {

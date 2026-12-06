@@ -4,7 +4,6 @@ import type { FeatureCollection, Feature as GeoJSONFeature, Geometry as GeoJSONG
 import { db, type DBBreadcrumb, type DBFeatureHistory } from '../../database.ts';
 import FeatureHistory from '../../base/feature-history.ts';
 import COT from '../../base/cot.ts';
-import { DrawToolMode } from './draw.ts';
 import type { Feature } from '../../types.ts';
 import type { useMapStore } from '../map.ts';
 import type { HistoryChangeBody } from '../../utils/events.ts';
@@ -663,7 +662,7 @@ export default class HistoryLayer {
 
     /** Whether the map can be clicked right now - not mid-draw and not over an open radial */
     private interactive(): boolean {
-        return this.mapStore.draw.mode === DrawToolMode.STATIC && !this.mapStore.radial.mode;
+        return !this.mapStore.draw.ownsClick && !this.mapStore.radial.mode;
     }
 
     /** How far from a dot or the trail line a click still counts - wider for a finger than a mouse */

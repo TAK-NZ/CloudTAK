@@ -37,6 +37,7 @@ export default class AtlasProfile {
     username: string | null;
 
     location: ProfileLocationState;
+    video?: { url: string };
 
     server: Server | null;
 
@@ -567,6 +568,15 @@ export default class AtlasProfile {
         return uid;
     }
 
+    /** Advertise, or with null withdraw, a live video stream on the user's own position */
+    async setVideo(video: { url: string } | null): Promise<void> {
+        this.video = video ? { url: video.url } : undefined;
+
+        if (this.username && this.server && !this.atlas.broadcastStandby) {
+            await this.CoT(...this.selfArgs());
+        }
+    }
+
     async CoT(coords?: number[], accuracy?: number, altitude?: number | null): Promise<void> {
         await this.atlas.db.add(this.selfFeature(coords, accuracy, altitude));
     }
@@ -628,6 +638,7 @@ export default class AtlasProfile {
                 },
                 hae,
                 ...(accuracy !== undefined && { ce: accuracy }),
+                ...(this.video && { video: { ...this.video } }),
                 // TAK status battery is a stringified percentage
                 ...(typeof this.location.battery === 'number' && {
                     status: { battery: String(this.location.battery) }

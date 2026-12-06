@@ -105,7 +105,7 @@
 <script setup lang='ts'>
 import { ref, watch, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useMapStore } from '../../stores/map.ts';
+import { useNavigationStore } from '../../plugins/routes/navigation.ts';
 import { useFloatStore } from '../../stores/float.ts';
 import type { SearchReverseReverse } from '../../types.ts';
 import { wrapLongitude } from '../../utils/coordinateFormat.ts';
@@ -130,7 +130,7 @@ import CreateCoreEntity from './util/CreateCoreEntity.vue';
 
 const route = useRoute();
 const router = useRouter();
-const mapStore = useMapStore();
+const navigation = useNavigationStore();
 const floatStore = useFloatStore();
 
 const refreshKey = ref(0);
@@ -173,9 +173,9 @@ function openCreateEvent(): void {
 }
 
 const isNavigating = computed(() => {
-    const dest = mapStore.navigation.destination;
-    return mapStore.navigation.active
-        && !mapStore.navigation.cotId
+    const dest = navigation.destination;
+    return navigation.active
+        && !navigation.cotId
         && !!dest
         && !!coords.value
         && dest[0] === coords.value[0]
@@ -184,9 +184,9 @@ const isNavigating = computed(() => {
 
 function toggleNavigation() {
     if (isNavigating.value) {
-        mapStore.stopNavigation();
+        navigation.stop();
     } else if (coords.value && coords.value.length >= 2) {
-        mapStore.navigateTo(
+        navigation.to(
             [coords.value[0], coords.value[1]],
             reverse.value ? reverse.value.LongLabel : undefined
         );

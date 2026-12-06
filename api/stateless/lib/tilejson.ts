@@ -3,12 +3,13 @@ import jwt from 'jsonwebtoken';
 import { Static } from '@sinclair/typebox';
 import Err from '@openaddresses/batch-error';
 import { isSafeUrl, fetch as safeFetch } from '@tak-ps/node-safeurl';
+import * as Default from './constants.js';
 import type ConfigStateless from '../config.js';
 import { TileJSON } from '../../common/types.js';
 import { BasemapProtocol } from './interface-basemap.js';
 import { EsriBase, EsriProxyLayer } from './esri.js';
-import BasemapControl from '../../common/control/basemap.js';
-import type { TileArgs } from '../../common/control/basemap.js';
+import { applyTileArgs } from './tile-args.js';
+import type { TileArgs } from './tile-args.js';
 
 export function isEsriLayerURL(url: string): boolean {
     return !!(
@@ -38,7 +39,7 @@ export async function basemapTileJSON(
     let tileURL: string;
     if (hosted) {
         // Hosted PMTiles — pass the direct URL through; already on the same trusted host.
-        tileURL = BasemapControl.applyTileArgs(basemap.url, basemap.args);
+        tileURL = applyTileArgs(basemap.url, basemap.args);
         if (opts.token) tileURL = tileURL + `${tileURL.includes('?') ? '&' : '?'}token=${opts.token}`;
     } else {
         // For external basemaps, check if the hostname is in the trusted-origins
@@ -57,13 +58,13 @@ export async function basemapTileJSON(
             // Translate CloudTAK's {$z}/{$x}/{$y} storage notation to MapLibre's
             // standard {z}/{x}/{y} — the proxy handles both via regex, but the
             // browser receives the URL verbatim so it must use the standard form.
-            tileURL = BasemapControl.applyTileArgs(basemap.url
+            tileURL = applyTileArgs(basemap.url
                 .replace(/\{\$?z\}/g, '{z}')
                 .replace(/\{\$?x\}/g, '{x}')
                 .replace(/\{\$?y\}/g, '{y}')
                 .replace(/\{\$?q\}/g, '{q}'), basemap.args);
         } else {
-            tileURL = BasemapControl.applyTileArgs(`${config.BASEMAP_TILES_URL}/${basemap.id}/tiles/{z}/{x}/{y}`, basemap.args);
+            tileURL = applyTileArgs(`${config.BASEMAP_TILES_URL}/${basemap.id}/tiles/{z}/{x}/{y}`, basemap.args);
             if (opts.token) tileURL = tileURL + `${tileURL.includes('?') ? '&' : '?'}token=${opts.token}`;
         }
     }
@@ -88,7 +89,7 @@ export async function basemapTileJSON(
     }
 
     if (basemap.tilejson && (basemap.tilejson.startsWith('http://') || basemap.tilejson.startsWith('https://'))) {
-        const url = new URL(BasemapControl.applyTileArgs(basemap.tilejson, basemap.args));
+        const url = new URL(applyTileArgs(basemap.tilejson, basemap.args));
 
         if (url.hostname === pmtilesHost) {
             url.searchParams.set('token', opts.upstreamToken);
@@ -100,14 +101,16 @@ export async function basemapTileJSON(
             }
         }
 
-        const tj = await fetch(url);
+        const tj = await safeFetch(url, {
+            safeUrl: url.hostname !== pmtilesHost && process.env.StackName !== 'test',
+            maxBytes: Default.ExternalResponseBytes,
+        });
 
         if (!tj.ok) {
             throw new Err(400, null, 'Unable to fetch TileJSON from source URL');
         }
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const json = await tj.json() as any;
+        const json = await tj.json() as Static<typeof TileJSON>;
 
         // Strip sprite/glyphs — external URLs from upstream TileJSON can't be
         // proxied and will 404, and leaving them in leaks a non-allowlisted origin
@@ -133,12 +136,14 @@ export async function basemapTileJSON(
         }
         tilejsonUrl.searchParams.set('token', opts.upstreamToken);
 
-        const tj = await fetch(tilejsonUrl);
+        const tj = await safeFetch(tilejsonUrl, {
+            safeUrl: false,
+            maxBytes: Default.ExternalResponseBytes,
+        });
         if (!tj.ok) {
             throw new Err(400, null, 'Unable to fetch TileJSON from hosted basemap');
         }
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const tjJson = await tj.json() as any;
+        const tjJson = await tj.json() as Static<typeof TileJSON>;
 
         // Strip sprite/glyphs from the upstream PMTiles TileJSON — those
         // reference external URLs that cannot be proxied unless the basemap
@@ -208,7 +213,7 @@ export async function profileAssetTileJSON(
     const url = new URL(`${config.PMTILES_URL}/tiles/profile/${opts.owner}/${opts.asset}`);
     url.searchParams.append('token', token);
 
-    const tilejson = await safeFetch(url);
+    const tilejson = await safeFetch(url, { maxBytes: Default.ExternalResponseBytes });
     if (!tilejson.ok) {
         throw new Err(tilejson.status, null, `Failed to retrieve TileJSON: ${await tilejson.text()}`);
     }

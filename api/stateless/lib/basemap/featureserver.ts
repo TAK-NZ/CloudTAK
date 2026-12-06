@@ -1,12 +1,14 @@
 import Err from '@openaddresses/batch-error';
 import { fetch as typedFetch } from '@tak-ps/node-safeurl';
+import * as Default from '../constants.js';
 import { Feature } from '@tak-ps/node-cot';
 import { Static } from '@sinclair/typebox';
 import { Basemap_FeatureAction } from '../../../common/enums.js';
 import { MultiGeoJSONFeatureCollection, MultiGeoJSONFeature } from '../../../common/types.js';
 import { EsriPolygon } from '../esri/types.js';
 import { esriToGeoJSON, parseFeatureSet } from '../esri/geojson.js';
-import { BasemapProtocol, TileJSONActions } from '../interface-basemap.js';
+import { BasemapProtocol } from '../interface-basemap.js';
+import { TileJSONActions } from '../../../common/types.js';
 
 /**
  * @class
@@ -81,7 +83,7 @@ export default class FeatureServerBasemap extends BasemapProtocol {
         urlBuilder.searchParams.set('objectIds', String(id));
         urlBuilder.searchParams.set('outFields', '*');
 
-        const res = await typedFetch(urlBuilder);
+        const res = await typedFetch(urlBuilder, { maxBytes: Default.ExternalFeatureBytes });
 
         if (!res.ok) throw new Err(400, null, `Upstream Error: ${await res.text()}`);
 

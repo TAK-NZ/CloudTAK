@@ -115,158 +115,30 @@
                 :menu-shown='!noMenuShown'
             />
             <div
-                v-if='mapStore.navigation.active'
+                v-if='navigation.active'
                 class='position-absolute start-50 translate-middle-x'
                 style='z-index: 2; top: var(--status-bar-height, 0px);'
             >
                 <Navigating />
             </div>
-            <div
+            <MapControls
                 v-if='mode === "Default"'
-                class='position-absolute'
-                :class='{ "cloudtak-left-controls--nav": mapStore.navigation.active }'
-                style='
-                    top: calc(76px + var(--status-bar-height, 0px));
-                    left: 8px;
-                '
-            >
-                <div class='cloudtak-ctrl-group cloudtak-panel'>
-                    <div
-                        role='button'
-                        tabindex='0'
-                        title='Search Button'
-                        class='cloudtak-ctrl-btn'
-                        @click='searchBoxShown = !searchBoxShown'
-                    >
-                        <IconSearch
-                            :size='24'
-                            stroke='2'
-                            :color='searchBoxShown ? "#1E90FF" : undefined'
-                        />
-                    </div>
-
-                    <div
-                        role='button'
-                        tabindex='0'
-                        class='cloudtak-ctrl-btn'
-                        :title='mapStore.userOrientationMode ? "Orient North" : "Snap to North"'
-                        @click='toggleCompass'
-                    >
-                        <IconCompass
-                            v-if='mapStore.userOrientationMode'
-                            :size='24'
-                            stroke='2'
-                            color='#1E90FF'
-                        />
-                        <template v-else>
-                            <IconCircleArrowUp
-                                :alt='`Map Rotated to ${humanBearing}`'
-                                :transform='`rotate(${360 - mapStore.bearing})`'
-                                :size='24'
-                                stroke='2'
-                            />
-                            <div
-                                v-if='mapStore.bearing !== 0'
-                                class='text-center cloudtak-ctrl-label'
-                                v-text='humanBearing'
-                            />
-                        </template>
-                    </div>
-
-                    <div
-                        v-if='mapStore.pitch !== 0'
-                        role='button'
-                        tabindex='0'
-                        class='cloudtak-ctrl-btn'
-                        title='Snap Flat'
-                        @click='mapStore.map.setPitch(0)'
-                    >
-                        <IconAngle
-                            :alt='`Map Pitch to ${humanPitch}`'
-                            :size='24'
-                            stroke='2'
-                        />
-                        <div
-                            class='text-center cloudtak-ctrl-label'
-                            v-text='humanPitch'
-                        />
-                    </div>
-
-                    <template v-if='displayZoom'>
-                        <div
-                            role='button'
-                            tabindex='0'
-                            title='Zoom In Button'
-                            class='cloudtak-ctrl-btn'
-                            @click='mapStore.map.setZoom(mapStore.map.getZoom() + 1);'
-                        >
-                            <IconPlus
-                                :size='24'
-                                stroke='2'
-                            />
-                        </div>
-                        <div
-                            role='button'
-                            tabindex='0'
-                            title='Zoom Out Button'
-                            class='cloudtak-ctrl-btn'
-                            @click='mapStore.map.setZoom(mapStore.map.getZoom() - 1);'
-                        >
-                            <IconMinus
-                                :size='24'
-                                stroke='2'
-                            />
-                        </div>
-                    </template>
-
-                    <div
-                        v-if='hasTerrain'
-                        role='button'
-                        tabindex='0'
-                        :title='mapStore.terrainEnabled ? "Disable 3D Terrain" : "Enable 3D Terrain"'
-                        class='cloudtak-ctrl-btn'
-                        @click='mapStore.toggleTerrain()'
-                    >
-                        <IconMountain
-                            :size='24'
-                            stroke='2'
-                            :color='mapStore.terrainEnabled ? "#1E90FF" : undefined'
-                        />
-                    </div>
-
-                    <div
-                        v-if='
-                            (mapStore.radial.cot && mapStore.locked.length >= 2)
-                                || (!mapStore.radial.cot && mapStore.locked.length >= 1)
-                        '
-                        title='Map is locked to marker - Click to Unlock'
-                        role='button'
-                        tabindex='0'
-                        class='cloudtak-ctrl-btn'
-                        @click='mapStore.locked.splice(0, mapStore.locked.length)'
-                    >
-                        <IconLockAccess
-                            color='red'
-                            :size='24'
-                            stroke='2'
-                        />
-                    </div>
-                </div>
-            </div>
+                :class='{ "cloudtak-left-controls--nav": navigation.active }'
+            />
 
             <TablerModal
-                v-if='searchBoxShown'
+                v-if='mapStore.searchShown'
                 :dismissable='true'
                 size='lg'
-                @close='searchBoxShown = false'
+                @close='mapStore.searchShown = false'
             >
                 <SearchBox
                     variant='panel'
                     placeholder='Search places, overlays, coordinates, or callsigns'
                     :autofocus='true'
                     :overlays='true'
-                    @select='searchBoxShown = false'
-                    @close='searchBoxShown = false'
+                    @select='mapStore.searchShown = false'
+                    @close='mapStore.searchShown = false'
                 />
             </TablerModal>
 
@@ -357,8 +229,9 @@ import BufferInput from './Inputs/BufferInput.vue';
 import { ref, watch, computed, toRaw, nextTick, onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
 import GPSPanel from './GPSPanel/GPSPanel.vue';
 import PluginPane from './PluginPane.vue';
+import MapControls from './MapControls.vue';
 import {useRoute, useRouter } from 'vue-router';
-import Navigating from './Navigating.vue';
+import Navigating from '../../plugins/routes/Navigating.vue';
 import TopBar from './TopBar.vue';
 import DrawOverlay from './util/DrawOverlay.vue';
 import WarnChannels from './util/WarnChannels.vue';
@@ -369,16 +242,8 @@ import GenericBottomPane from './GenericBottomPane.vue';
 import type { MapGeoJSONFeature, LngLatLike, MapMouseEvent } from 'maplibre-gl';
 import type { Feature } from '../../types.ts';
 import {
-    IconCircleArrowUp,
     IconLocationPin,
-    IconLockAccess,
     IconLocation,
-    IconMountain,
-    IconCompass,
-    IconSearch,
-    IconMinus,
-    IconAngle,
-    IconPlus,
     IconX,
 } from '@tabler/icons-vue';
 import SelectFeats from './util/SelectFeats.vue';
@@ -401,6 +266,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import RadialMenu from './RadialMenu/RadialMenu.vue';
 import { zoomToTrail } from '../../base/trail.ts';
 import { useMapStore } from '../../stores/map.ts';
+import { useNavigationStore } from '../../plugins/routes/navigation.ts';
 import { useDeviceStore } from '../../stores/device.ts';
 import { useAppStore } from '../../stores/app.ts';
 import { DrawToolMode } from '../../stores/modules/draw.ts';
@@ -412,14 +278,14 @@ import { cutOverlayFeature } from './util/featureCut.ts';
 import { isIOSPlatform, isNativePlatform, addAppLifecycleListeners } from '../../utils/capacitor.ts';
 import { TimeoutError } from '../../utils/async.ts';
 import { copyFeatureToClipboard, readFeatureFromClipboard } from '../../stores/device/clipboard.ts';
-import MissionInviteModal from './Menu/Mission/MissionInviteModal.vue';
+import MissionInviteModal from '../../plugins/missions/MissionInviteModal.vue';
 
 const mapStore = useMapStore();
+const navigation = useNavigationStore();
 const deviceStore = useDeviceStore();
 const appStore = useAppStore();
 const floatStore = useFloatStore();
 
-const hasTerrain = computed(() => mapStore.hasTerrain());
 const router = useRouter();
 const route = useRoute();
 
@@ -438,8 +304,6 @@ appStore.isMobileDetected = detectMobile();
 const warnChannels = ref<boolean>(false)
 
 const warnConfiguration = ref<WarnConfigurationPage | undefined>();
-
-const searchBoxShown = ref(false);
 
 const upload = ref({
     shown: false,
@@ -548,37 +412,6 @@ watch(() => appStore.resolvedTheme, (theme) => {
     mapStore.map.setGlobalStateProperty('theme', theme);
 });
 
-const displayZoom = computed(() => {
-    if (mapStore.zoom === 'conditional') {
-        return !isMobileDetected.value;
-    } else {
-        return mapStore.zoom === 'always' ? true : false;
-    }
-})
-
-const humanBearing = computed(() => {
-    if (mapStore.bearing < 0) {
-        return Math.round(mapStore.bearing * -1) + '°'
-    } else {
-        return Math.round(360 - mapStore.bearing) + '°';
-    }
-})
-
-const humanPitch = computed(() => {
-    return Math.round(mapStore.pitch) + '°'
-})
-
-const toggleCompass = () => {
-    if (mapStore.userOrientationMode) {
-        mapStore.setOrientationMode(false);
-        mapStore.map.setBearing(0);
-    } else if (mapStore.bearing !== 0) {
-        mapStore.map.setBearing(0);
-    } else {
-        mapStore.setOrientationMode(true);
-    }
-}
-
 const mapRef = useTemplateRef<HTMLElement>('map');
 
 const noMenuShown = computed<boolean>(() => {
@@ -658,12 +491,10 @@ onMounted(async () => {
                 break;
             }
 
-            // A failed teardown must not replace the boot error that got us
-            // here - it would escape onMounted and reach App.vue's error dialog
             try {
                 await mapStore.destroy();
-            } catch (destroyErr) {
-                console.error('Failed to tear down map state before retrying boot:', destroyErr);
+            } catch (err) {
+                console.error('Map teardown failed:', err);
             }
             mapStore.loadingStage = 'Load failed - retrying…';
             await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
@@ -723,14 +554,14 @@ onMounted(async () => {
     window.addEventListener('keydown', (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
             e.preventDefault();
-            searchBoxShown.value = true;
+            mapStore.searchShown = true;
         }
     });
 
     window.addEventListener('keyup', (e) => {
         if (e.key == 'Escape') {
-            if (searchBoxShown.value) {
-                searchBoxShown.value = false;
+            if (mapStore.searchShown) {
+                mapStore.searchShown = false;
             } else if (mapStore.radial.mode) {
                 closeRadial()
             } else if (mapStore.select.feats) {
@@ -756,13 +587,8 @@ onBeforeUnmount(() => {
     removeAppLifecycleListeners?.();
     ctrlStackObserver?.disconnect();
     inviteChannel?.close();
-    // Lifecycle hooks are synchronous, so this teardown cannot be awaited here.
-    // mapStore.init() waits on it instead, which is what keeps a remount from
-    // racing it. The catch matters because that shared promise now has two
-    // consumers - without it a failed teardown surfaces as an unhandled
-    // rejection and App.vue pops an error modal on the way out.
-    void mapStore.destroy().catch((err: unknown) => {
-        console.error('Failed to tear down map state:', err);
+    mapStore.destroy().catch((err: unknown) => {
+        console.error('Map teardown failed:', err);
     });
 });
 
