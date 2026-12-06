@@ -254,7 +254,7 @@ import { useAppStore } from '../../stores/app.ts';
 import { useSharingStore } from '../../stores/sharing.ts';
 import type { MenuItemConfig } from '../../stores/modules/menu.ts';
 import { useRouter } from 'vue-router';
-import MenuItemCard from './Menu/MenuItemCard.vue';
+import MenuItemCard from './util/MenuItemCard.vue';
 import MenuTemplate from './util/MenuTemplate.vue';
 import ServerStatus from './ServerStatus.vue';
 import SharingToggle from './SharingToggle.vue';

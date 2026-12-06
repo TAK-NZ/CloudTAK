@@ -189,9 +189,8 @@ export default class Config {
         return true;
     }
     /** Hook for the services that hold connections made with the admin certificate */
-    protected async onAdminCertChanged(reason: AdminCertReloadReason): Promise<void> {
-        void reason;
-    }
+    // TAK.NZ: oxlint 1.96 rejects upstream's `void reason;`, which fails the image build's lint step
+    protected async onAdminCertChanged(_reason: AdminCertReloadReason): Promise<void> {}
     /**
      * Check the secret every `intervalMs` (default CLOUDTAK_Server_auth_p12_refresh_interval, 3600s; 0 disables).
      * Does nothing unless the admin certificate comes from a Secrets Manager P12

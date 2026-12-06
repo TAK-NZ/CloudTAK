@@ -10,12 +10,13 @@
 import { v4 as randomUUID } from 'uuid';
 import { Preferences } from '@capacitor/preferences';
 import { defineStore } from 'pinia'
-import { markRaw, shallowRef } from 'vue';
+import { markRaw } from 'vue';
 import DrawTool, { DrawToolMode } from './modules/draw.ts';
 import IconManager from './modules/icons.ts';
 import FontManager from './modules/fonts.ts';
-import MenuManager from './modules/menu.ts';
+import MenuManager, { onlineContactsCount } from './modules/menu.ts';
 import BottomBarManager from './modules/bottombar.ts';
+import ControlManager from './modules/controls.ts';
 import HistoryLayer from './modules/history.ts';
 import { useDeviceStore, type BatteryInfo, type NativeDeliveryOptions } from './device.ts';
 import { useAppStore } from './app.ts';
@@ -24,10 +25,7 @@ import { sessionLabel } from '../utils/session-label.ts';
 import * as Comlink from 'comlink';
 import AtlasWorker from '../workers/atlas.ts?worker&url';
 import COT from '../base/cot.ts';
-import KV from '../base/kv.ts';
 import GeolocateControl from '../lib/geolocate/main.ts';
-import RoutingControl from '../lib/routing/main.ts';
-import type { NavigationState, NavigationDirection, NavigationMode } from '../lib/routing/main.ts';
 import { syncPushToken } from '../base/push.ts';
 import { normalizePointType } from '../utils/point-type.ts';
 import { loadCoordinateSystems } from '../utils/coordinateSystems.ts';
@@ -62,7 +60,11 @@ import { serializeWorkerBootConfig } from '../utils/worker-boot.ts';
 import type { ProfileOverlay, Feature } from '../types.ts';
 import type { LngLat, LngLatLike, Point, MapMouseEvent, MapGeoJSONFeature, GeoJSONSource, LayerSpecification, PropertyValueSpecification } from 'maplibre-gl';
 import type { Position } from '@capacitor/geolocation';
-import type { Position as GeoJSONPosition } from 'geojson';
+
+// Kept outside Pinia state: Vue's reactive set trap recurses forever on a Comlink proxy
+let atlasRawWorker: Worker | undefined;
+let atlasWorkerReady: Promise<void> | undefined;
+let atlasWorker: Comlink.Remote<Atlas> | undefined;
 
 const finiteOrNull = (value: unknown): number | null => {
     return typeof value === 'number' && Number.isFinite(value) ? value : null;
@@ -85,16 +87,14 @@ const SELF_LOCATE_ZOOM = 14;
 const SELF_FOLLOW_RADIUS = 0.2;
 const SELF_FOLLOW_EASE_MS = 500;
 const LOCATION_PENDING_TIMEOUT_MS = 30000;
-// TAK.NZ: upstream turns compass orientation on by itself when the soft follow is armed (launch,
-// resume, locator tap), so the map spins with the phone. We keep north up, as before, and rotate
-// to the compass only when the user presses the compass button
-const SELF_FOLLOW_ROTATES_MAP = false;
 
 let lastSelf: { lat: number; lng: number } | null = null;
 let locationPendingTimer: ReturnType<typeof setTimeout> | null = null;
-// Compass rotation was enabled by the soft follow rather than by the user
-let selfFollowOrientation = false;
 let cameraFollower: CameraFollower | null = null;
+
+// Outside the store's state: $reset() must not drop registered menu items or controls
+const menuManager = new MenuManager();
+const controlManager = new ControlManager();
 
 function waitForAtlasWorkerReady(worker: Worker): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -140,20 +140,9 @@ function waitForAtlasWorkerReady(worker: Worker): Promise<void> {
  * These live outside Pinia state deliberately: `destroy()` ends with
  * `$reset()`, which would roll a state-resident counter back to its initial
  * value mid-teardown and defeat the check.
- *
- * The Atlas worker handles live here for a second reason. `atlasWorker` is a
- * Comlink remote, whose proxy answers every property read - including Vue's
- * internal `__v_raw` - with another proxy. Held in Pinia state, `$reset()`
- * writes over it through the reactive `set` trap, which calls `toRaw()` on the
- * old value, recurses without end and throws "Maximum call stack size
- * exceeded" half way through the reset. A shallowRef never calls `toRaw()` on
- * what it holds, and keeps `worker` / `hasWorker` reactive.
  */
 let destroyPromise: Promise<void> | undefined;
 let lifecycle = 0;
-const atlasWorker = shallowRef<Comlink.Remote<Atlas>>();
-let atlasRawWorker: Worker | undefined;
-let atlasWorkerReady: Promise<void> | undefined;
 
 export type TAKNotification = { type: string; name: string; body: string; url: string; created: string; }
 
@@ -162,7 +151,6 @@ export const useMapStore = defineStore('cloudtak', {
         _map?: mapgl.Map;
         _draw?: DrawTool;
         _icons?: IconManager;
-        _menu?: unknown;
         _bottomBar?: unknown;
         _history?: unknown;
 
@@ -187,8 +175,6 @@ export const useMapStore = defineStore('cloudtak', {
         selfFollow: boolean;
         // Centre on the self puck when the next fix arrives
         locateOnFix: boolean;
-        // Rotate the map to the compass once the follow is armed and a heading is known
-        orientOnHeading: boolean;
         // A GPS fix has been requested and not yet delivered
         locationPending: boolean;
 
@@ -201,15 +187,6 @@ export const useMapStore = defineStore('cloudtak', {
         gpsAltitude: number | null;
         gpsHeading: number | null;
         deviceHeading: number | null;
-        navigation: {
-            active: boolean;
-            cotId: string | null;
-            callsign: string | null;
-            direction: NavigationDirection;
-            mode: NavigationMode;
-            destination: GeoJSONPosition | null;
-            state: NavigationState | null;
-        };
         distanceUnit: string;
         elevationUnit: string;
         speedUnit: string;
@@ -228,6 +205,7 @@ export const useMapStore = defineStore('cloudtak', {
         // Native app is in the background: storage is suspended, timers paused
         backgrounded: boolean;
 
+        workerStarted: boolean;
         mission: Subscription | undefined;
         terrainEnabled: boolean;
         /** Terrain (raster-dem) basemap per basemap id, from the map::terrain::by-basemap setting */
@@ -256,6 +234,7 @@ export const useMapStore = defineStore('cloudtak', {
         // Last connectivity restoration - watch it to retry deferred work
         syncTrigger: { reason: SyncTriggerReason; at: number } | null;
         userOrientationMode: boolean;
+        searchShown: boolean;
         pitch: number;
         bearing: number;
         selected: Map<string, COT>;
@@ -276,6 +255,7 @@ export const useMapStore = defineStore('cloudtak', {
         }
     } => {
         return {
+            workerStarted: false,
             _destroying: undefined,
             _bottomBar: markRaw(new BottomBarManager()),
             timer: null,
@@ -289,15 +269,6 @@ export const useMapStore = defineStore('cloudtak', {
             gpsAltitude: null,
             gpsHeading: null,
             deviceHeading: null,
-            navigation: {
-                active: false,
-                cotId: null,
-                callsign: null,
-                direction: 'forward',
-                mode: 'route',
-                destination: null,
-                state: null
-            },
             hasSnapping: false,
             channel: markRaw(new BroadcastChannel("cloudtak")),
             zoom: 'conditional',
@@ -313,7 +284,6 @@ export const useMapStore = defineStore('cloudtak', {
             locked: [],
             selfFollow: true,
             locateOnFix: false,
-            orientOnHeading: true,
             locationPending: false,
             terrainEnabled: false,
             terrainByBasemap: {},
@@ -330,6 +300,7 @@ export const useMapStore = defineStore('cloudtak', {
             loadingStage: '',
             overlayErrors: [],
             userOrientationMode: false,
+            searchShown: false,
             pitch: 0,
             bearing: 0,
             mission: undefined,
@@ -362,8 +333,10 @@ export const useMapStore = defineStore('cloudtak', {
             return this._icons as IconManager;
         },
         menu: function(): MenuManager {
-            if (!this._menu) throw new Error('Menu Manager has not yet initialized');
-            return this._menu as MenuManager;
+            return menuManager;
+        },
+        controls: function(): ControlManager {
+            return controlManager;
         },
         bottomBar: function(): BottomBarManager {
             if (!this._bottomBar) throw new Error('BottomBar Manager has not yet initialized');
@@ -374,13 +347,8 @@ export const useMapStore = defineStore('cloudtak', {
             return this._history as HistoryLayer;
         },
         worker: function(): Comlink.Remote<Atlas> {
-            const worker = atlasWorker.value;
-            if (!worker) throw new Error('Atlas worker has not yet started');
-            return worker;
-        },
-        // Whether the Atlas worker has been started and not yet torn down
-        hasWorker: function(): boolean {
-            return atlasWorker.value !== undefined;
+            if (!this.workerStarted || !atlasWorker) throw new Error('Atlas worker has not yet started');
+            return atlasWorker;
         }
     },
     actions: {
@@ -395,8 +363,8 @@ export const useMapStore = defineStore('cloudtak', {
 
         // A refreshed login token - the worker reconnects its WebSocket with it
         updateToken: async function(token: string): Promise<void> {
-            if (!atlasWorker.value) return;
-            await this.worker.setToken(token);
+            if (!atlasWorker) return;
+            await atlasWorker.setToken(token);
         },
 
         startLocationWatch: async function() {
@@ -457,7 +425,6 @@ export const useMapStore = defineStore('cloudtak', {
                 // Drive the puck from the fix itself rather than waiting on the
                 // worker to echo Profile_Location_Source back over the channel
                 this.syncGeolocateControl();
-                this.syncRoutingControl();
 
                 // Battery state rides along with each location broadcast so the
                 // self CoT can report it to the TAK Server
@@ -517,38 +484,38 @@ export const useMapStore = defineStore('cloudtak', {
                 this.locateOnFix = false;
             }, LOCATION_PENDING_TIMEOUT_MS);
         },
-        /**
-         * Arm the soft follow, rotating the map to the device compass when one is available
-         */
         armSelfFollow: function(): void {
             this.selfFollow = true;
-
-            if (!SELF_FOLLOW_ROTATES_MAP) return;
-            if (this.userOrientationMode) return;
-
-            if (this.deviceHeading === null) {
-                this.orientOnHeading = true;
-                return;
-            }
-
-            this.orientOnHeading = false;
-            selfFollowOrientation = true;
-            this.userOrientationMode = true;
-            cameraFollower?.setBearing(this.deviceHeading);
         },
         releaseSelfFollow: function(): void {
             this.selfFollow = false;
-            this.orientOnHeading = false;
             cameraFollower?.setCenter(null);
-
-            if (selfFollowOrientation) this.setOrientationMode(false);
         },
         setOrientationMode: function(enabled: boolean): void {
-            selfFollowOrientation = false;
-            this.orientOnHeading = false;
             this.userOrientationMode = enabled;
             if (!enabled) cameraFollower?.stop();
             else if (this.deviceHeading !== null) cameraFollower?.setBearing(this.deviceHeading);
+        },
+        toggleCompass: function(): void {
+            if (this.userOrientationMode) {
+                this.setOrientationMode(false);
+                this.map.setBearing(0);
+            } else if (this.bearing !== 0) {
+                this.map.setBearing(0);
+            } else {
+                this.setOrientationMode(true);
+            }
+        },
+        // followSelf() only releases the follow on the next fix - this also catches a pan since the last one
+        selfSticky: function(): boolean {
+            if (!this.selfFollow) return false;
+            if (!this._map || !lastSelf) return true;
+
+            const map = this.map;
+            const container = map.getContainer();
+            const radius = Math.min(container.clientWidth, container.clientHeight) * SELF_FOLLOW_RADIUS;
+
+            return map.project(lastSelf).dist(map.project(map.getCenter())) <= radius;
         },
         selfCameraBlocked: function(): boolean {
             return this.locked.length > 0
@@ -613,124 +580,19 @@ export const useMapStore = defineStore('cloudtak', {
                 return;
             }
 
+            const point = map.project(next);
+            const offscreen = point.x < 0 || point.y < 0
+                || point.x > container.clientWidth || point.y > container.clientHeight;
+
+            if (offscreen) {
+                cameraFollower?.setCenter(null);
+                map.jumpTo({ center: next });
             // The compass rotation and an ease cannot share the camera
-            if (this.userOrientationMode && this.deviceHeading !== null && cameraFollower) {
+            } else if (this.userOrientationMode && this.deviceHeading !== null && cameraFollower) {
                 cameraFollower.setCenter(next);
             } else {
                 map.easeTo({ center: next, duration: SELF_FOLLOW_EASE_MS });
             }
-        },
-        routingControl: function(): RoutingControl | undefined {
-            if (!this._map) return undefined;
-            return (this._map as mapgl.Map & { _routingControl?: RoutingControl })._routingControl;
-        },
-        syncRoutingControl: function() {
-            if (!this.navigation.active) return;
-
-            const control = this.routingControl();
-            if (!control) return;
-
-            if (this.location === LocationState.Disabled || !this.gpsCoordinates) {
-                control.setLocation(null);
-            } else {
-                control.setLocation(this.gpsCoordinates);
-            }
-        },
-        startNavigation: async function(cotId: string) {
-            const control = this.routingControl();
-            if (!control) return;
-
-            const cot = await this.worker.db.get(cotId, { mission: true });
-            if (!cot) throw new Error('Unable to load feature for navigation');
-
-            const feature = cot.as_feature();
-
-            if (feature.geometry.type === 'Point') {
-                control.setDestination(feature.geometry.coordinates);
-            } else if (cot.is_route) {
-                control.setRoute({
-                    type: 'Feature',
-                    properties: {},
-                    geometry: feature.geometry as import('geojson').LineString
-                });
-            } else {
-                throw new Error('Navigation is only supported for Point and Route (b-m-r LineString) features');
-            }
-
-            this.commitNavigation(control, cotId, feature.properties.callsign);
-        },
-        // Navigate straight-line to an arbitrary coordinate that is not backed
-        // by a CoT (Overlay/Basemap features, Query Mode coordinates)
-        navigateTo: function(destination: GeoJSONPosition, callsign?: string) {
-            const control = this.routingControl();
-            if (!control) return;
-
-            control.setDestination(destination);
-
-            this.commitNavigation(control, null, callsign);
-        },
-        commitNavigation: function(control: RoutingControl, cotId: string | null, callsign?: string) {
-            this.navigation.active = true;
-            this.navigation.cotId = cotId;
-            this.navigation.mode = control.getMode() || 'route';
-            this.navigation.destination = control.getDestination();
-            this.navigation.callsign = callsign
-                || (this.navigation.mode === 'point' ? 'Destination' : 'Route');
-            this.navigation.direction = control.getDirection();
-
-            if (cotId) {
-                KV.update('routing::cotId', cotId)
-                    .catch((err) => console.warn('Failed to persist navigation cotId', err));
-            } else {
-                KV.delete('routing::cotId')
-                    .catch((err) => console.warn('Failed to remove persisted navigation cotId', err));
-            }
-            KV.update('routing::callsign', this.navigation.callsign)
-                .catch((err) => console.warn('Failed to persist navigation callsign', err));
-
-            this.syncRoutingControl();
-        },
-        // Rehydrate navigation persisted in the KV store (routing:: keys) so
-        // an active route survives a page refresh
-        restoreNavigation: async function() {
-            const control = this.routingControl();
-            if (!control || this.navigation.active) return;
-
-            if (!await control.restore()) return;
-
-            this.navigation.active = true;
-            this.navigation.cotId = (await KV.value('routing::cotId')) || null;
-            this.navigation.mode = control.getMode() || 'route';
-            this.navigation.destination = control.getDestination();
-            this.navigation.callsign = (await KV.value('routing::callsign'))
-                || (this.navigation.mode === 'point' ? 'Destination' : 'Route');
-            this.navigation.direction = control.getDirection();
-
-            this.syncRoutingControl();
-        },
-        stopNavigation: function() {
-            const control = this.routingControl();
-            if (control) control.clear();
-
-            this.navigation.active = false;
-            this.navigation.cotId = null;
-            this.navigation.callsign = null;
-            this.navigation.direction = 'forward';
-            this.navigation.mode = 'route';
-            this.navigation.destination = null;
-            this.navigation.state = null;
-
-            KV.delete('routing::cotId')
-                .catch((err) => console.warn('Failed to remove persisted navigation cotId', err));
-            KV.delete('routing::callsign')
-                .catch((err) => console.warn('Failed to remove persisted navigation callsign', err));
-        },
-        reverseNavigation: function() {
-            const control = this.routingControl();
-            if (!control || !this.navigation.active || this.navigation.mode === 'point') return;
-
-            control.reverse();
-            this.navigation.direction = control.getDirection();
         },
         openSelfFeature: async function() {
             try {
@@ -771,7 +633,8 @@ export const useMapStore = defineStore('cloudtak', {
 
             atlasRawWorker = rawWorker;
             atlasWorkerReady = waitForAtlasWorkerReady(rawWorker);
-            atlasWorker.value = markRaw(Comlink.wrap<Atlas>(rawWorker));
+            atlasWorker = Comlink.wrap<Atlas>(rawWorker);
+            this.workerStarted = true;
         },
         startRefreshTimer: function() {
             if (this.timer) window.clearInterval(this.timer);
@@ -791,13 +654,15 @@ export const useMapStore = defineStore('cloudtak', {
             if (this.backgrounded) return;
             this.backgrounded = true;
 
+            if (!this.selfSticky()) this.releaseSelfFollow();
+
             if (this.timer) {
                 window.clearInterval(this.timer);
                 this.timer = null;
             }
 
             // Worker first - its WebSocket handlers are the busiest writers
-            if (atlasWorker.value) {
+            if (atlasWorker) {
                 try {
                     await withTimeout(this.worker.suspend(), WORKER_LIFECYCLE_TIMEOUT_MS, 'Atlas worker suspend');
                 } catch (err) {
@@ -812,7 +677,8 @@ export const useMapStore = defineStore('cloudtak', {
             this.backgrounded = false;
 
             if (this.isMapLoadedFully) {
-                this.locateSelf();
+                // A view the user moved off the puck is left where they put it
+                if (this.selfFollow) this.locateSelf();
 
                 if (
                     useDeviceStore().geolocation.canStartWatch()
@@ -827,7 +693,7 @@ export const useMapStore = defineStore('cloudtak', {
             // against a still-suspended main-thread database
             resumeDatabase();
 
-            if (atlasWorker.value) {
+            if (atlasWorker) {
                 try {
                     await withTimeout(this.worker.resume(), WORKER_LIFECYCLE_TIMEOUT_MS, 'Atlas worker resume');
                 } catch (err) {
@@ -878,7 +744,7 @@ export const useMapStore = defineStore('cloudtak', {
         },
         _teardown: async function(): Promise<void> {
             // Capture current worker instances to avoid races with $reset()/state() creating new ones.
-            const currentWorker = atlasWorker.value;
+            const currentWorker = atlasWorker;
             const currentRawWorker = atlasRawWorker;
             const deviceStore = useDeviceStore();
 
@@ -959,11 +825,11 @@ export const useMapStore = defineStore('cloudtak', {
             }
             OverlayManager.clearLoaded();
 
-            // Forget the (terminated) worker before resetting the store, so a
-            // failed reset can never leave init() bound to a dead worker
-            atlasWorker.value = undefined;
-            atlasRawWorker = undefined;
-            atlasWorkerReady = undefined;
+            if (atlasRawWorker === currentRawWorker) {
+                atlasWorker = undefined;
+                atlasRawWorker = undefined;
+                atlasWorkerReady = undefined;
+            }
 
             this.$reset();
         },
@@ -1464,10 +1330,6 @@ export const useMapStore = defineStore('cloudtak', {
                     : undefined;
                 if (control) control.setHeading(heading);
 
-                if (heading !== null && this.orientOnHeading && this.selfFollow) {
-                    this.armSelfFollow();
-                }
-
                 if (this.userOrientationMode && heading !== null) {
                     cameraFollower?.setBearing(heading);
                 }
@@ -1530,7 +1392,6 @@ export const useMapStore = defineStore('cloudtak', {
                         this.locationAccuracy = undefined;
                     }
                     this.syncGeolocateControl();
-                    this.syncRoutingControl();
                 } else if (msg.type === WorkerMessageType.Profile_Location_Coordinates) {
                     this.setLocationPending(false);
                     this.locationAccuracy = msg.body.accuracy;
@@ -1547,7 +1408,6 @@ export const useMapStore = defineStore('cloudtak', {
                         this.location = LocationState.Live;
                     }
                     this.syncGeolocateControl();
-                    this.syncRoutingControl();
                 } else if (msg.type === WorkerMessageType.Profile_Callsign) {
                     this.callsign = msg.body.callsign;
                 } else if (msg.type === WorkerMessageType.Profile_Display_Zoom) {
@@ -1598,9 +1458,7 @@ export const useMapStore = defineStore('cloudtak', {
                 } else if (msg.type === WorkerMessageType.Channel_Change) {
                     this.channelChange = true;
                 } else if (msg.type === WorkerMessageType.Contact_Online_Change) {
-                    if (this._menu) {
-                        (this._menu as MenuManager).onlineContactsCount.value = (msg.body as ContactOnlineChangeBody).count;
-                    }
+                    onlineContactsCount.value = (msg.body as ContactOnlineChangeBody).count;
                 } else if (msg.type === WorkerMessageType.Feature_Render) {
                     if (!cotRenderQueued) {
                         cotRenderQueued = true;
@@ -1810,16 +1668,6 @@ export const useMapStore = defineStore('cloudtak', {
             map.addControl(geolocateControl, 'top-right');
             (map as mapgl.Map & { _geolocateControl?: GeolocateControl })._geolocateControl = geolocateControl;
 
-            // Route-navigation control. Renders guidance along an active TAK Route;
-            // position is fed via syncRoutingControl().
-            const routingControl = new RoutingControl({
-                onUpdate: (state) => {
-                    this.navigation.state = state;
-                }
-            });
-            map.addControl(routingControl);
-            (map as mapgl.Map & { _routingControl?: RoutingControl })._routingControl = routingControl;
-
             map.once('load', async () => {
                 this.isMapLoaded = true;
                 map.setGlobalStateProperty('theme', useAppStore().resolvedTheme);
@@ -1865,15 +1713,21 @@ export const useMapStore = defineStore('cloudtak', {
                 syncIcons: () => this.worker.sync.syncIcons(),
                 syncIconset: (uid) => this.worker.sync.syncIconset(uid)
             }));
-            this._menu = markRaw(new MenuManager(this));
             this.loadingStage = 'Building menus…';
-            await (this._menu as MenuManager).init();
+            await menuManager.init();
             this._bottomBar = this._bottomBar || markRaw(new BottomBarManager());
 
             // The remaining setup is all worker RPCs. If a teardown started
             // while MenuManager was initializing, `this.worker` is gone.
             if (superseded()) return abandon(map);
 
+            // Online contacts live in the worker's memory, not IndexedDB. Later changes
+            // arrive as Contact_Online_Change messages handled below.
+            try {
+                onlineContactsCount.value = await this.worker.db.onlineContactCount();
+            } catch (e) {
+                console.error('Failed to load online contact count', e);
+            }
             // If we missed the initial location update make sure it gets synced
             this.loadingStage = 'Loading your profile…';
             const loc = await this.worker.profile.location;
@@ -1886,7 +1740,6 @@ export const useMapStore = defineStore('cloudtak', {
                 };
             }
             this.syncGeolocateControl();
-            await this.restoreNavigation();
 
             await this.worker.profile.load();
 
@@ -1950,7 +1803,7 @@ export const useMapStore = defineStore('cloudtak', {
             });
 
             map.on('click', async (e: MapMouseEvent) => {
-                if (this.draw.mode !== DrawToolMode.STATIC) return;
+                if (this.draw.ownsClick) return;
 
                 if (this.radial.mode) {
                     this.radial.mode = undefined;

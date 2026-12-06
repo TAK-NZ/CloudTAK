@@ -2,8 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CAPACITOR_DEBUG</key>
-	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
@@ -41,6 +39,8 @@
 	<string>TAK.NZ uses the camera to take geotagged photos that you can share with your team.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>TAK.NZ uses Face ID to let you sign in with a passkey.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>TAK.NZ uses the microphone to include audio when you stream live video to your team.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>TAK.NZ keeps sharing your position with your team while the app is in the background, so they can still see where you are. You can pause sharing at any time.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
@@ -49,20 +49,6 @@
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
-		<key>UISceneConfigurations</key>
-		<dict>
-			<key>UIWindowSceneSessionRoleApplication</key>
-			<array>
-				<dict>
-					<key>UISceneConfigurationName</key>
-					<string>Default Configuration</string>
-					<key>UISceneDelegateClassName</key>
-					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
-					<key>UISceneStoryboardFile</key>
-					<string>Main</string>
-				</dict>
-			</array>
-		</dict>
 	</dict>
 	<key>UIFileSharingEnabled</key>
 	<true/>
@@ -83,8 +69,6 @@
 	<string>TAK.NZ lets you attach photos from your library to map markers.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
-	<key>UIMainStoryboardFile</key>
-	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>arm64</string>

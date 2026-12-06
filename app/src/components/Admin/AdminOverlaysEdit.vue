@@ -99,18 +99,19 @@ import { readTerrainAssignment, writeTerrainAssignment } from '../../utils/terra
 import type { TileJSON } from '../../types.ts';
 import StyleContainer from '../ETL/Styling/Style.vue';
 import UserSelect from '../util/UserSelect.vue';
-import BasemapTypeSelector from '../CloudTAK/Menu/Basemaps/TypeSelector.vue';
+import BasemapTypeSelector from '../../plugins/basemaps/TypeSelector.vue';
 import {
     BasemapModes,
     beginMode,
     blankEditing,
     resolveMode,
     toBasemapBody,
+    toBasemapCreateBody,
     validateEditing,
-} from '../CloudTAK/Menu/Basemaps/modes.ts';
-import type { BasemapErrors, BasemapImported, BasemapScope } from '../CloudTAK/Menu/Basemaps/modes.ts';
-import { normalizeEditing } from '../CloudTAK/Menu/Basemaps/types.ts';
-import type { BasemapImport, BasemapSourceType, EditingBasemap, VectorLayerDescriptor } from '../CloudTAK/Menu/Basemaps/types.ts';
+} from '../../plugins/basemaps/modes.ts';
+import type { BasemapErrors, BasemapImported, BasemapScope } from '../../plugins/basemaps/modes.ts';
+import { normalizeEditing } from '../../plugins/basemaps/types.ts';
+import type { BasemapImport, BasemapSourceType, EditingBasemap, VectorLayerDescriptor } from '../../plugins/basemaps/types.ts';
 import {
     IconCircleArrowLeft,
 } from '@tabler/icons-vue';
@@ -206,7 +207,7 @@ async function saveOverlay(): Promise<void> {
         } else {
             const res = await server.POST('/api/basemap', {
                 params: { query },
-                body,
+                body: toBasemapCreateBody(editing.value, protocol, scope.value),
             });
             if (res.error) throw new Error(res.error.message);
             await saveTerrain(res.data.id);
