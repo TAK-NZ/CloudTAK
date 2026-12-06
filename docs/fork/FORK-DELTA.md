@@ -397,7 +397,8 @@ adds the plumbing to set that arg and the dependency the first plugin needs.
 - **Build workflows.** `demo-build.yml` reads the `dev-test` value and
   `production-build.yml` the `prod` value, validates it with the same regex, folds it
   into the image tag hash only when non-empty and passes `--build-arg WEB_PLUGINS`
-  to the main image build. `demo-build.yml` also triggers on `cdk/cdk.json` changes.
+  to the main image build. Demo Deployment runs on every push to main, including `cdk/cdk.json` changes, so a
+  plugin change rebuilds the image.
 - **No change to `api/bin/plugin.ts` or the `Dockerfile`.** It clones the plugin's
   default branch tip with `--depth 1`; there is no ref pinning.
 

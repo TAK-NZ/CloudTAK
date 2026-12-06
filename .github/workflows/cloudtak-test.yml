@@ -1,19 +1,10 @@
 name: CloudTAK Test
 
-# This workflow is triggered on pushes to the main branch when API, app or tasks change.
-# It can also be triggered manually or called by other workflows.
+# This workflow can be triggered manually, and it is called by the Demo and Production image builds.
+# There is no push trigger: every push to main runs Demo Deployment, which builds the images and calls this.
 # It runs comprehensive tests on CloudTAK components including linting, type checking, and coverage.
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'api/**'
-      - 'app/**'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - 'tasks/**'
   workflow_call:
   workflow_dispatch:
 
