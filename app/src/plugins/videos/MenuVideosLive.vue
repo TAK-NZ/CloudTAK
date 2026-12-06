@@ -119,24 +119,35 @@
                     </template>
                 </div>
 
-                <div
-                    v-if='livestreamStore.url'
-                    class='col-12'
+                <button
+                    v-if='livestreamStore.active && livestreamStore.lease'
+                    class='btn btn-outline-secondary w-100'
+                    @click='showLease = true'
                 >
-                    <CopyField
-                        label='Stream URL'
-                        :model-value='livestreamStore.url'
+                    <IconLink
+                        :size='20'
+                        stroke='1'
+                        class='me-2'
                     />
-                </div>
+                    Stream details
+                </button>
             </div>
         </template>
     </MenuTemplate>
+    <!-- Read only: Edit and Delete would end or change the stream that is running -->
+    <VideoLeaseModal
+        v-if='showLease && livestreamStore.lease'
+        :lease='livestreamStore.lease'
+        read-only
+        @close='showLease = false'
+        @refresh='showLease = false'
+    />
 </template>
 
 <script setup lang='ts'>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
-import CopyField from '../../components/CloudTAK/util/CopyField.vue';
+import VideoLeaseModal from './VideoLeaseModal.vue';
 import { useLivestreamStore } from '../../stores/livestream.ts';
 import {
     TablerNone,
@@ -150,12 +161,14 @@ import {
     IconMicrophone,
     IconMicrophoneOff,
     IconCameraRotate,
+    IconLink,
 } from '@tabler/icons-vue';
 
 const livestreamStore = useLivestreamStore();
 
 const preview = ref<HTMLVideoElement | null>(null);
 const loading = ref(false);
+const showLease = ref(false);
 const now = ref(Date.now());
 
 let clock: ReturnType<typeof setInterval> | undefined;

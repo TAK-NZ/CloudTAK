@@ -40,7 +40,7 @@
                 />
 
                 <TablerIconButton
-                    v-if='disabled && editLease.id'
+                    v-if='disabled && editLease.id && !readOnly'
                     title='Edit'
                     @click='disabled = false'
                 >
@@ -51,7 +51,7 @@
                 </TablerIconButton>
 
                 <TablerDelete
-                    v-if='editLease.id'
+                    v-if='editLease.id && !readOnly'
                     displaytype='icon'
                     @delete='deleteLease'
                 />
@@ -469,8 +469,11 @@ import {
 const props = withDefaults(defineProps<{
     lease: VideoLease,
     isSystemAdmin?: boolean
+    /** Show the lease without Edit and Delete, such as the lease of a running Go Live stream */
+    readOnly?: boolean
 }>(), {
-    isSystemAdmin: false
+    isSystemAdmin: false,
+    readOnly: false
 });
 
 const emit = defineEmits([ 'close', 'refresh' ])

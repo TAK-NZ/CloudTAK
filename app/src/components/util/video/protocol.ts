@@ -101,14 +101,17 @@ export function populateProtocolUrl(
 }
 
 /**
- * URL advertised to other TAK clients for a lease, RTSP being the protocol
- * ATAK, WinTAK and iTAK all play natively
+ * URL advertised to other TAK clients for a lease, in the position report of a Go Live
+ * stream. RTSP is the protocol ATAK, WinTAK and iTAK play natively, and RTSPS is the same
+ * protocol over TLS, which keeps the read login in the URL and the video off the network
+ * in the clear. It is only offered where the media server exposes it (the plain RTSP port
+ * can be switched off), so RTSP and then HLS remain the fallbacks
  */
 export function shareUrl(
     protocols: VideoLeaseProtocols,
     credentials: { username?: string | null; password?: string | null },
 ): string | undefined {
-    const protocol = protocols.rtsp || protocols.hls || protocols.webrtc;
+    const protocol = protocols.rtsps || protocols.rtsp || protocols.hls || protocols.webrtc;
     if (!protocol) return undefined;
 
     return populateProtocolUrl(protocol.url, { mode: 'read', ...credentials });
