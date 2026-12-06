@@ -107,6 +107,11 @@ describe('populateProtocolUrl', () => {
             password: 'secret'
         })).toBe('srt://media.example.com:8890?streamid=read:abc:read:secret');
     });
+    it('keeps the SRT passphrase when the placeholders are filled', () => {
+        const template = 'srt://media.example.com:8890?streamid={{mode}}:abc:{{username}}:{{password}}&passphrase=6901852a5da486b4ae9dca9ce8c0d30b';
+        expect(populateProtocolUrl(template, { mode: 'publish', username: 'write', password: 'secret' }))
+            .toBe('srt://media.example.com:8890?streamid=publish:abc:write:secret&passphrase=6901852a5da486b4ae9dca9ce8c0d30b');
+    });
 });
 
 describe('shareUrl', () => {

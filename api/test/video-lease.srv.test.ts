@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { eq } from 'drizzle-orm';
 import { ProfileVideo } from '../common/schema.js';
+import { srtPassphrase } from '../stateless/lib/srt-passphrase.js';
 import Flight from './flight.js';
 import { MockAgent, setGlobalDispatcher, getGlobalDispatcher } from 'undici';
 
@@ -292,8 +293,8 @@ test('PATCH: api/video/lease/:lease - Publish pushes to TAK Server', async () =>
         );
         assert.equal(
             pushed?.videoConnections[0].feeds[0].url,
-            `srt://media-server:8890/%3Fstreamid=read:${leasePath}`,
-            'SRT feed pushed to TAK Server',
+            `srt://media-server:8890/%3Fstreamid=read:${leasePath}&passphrase=${srtPassphrase(flight.config!.SigningSecret, leasePath)}`,
+            'SRT feed pushed to TAK Server, with the passphrase of the lease',
         );
     } catch (err) {
         assert.ifError(err);
