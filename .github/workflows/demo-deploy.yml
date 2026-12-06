@@ -65,7 +65,7 @@ jobs:
   # Validate the demo configuration without deploying
   # Runs after build-images, because the change set has to be made from the template that gets
   # deployed: with the built image tag. A template built without it names a local image asset for
-  # the PMTiles Lambda, which shows up as a different Lambda version and a false delete.
+  # the PMTiles Lambda, which gets a different Lambda version name.
   validate-demo:
     runs-on: ubuntu-latest
     environment: demo

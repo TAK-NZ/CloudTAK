@@ -46,11 +46,10 @@ In your CloudTAK GitHub repository, go to **Settings → Environments** and crea
 
 `scripts/github/validate-changeset.sh` creates a CloudFormation change set for the stack and stops the
 deploy if the change set **deletes any resource** (change action `Remove`). It runs in Demo Deployment and in
-Production Deployment, before `cdk deploy`. Resource replacements are not checked.
+Production Deployment, before `cdk deploy`.
 
 The change set is made from the template that the deploy step uses, with the same profile, stack name and
-built image tag. A template made without the image tag differs from the deployed one in the PMTiles Lambda
-and shows false deletes.
+built image tag, so it describes what will really be deployed.
 
 Removals of `AWS::Lambda::Version` are ignored. CDK names that resource after the function's properties,
 so every new image tag removes one Version and adds another. A Version is an immutable snapshot and holds no data.
@@ -62,11 +61,11 @@ failing step prints the logical IDs it blocked. Add them, with a comment, in the
 removes the resource, so a reviewer sees both. Keep the entry until the change has reached Production (the
 next `v*` tag), because Demo and Production can see different deletes, then remove it in a later PR.
 
-There is no override in the commit message or in a workflow input. For an emergency, deploy by hand with the
-break-glass procedure instead of the pipeline.
+The deploy cannot be overridden from a commit message or a workflow input. For an emergency, deploy by hand
+instead of through the pipeline.
 
-If CloudFormation cannot create the change set at all (for example an early validation error), the script
-prints a warning and skips the check. CloudFormation then enforces its own constraints during the deploy.
+If CloudFormation cannot create a change set (for example when the template has no changes), the script prints
+a warning in the job log and the deploy continues.
 
 ## 6. GitHub Actions Workflows
 
@@ -154,7 +153,7 @@ upstream code plus our own changes and nothing branding-specific.
 
 The core organization secrets (`DEMO_AWS_ACCOUNT_ID`, `DEMO_AWS_ROLE_ARN`, `DEMO_AWS_REGION`,
 `PROD_AWS_ACCOUNT_ID`, `PROD_AWS_ROLE_ARN`, `PROD_AWS_REGION`) and variables (`DEMO_STACK_NAME`,
-`DEMO_TEST_DURATION`, `DEMO_R53_ZONE_NAME`) are configured once at the organization level in
+`DEMO_R53_ZONE_NAME`) are configured once at the organization level in
 [BaseInfra's setup guide](https://github.com/TAK-NZ/base-infra/blob/main/docs/AWS_GITHUB_SETUP.md#3-github-organization-setup-one-time-configuration)
 and used by every layer, including this one.
 
