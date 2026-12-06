@@ -73,8 +73,7 @@ engine change and parameter group swap in one update. Hence the staged rollout b
    password change combined with a major upgrade).
 6. Run `cd cdk && npm run cdk:diff:dev` (then `cdk:diff:prod`). Expect: cluster `EngineVersion`
    change, parameter group replacement, nothing else stateful. A "DatabaseCluster ... will be destroyed" or
-   "will be replaced" line must not appear. The deploy pipeline blocks deletes but does not check replacements,
-   so read the diff yourself.
+   "will be replaced" line must not appear. Read the diff before you deploy.
 
 ## Order of rollout
 
