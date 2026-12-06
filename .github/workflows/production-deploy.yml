@@ -8,17 +8,14 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
-    inputs:
-      force_deploy:
-        description: 'Force deployment without tag'
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   id-token: write
   contents: read
-
+# Two tags pushed close together must not deploy at the same time. The second waits.
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
 jobs:
   # Run CDK unit tests and linting
   cdk-test:
@@ -61,13 +58,9 @@ jobs:
           echo "cloudtak-tag=$CLOUDTAK_TAG" >> $GITHUB_OUTPUT
 
       - name: Validate Production Change Set
-        run: |
-          # Check if override is requested
-          if printf '%s' "${{ github.event.head_commit.message }}" | grep -q '\[force-deploy\]'; then
-            echo "🚨 Force deploy detected - skipping change set validation"
-          else
-            ./scripts/github/validate-changeset.sh TAK-${{ vars.PROD_STACK_NAME }}-CloudTAK
-          fi
+        # Blocks the deploy when a resource would be deleted, unless its logical ID is listed
+        # in .github/accepted-deletes.txt (changed through a reviewed pull request).
+        run: ./scripts/github/validate-changeset.sh TAK-${{ vars.PROD_STACK_NAME }}-CloudTAK
 
       - name: Deploy Production
         run: |

@@ -86,33 +86,46 @@ if [ "$STATUS" = "FAILED" ]; then
     exit 0
 fi
 
-# Get changeset details
+# Get changeset details. CloudFormation names a deleted resource Action "Remove" (under ResourceChange).
 CHANGES=$(aws cloudformation describe-change-set \
     --stack-name "$STACK_NAME" \
     --change-set-name "$CHANGESET_NAME" \
-    --query 'Changes[?Action==`Delete`]' \
+    --query 'Changes[?ResourceChange.Action==`Remove`]' \
     --output json)
 
+# A resource delete is only allowed when its logical ID is listed in
+# .github/accepted-deletes.txt (one ID per line, '#' starts a comment). The list changes
+# through a reviewed pull request, so there is no way to skip this check from a commit
+# message or a workflow input.
+ACCEPTED_FILE="$(dirname "$0")/../../.github/accepted-deletes.txt"
+ACCEPTED='[]'
+if [ -f "$ACCEPTED_FILE" ]; then
+    ACCEPTED=$(sed 's/#.*//' "$ACCEPTED_FILE" | awk 'NF {print $1}' | jq -R . | jq -s .)
+fi
+BLOCKED=$(echo "$CHANGES" | jq --argjson ok "$ACCEPTED" \
+    '[.[] | select(.ResourceChange.LogicalResourceId as $id | ($ok | index($id)) == null)]')
+ALLOWED=$(echo "$CHANGES" | jq --argjson ok "$ACCEPTED" \
+    '[.[] | select(.ResourceChange.LogicalResourceId as $id | ($ok | index($id)) != null)]')
+if [ "$ALLOWED" != "[]" ]; then
+    echo "ℹ️  Deletes accepted in .github/accepted-deletes.txt:"
+    echo "$ALLOWED" | jq -r '.[] | "- " + .ResourceChange.LogicalResourceId + " (" + .ResourceChange.ResourceType + ")"'
+fi
 # Check for breaking changes
-if [ "$CHANGES" != "[]" ]; then
+if [ "$BLOCKED" != "[]" ]; then
     echo "❌ Breaking changes detected:"
-    echo "$CHANGES" | jq -r '.[] | "- " + .ResourceChange.LogicalResourceId + " (" + .ResourceChange.ResourceType + ")"'
-    
+    echo "$BLOCKED" | jq -r '.[] | "- " + .ResourceChange.LogicalResourceId + " (" + .ResourceChange.ResourceType + ")"'
     # Clean up changeset
     aws cloudformation delete-change-set \
         --stack-name "$STACK_NAME" \
         --change-set-name "$CHANGESET_NAME"
-    
     # Clean up S3 template if uploaded
     if [ -n "$CDK_BUCKET" ] && [ -n "$TEMPLATE_KEY" ]; then
         aws s3 rm "s3://$CDK_BUCKET/$TEMPLATE_KEY"
     fi
-    
     echo ""
-    echo "💡 To override this check, include '[force-deploy]' in your commit message"
+    echo "💡 If the delete is intended, add the logical ID to .github/accepted-deletes.txt in a pull request."
     exit 1
 fi
-
 # Clean up changeset
 aws cloudformation delete-change-set \
     --stack-name "$STACK_NAME" \

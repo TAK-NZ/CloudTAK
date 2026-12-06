@@ -42,26 +42,24 @@ In your CloudTAK GitHub repository, go to **Settings → Environments** and crea
 
 ## 5. Breaking Change Detection for CloudTAK
 
-### 5.1 CloudTAK-Specific Breaking Changes
+### 5.1 What is blocked
 
-**Critical resources that trigger breaking change detection:**
-- PostgreSQL database cluster replacements
-- API Gateway replacements
-- Application Load Balancer replacements
-- Secrets Manager secret deletions
-- ECS service configuration changes
+`scripts/github/validate-changeset.sh` creates a CloudFormation change set for the stack and stops the
+deploy if the change set **deletes any resource** (change action `Remove`). It runs in Demo Deployment and in
+Production Deployment, before `cdk deploy`. Resource replacements are not checked.
 
-### 5.2 Implementation
+### 5.2 Accepting a deliberate delete
 
-CloudTAK uses the same breaking change detection system as BaseInfra:
+A delete passes only when its CloudFormation logical ID is listed in `.github/accepted-deletes.txt`. The
+failing step prints the logical IDs it blocked. Add them, with a comment, in the same pull request that
+removes the resource, so a reviewer sees both. Keep the entry until the change has reached Production (the
+next `v*` tag), because Demo and Production can see different deletes, then remove it in a later PR.
 
-1. **Stage 1 (PR Level)**: CDK diff analysis during pull requests - fast feedback
-2. **Stage 2 (Deploy Level)**: CloudFormation change set validation before demo deployment - comprehensive validation
+There is no override in the commit message or in a workflow input. For an emergency, deploy by hand with the
+break-glass procedure instead of the pipeline.
 
-### 5.3 Override Mechanism
-
-See [BaseInfra's override mechanism](https://github.com/TAK-NZ/base-infra/blob/main/docs/AWS_GITHUB_SETUP.md#54-override-mechanism)
-(`[force-deploy]` in the commit message) - identical here.
+If CloudFormation cannot create the change set at all (for example an early validation error), the script
+prints a warning and skips the check. CloudFormation then enforces its own constraints during the deploy.
 
 ## 6. GitHub Actions Workflows
 
@@ -72,10 +70,9 @@ graph TD
     A[Push to main] --> B[CDK Tests]
     A --> C[Sync Upstream]
     C --> D[Build Demo Images]
-    B --> E[Validate Prod Config]
-    D --> F[Deploy & Test]
+    B --> E[Validate Demo Change Set]
+    D --> F[Deploy Demo]
     E --> F
-    F --> G[Revert to Dev-Test]
     
     H[Create v* tag] --> I[CDK Tests]
     H --> J[Sync Upstream]
@@ -85,7 +82,7 @@ graph TD
     L --> M[Deploy Production]
 ```
 
-### 6.2 Demo Testing Workflow (`demo-deploy.yml`)
+### 6.2 Demo Deployment Workflow (`demo-deploy.yml`)
 
 **Triggers:**
 - Push to `main` branch
@@ -94,12 +91,17 @@ graph TD
 **Jobs:**
 1. **test**: Run CDK unit tests and linting
 2. **build-images**: Sync upstream, apply branding, build CloudTAK images
-3. **validate-prod**: Validate production configuration
-4. **deploy-and-test**: Deploy with prod profile and run tests
-5. **revert-to-dev-test**: Always revert to dev-test configuration
+3. **validate-demo**: Synthesize the stack and validate the change set against the live Demo stack
+4. **deploy-demo**: Deploy the built images
 
-Every CDK command in this workflow passes "--context enableInboundMail=false", so Demo never gets the
-SES Mail Manager ingress point that the prod profile would otherwise create.
+Demo stays on the `dev-test` profile for the whole run. It is not switched to the prod profile and back.
+The prod profile is covered by the CDK unit tests, and by Production Deployment on a version tag.
+To try the prod profile on a live stack, deploy it by hand to Test.
+
+Every CDK command in this workflow uses the same flags, defined once as `CDK_CONTEXT` at the top of the file:
+`envType=dev-test`, `stackName`, `enableInboundMail=false` (Demo never gets the SES Mail Manager ingress point),
+`takLegacyKeystorePass=true` and `useS3CloudTAKConfigFile=true` (without it the CSP has no external tile origins
+and LINZ basemap tiles break).
 
 ### 6.3 Production Deployment Workflow (`production-deploy.yml`)
 
@@ -168,7 +170,7 @@ consolidates checkout, Node.js setup, AWS credentials, and dependency installati
 
 Test the CloudTAK setup:
 
-1. **Demo Testing:** Push to `main` branch → Should sync upstream → Build images → Deploy demo → Test → Revert
+1. **Demo Deployment:** Push to `main` branch → Should sync upstream → Build images → Validate change set → Deploy demo
 2. **Production:** Create and push version tag:
    ```
    git tag v1.0.0
