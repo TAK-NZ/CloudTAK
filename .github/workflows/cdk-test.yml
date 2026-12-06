@@ -57,15 +57,6 @@ jobs:
           cd cdk
           npx tsc --noEmit --skipLibCheck
 
-      - name: Check for Breaking Changes
-        run: |
-          # Check if override is requested
-          OVERRIDE="false"
-          if printf '%s' "${{ github.event.head_commit.message }}" | grep -q '\[force-deploy\]'; then
-            OVERRIDE="true"
-          fi
-          ./scripts/github/check-breaking-changes.sh cloudtak prod $OVERRIDE
-
       - name: Run tests with coverage report
         run: |
           cd cdk

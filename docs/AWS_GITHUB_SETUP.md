@@ -42,26 +42,24 @@ In your CloudTAK GitHub repository, go to **Settings → Environments** and crea
 
 ## 5. Breaking Change Detection for CloudTAK
 
-### 5.1 CloudTAK-Specific Breaking Changes
+### 5.1 What is blocked
 
-**Critical resources that trigger breaking change detection:**
-- PostgreSQL database cluster replacements
-- API Gateway replacements
-- Application Load Balancer replacements
-- Secrets Manager secret deletions
-- ECS service configuration changes
+`scripts/github/validate-changeset.sh` creates a CloudFormation change set for the stack and stops the
+deploy if the change set **deletes any resource** (change action `Remove`). It runs in Demo Deployment and in
+Production Deployment, before `cdk deploy`. Resource replacements are not checked.
 
-### 5.2 Implementation
+### 5.2 Accepting a deliberate delete
 
-CloudTAK uses the same breaking change detection system as BaseInfra:
+A delete passes only when its CloudFormation logical ID is listed in `.github/accepted-deletes.txt`. The
+failing step prints the logical IDs it blocked. Add them, with a comment, in the same pull request that
+removes the resource, so a reviewer sees both. Keep the entry until the change has reached Production (the
+next `v*` tag), because Demo and Production can see different deletes, then remove it in a later PR.
 
-1. **Stage 1 (PR Level)**: CDK diff analysis during pull requests - fast feedback
-2. **Stage 2 (Deploy Level)**: CloudFormation change set validation before demo deployment - comprehensive validation
+There is no override in the commit message or in a workflow input. For an emergency, deploy by hand with the
+break-glass procedure instead of the pipeline.
 
-### 5.3 Override Mechanism
-
-See [BaseInfra's override mechanism](https://github.com/TAK-NZ/base-infra/blob/main/docs/AWS_GITHUB_SETUP.md#54-override-mechanism)
-(`[force-deploy]` in the commit message) - identical here.
+If CloudFormation cannot create the change set at all (for example an early validation error), the script
+prints a warning and skips the check. CloudFormation then enforces its own constraints during the deploy.
 
 ## 6. GitHub Actions Workflows
 
