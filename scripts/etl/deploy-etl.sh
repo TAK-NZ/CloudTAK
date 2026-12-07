@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ETL ECR Deployment Script
-# Usage: ./deploy-etl.sh <stack-name> [tag] [--profile profile-name]
+# Usage: ./deploy-etl.sh <stack-name> [tag] [--profile profile-name] [--region region-name] [--build-arg KEY=VALUE]...
 
 set -e
 
@@ -14,8 +14,10 @@ STACK_NAME="$1"
 TAG="$2"
 AWS_PROFILE=""
 REGION=""
+# Docker build arguments, passed to the image build as --build-arg KEY=VALUE
+BUILD_ARGS=()
 
-# Check for --profile and --region in all arguments
+# Check for --profile, --region and --build-arg in all arguments
 for ((i=1; i<=$#; i++)); do
     if [[ "${!i}" == "--profile" ]]; then
         ((i++))
@@ -27,6 +29,11 @@ for ((i=1; i<=$#; i++)); do
         REGION="${!i}"
     elif [[ "${!i}" == --region=* ]]; then
         REGION="${!i#*=}"
+    elif [[ "${!i}" == "--build-arg" ]]; then
+        ((i++))
+        BUILD_ARGS+=(--build-arg "${!i}")
+    elif [[ "${!i}" == --build-arg=* ]]; then
+        BUILD_ARGS+=(--build-arg "${!i#*=}")
     fi
 done
 
@@ -40,14 +47,15 @@ if [[ -z "$REGION" ]]; then
 fi
 
 # Set default tag if not provided
-if [[ -z "$TAG" || "$TAG" == --profile* ]]; then
+if [[ -z "$TAG" || "$TAG" == --* ]]; then
     TAG="$(git rev-parse --short HEAD)"
 fi
 
 if [[ -z "$STACK_NAME" ]]; then
     echo "Error: Stack name is required"
-    echo "Usage: $0 <stack-name> [tag] [--profile profile-name] [--region region-name]"
+    echo "Usage: $0 <stack-name> [tag] [--profile profile-name] [--region region-name] [--build-arg KEY=VALUE]..."
     echo "Example: $0 Demo v1.0.0 --profile tak-nz-demo --region us-east-1"
+    echo "Docker build arguments can be passed with --build-arg KEY=VALUE (repeatable)"
     exit 1
 fi
 
@@ -61,6 +69,9 @@ fi
 echo "Deploying ETL to stack: $STACK_NAME"
 echo "Using tag: $TAG"
 echo "Region: $REGION"
+if [[ ${#BUILD_ARGS[@]} -gt 0 ]]; then
+    echo "Docker build arguments: ${BUILD_ARGS[*]}"
+fi
 
 # Get current directory name (ETL name)
 ETL_NAME="$(basename "$PWD")"
@@ -133,13 +144,14 @@ if [[ -f "capabilities.json" ]]; then
         --builder "$BUILDX_BUILDER" \
         --platform linux/amd64 \
         --provenance=false \
+        "${BUILD_ARGS[@]}" \
         --annotation "com.cloudtak.capabilities=$(jq -c . capabilities.json)" \
         --output type=image,oci-mediatypes=true,push=true \
         -t "$FULL_IMAGE_URI"
 else
     echo "Warning: No capabilities.json found - image will be pushed without a com.cloudtak.capabilities annotation"
     echo "Building Docker image..."
-    docker build -t etl .
+    docker build "${BUILD_ARGS[@]}" -t etl .
 
     echo "Tagging image: $FULL_IMAGE_URI"
     docker tag etl "$FULL_IMAGE_URI"
