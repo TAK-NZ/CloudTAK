@@ -1,6 +1,6 @@
-FROM alpine:3.24 AS data
+FROM node:26-alpine3.24 AS data
 
-ARG DATA_SOURCE_URL=https://github.com/dfpc-coe/CloudTAK-Data/archive/refs/tags/v1.2.0.zip
+ARG DATA_SOURCE_URL=https://github.com/dfpc-coe/CloudTAK-Data/archive/refs/tags/v1.3.0.zip
 ARG USE_LOCAL_ZIP=false
 
 WORKDIR /tmp/data
@@ -8,9 +8,17 @@ WORKDIR /tmp/data
 COPY api/data.zip* ./
 
 RUN if [ "$USE_LOCAL_ZIP" != "true" ]; then wget -O data.zip "$DATA_SOURCE_URL"; fi \
-    && unzip data.zip \
+    && unzip -q data.zip \
     && mkdir /data \
-    && cp -r CloudTAK-Data-*/* /data/
+    && cd CloudTAK-Data-* \
+    && cp -r basemaps /data/ \
+    && if [ -f build.ts ]; then \
+        npm install --omit=dev \
+        && npm run build -- /data; \
+    else \
+        cp -r iconsets /data/; \
+    fi
+
 
 # https://hub.docker.com/_/node
 FROM node:26-alpine3.24 AS node
@@ -52,6 +60,8 @@ RUN npm ci
 WORKDIR $HOME/app
 ADD app/package.json ./
 ADD app/package-lock.json ./
+# The share-intake plugin is a file: dependency, so it has to exist before the install
+COPY app/src-cap/ ./src-cap/
 RUN npm ci
 
 COPY api/ $HOME/api/
