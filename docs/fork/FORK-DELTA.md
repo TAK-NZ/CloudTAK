@@ -1230,13 +1230,30 @@ additions that would need to be proposed upstream separately.
   on the copy when the Data Sync has a password, so every list call emptied the items, layers and
   files of every password protected Data Sync until the cache entry was rebuilt. `/cot` then
   returned nothing. ATAK and WinTAK still trigger it when they list Data Syncs. Falls back to the
-  unpaged list if the paged endpoint fails. Remove once TAK Server is fixed.
+  unpaged list if the paged endpoint fails. TAK Server 5.9 fixes the cache bug (dfpc-coe/CloudTAK#2038,
+  upstream chose not to patch CloudTAK). TAK-NZ runs 5.9, so this is redundant there; it is kept
+  because the fallback makes it harmless. Remove it when no TAK-NZ server older than 5.9 is left.
 - **Creating a password protected Data Sync.** `POST /marti/mission` sets the keywords itself
   instead of leaving it to `Mission.create()`. node-tak (12.36.3 and earlier) replaces the created
   Mission with the response of its keywords call, and that response has no `token`; TAK Server
   returns the creator's token only on creation. Without it, subscribing to the new Data Sync
-  failed with "No token role provided" and the New Data Sync dialog stayed open. Remove this
-  once node-tak keeps the token.
+  failed with "No token role provided" and the New Data Sync dialog stayed open. node-tak 12.40.0
+  fixed it (dfpc-coe/node-CoT#147; the lockfile resolves 12.41.0 as of v14.14.0), so this is redundant.
+  It is kept because it works on any node-tak version. Remove it together with its test when convenient.
+- **Certificate probe on login (v14.14.0 sync).** Upstream's `AuthProvider.probe()` handles a TAK Server
+  that answers a rejected certificate with an unclassifiable 5xx (checked against the Admin certificate).
+  Ours handles TLS 1.3 servers that close the socket (`TAKServerControl.probeCertificate()`). Both are
+  kept: `AuthProvider.probe()` calls `probeCertificate()` for its first attempt and falls back to
+  upstream's 5xx logic. The OIDC callback in `login.ts` still calls `probeCertificate()` directly.
+- **Push tokens (v14.14.0 sync).** Upstream stores the FCM token on the login session
+  (`PATCH /api/user/:username/session/:session`, dropped when the session ends) instead of per-device
+  paging records, so the old `forgetPushToken`/paging bookkeeping is gone. We add `unregisterPushToken()`
+  in `app/src/base/push.ts` (PATCH with `push_token: null`) for Pause sharing, and the push-token
+  listener in `stores/map.ts` skips registration while sharing is paused.
+- **Admin config pages (v14.14.0 sync).** Upstream rebuilt `ConfigLogin.vue` and `ConfigDisplay.vue` on
+  `ConfigPage`/`ConfigField`. Re-applied on top: the Single Sign-On group is a note that OIDC is set in
+  CDK (no `oidc::*` keys), and the display coordinate format uses `CoordinateFormatSelect` with
+  `loadCoordinateSystems()` instead of the plain enum.
 - **Invite QR code.** Upstream v14.1.0 fixed the same bug the same way (a normal request
   with the `MissionAuthorization` header, shown from a blob URL, and no login token in the
   URL), so the sync took upstream's script. What we keep is the presentation in
