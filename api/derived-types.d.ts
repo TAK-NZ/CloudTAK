@@ -732,14 +732,18 @@ export interface paths {
             };
         };
         /**
-         * If the Content-Type is text/plain, then assume the body contains a TileJSON URL
+         * If the Content-Type is text/plain, then assume the body contains a TileJSON, WMTS Capabilities or MapLibre StyleJSON URL
          *                 If the Content-Type is application/json, then assume the body contains a URL import request
          *                 Alternatively, if the Content-Type is a MultiPart upload, assume the input is a TAK XML document
          *
          *                 Both return as many BaseMap fields as possible to use in the creation of a new BaseMap
          *
+         *                 A StyleJSON URL resolves the vector source its layers draw from, returning those layers as the "style"
+         *
          *                 When the upstream source styles features with images, they are returned as an unsaved "iconset"
          *                 whose icons the returned style references as <iconset uid>:<icon name>
+         *
+         *                 Parts of the upstream styling that could not be imported are listed in "warnings"
          */
         put: {
             parameters: {
@@ -842,6 +846,8 @@ export interface paths {
                                     type2525b: string | null;
                                 }[];
                             };
+                            /** @description Parts of the upstream styling that could not be imported */
+                            warnings?: string[];
                         };
                     };
                 };
@@ -3819,6 +3825,10 @@ export interface paths {
                             "retention::feature::enabled"?: boolean;
                             /** @description Number of days to retain recently deleted features */
                             "retention::feature::days"?: number;
+                            /** @description Enable retention processing for closed Core Events */
+                            "retention::event::enabled"?: boolean;
+                            /** @description Number of days to retain a Core Event after it is closed */
+                            "retention::event::days"?: number;
                             /** @description Enable notification delivery */
                             "notification::enabled"?: boolean;
                             /** @description Enable email notifications */
@@ -3952,7 +3962,19 @@ export interface paths {
                             "provider::client"?: string;
                             /** @description Enable plugin proxy requests to admin-allowed origins */
                             "proxy::enabled"?: boolean;
-                            "proxy::whitelist"?: string[];
+                            /** @description Origins the plugin proxy may reach, each optionally overriding the default limits */
+                            "proxy::whitelist"?: {
+                                /** @description Allowed proxy origin (scheme + host + optional port) */
+                                origin: string;
+                                /** @description Largest upstream response body in bytes accepted by the plugin proxy */
+                                max_response_bytes?: number;
+                                /** @description Milliseconds the plugin proxy waits for an upstream response */
+                                timeout_ms?: number;
+                            }[];
+                            /** @description Largest upstream response body in bytes accepted by the plugin proxy */
+                            "proxy::max_response_bytes"?: number;
+                            /** @description Milliseconds the plugin proxy waits for an upstream response */
+                            "proxy::timeout_ms"?: number;
                             /** @description URL for Signup Page */
                             "login::signup"?: string;
                             /** @description URL for Forgot Password Page */
@@ -4100,6 +4122,10 @@ export interface paths {
                         "retention::feature::enabled"?: boolean;
                         /** @description Number of days to retain recently deleted features */
                         "retention::feature::days"?: number;
+                        /** @description Enable retention processing for closed Core Events */
+                        "retention::event::enabled"?: boolean;
+                        /** @description Number of days to retain a Core Event after it is closed */
+                        "retention::event::days"?: number;
                         /** @description Enable notification delivery */
                         "notification::enabled"?: boolean;
                         /** @description Enable email notifications */
@@ -4233,7 +4259,19 @@ export interface paths {
                         "provider::client"?: string;
                         /** @description Enable plugin proxy requests to admin-allowed origins */
                         "proxy::enabled"?: boolean;
-                        "proxy::whitelist"?: string[];
+                        /** @description Origins the plugin proxy may reach, each optionally overriding the default limits */
+                        "proxy::whitelist"?: {
+                            /** @description Allowed proxy origin (scheme + host + optional port) */
+                            origin: string;
+                            /** @description Largest upstream response body in bytes accepted by the plugin proxy */
+                            max_response_bytes?: number;
+                            /** @description Milliseconds the plugin proxy waits for an upstream response */
+                            timeout_ms?: number;
+                        }[];
+                        /** @description Largest upstream response body in bytes accepted by the plugin proxy */
+                        "proxy::max_response_bytes"?: number;
+                        /** @description Milliseconds the plugin proxy waits for an upstream response */
+                        "proxy::timeout_ms"?: number;
                         /** @description URL for Signup Page */
                         "login::signup"?: string;
                         /** @description URL for Forgot Password Page */
@@ -4306,6 +4344,10 @@ export interface paths {
                             "retention::feature::enabled"?: boolean;
                             /** @description Number of days to retain recently deleted features */
                             "retention::feature::days"?: number;
+                            /** @description Enable retention processing for closed Core Events */
+                            "retention::event::enabled"?: boolean;
+                            /** @description Number of days to retain a Core Event after it is closed */
+                            "retention::event::days"?: number;
                             /** @description Enable notification delivery */
                             "notification::enabled"?: boolean;
                             /** @description Enable email notifications */
@@ -4439,7 +4481,19 @@ export interface paths {
                             "provider::client"?: string;
                             /** @description Enable plugin proxy requests to admin-allowed origins */
                             "proxy::enabled"?: boolean;
-                            "proxy::whitelist"?: string[];
+                            /** @description Origins the plugin proxy may reach, each optionally overriding the default limits */
+                            "proxy::whitelist"?: {
+                                /** @description Allowed proxy origin (scheme + host + optional port) */
+                                origin: string;
+                                /** @description Largest upstream response body in bytes accepted by the plugin proxy */
+                                max_response_bytes?: number;
+                                /** @description Milliseconds the plugin proxy waits for an upstream response */
+                                timeout_ms?: number;
+                            }[];
+                            /** @description Largest upstream response body in bytes accepted by the plugin proxy */
+                            "proxy::max_response_bytes"?: number;
+                            /** @description Milliseconds the plugin proxy waits for an upstream response */
+                            "proxy::timeout_ms"?: number;
                             /** @description URL for Signup Page */
                             "login::signup"?: string;
                             /** @description URL for Forgot Password Page */
@@ -33440,7 +33494,12 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update Import */
+        /**
+         * Update Import
+         *
+         *                 When an Import is marked as successful, each resulting Asset that is Cloud Optimized
+         *                 is added to the user's Profile Overlays
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -57884,7 +57943,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a new paging source. For SMS/Email a verification code is sent to the provided address/number. Push sources are device-managed and require no verification. */
+        /** Create a new paging source. A verification code is sent to the provided address/number. */
         post: {
             parameters: {
                 query?: never;
@@ -57895,7 +57954,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        type: "sms" | "email" | "push";
+                        type: "sms" | "email";
                         value?: string;
                     };
                 };
@@ -64790,7 +64849,7 @@ export interface paths {
                     /** @description Order in which results are returned based on the "sort" query param */
                     order: "asc" | "desc";
                     /** @description No Description */
-                    sort: "id" | "username" | "created" | "ip" | "device_type" | "browser" | "os" | "user_agent" | "refresh_hash" | "refresh_previous_hash" | "refresh_expires" | "last_refreshed" | "enableRLS";
+                    sort: "id" | "username" | "created" | "ip" | "device_type" | "browser" | "os" | "user_agent" | "refresh_hash" | "refresh_previous_hash" | "refresh_expires" | "last_refreshed" | "push_token" | "enableRLS";
                 };
                 header?: never;
                 path: {
@@ -64819,6 +64878,8 @@ export interface paths {
                                 os: string;
                                 user_agent: string;
                                 active: boolean;
+                                /** @description The device of this session receives push notifications */
+                                push: boolean;
                             }[];
                         };
                     };
@@ -65016,7 +65077,114 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update the login session making the request */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description No Description */
+                    ":username": string;
+                    /** @description No Description */
+                    ":session": string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Firebase Cloud Messaging registration token of the device, which receives push notifications until the session ends */
+                        push_token: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Successful Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/api/video/auth": {

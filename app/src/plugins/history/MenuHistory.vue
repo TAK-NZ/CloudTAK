@@ -89,8 +89,10 @@
                 <div class='d-flex flex-column gap-2 py-2'>
                     <StandardItem
                         v-for='entry in filtered'
+                        :id='`trail-${entry.uid}`'
                         :key='entry.uid'
                         class='d-flex align-items-center px-3 py-2 gap-3 cursor-pointer'
+                        :class='{ "border border-blue": entry.uid === focus }'
                         @click='flyToEntry(entry)'
                     >
                         <IconRoute
@@ -157,7 +159,7 @@
 </template>
 
 <script setup lang='ts'>
-import { ref, computed, watch, onUnmounted } from 'vue';
+import { ref, computed, watch, nextTick, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
     IconRoute,
@@ -193,8 +195,8 @@ type TrailEntry = {
 };
 
 const mapStore = useMapStore();
-const router = useRouter();
 const route = useRoute();
+const router = useRouter();
 
 const entries = ref<TrailEntry[]>([]);
 // A trail linked to from elsewhere (CoT view, map) arrives as ?uid= and is listed on its own
@@ -218,6 +220,16 @@ const filtered = computed(() => {
     return entries.value.filter((entry) => {
         return entry.callsign.toLowerCase().includes(needle) || entry.uid.toLowerCase().includes(needle);
     });
+});
+
+const focus = typeof route.query.trail === 'string' ? route.query.trail : null;
+
+const stopFocus = watch(entries, async (list) => {
+    if (!focus || !list.some((entry) => entry.uid === focus)) return;
+
+    stopFocus();
+    await nextTick();
+    document.getElementById(`trail-${focus}`)?.scrollIntoView({ block: 'nearest' });
 });
 
 const totalPoints = computed(() => entries.value.reduce((sum, entry) => sum + entry.points, 0));

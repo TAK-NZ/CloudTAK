@@ -84,6 +84,16 @@
                         <PropertyOverlay :overlay='overlay' />
                     </div>
 
+                    <div
+                        v-else-if='historyPoint'
+                        class='px-2 py-2'
+                    >
+                        <PropertyBreadcrumb
+                            :uid='historyPoint.uid'
+                            :callsign='historyPoint.callsign'
+                        />
+                    </div>
+
                     <Coordinate
                         :key='featureKey'
                         :label='feature.geometry.type === "Point" ? "Location" : "Center"'
@@ -206,6 +216,7 @@ import PropertyTabs, { type PropertyTab } from '../../components/CloudTAK/util/P
 import PropertyElevation from '../../components/CloudTAK/Property/PropertyElevation.vue';
 import PropertyRemarks from '../../components/CloudTAK/Property/PropertyRemarks.vue';
 import PropertyOverlay from '../../components/CloudTAK/Property/PropertyOverlay.vue';
+import PropertyBreadcrumb from '../../components/CloudTAK/Property/PropertyBreadcrumb.vue';
 import { cutOverlayFeature, getFeatureOverlay } from '../../components/CloudTAK/util/featureCut.ts';
 import { featureHtmlDescription, proxyHtmlImages } from '../../components/CloudTAK/util/proxyImages.ts';
 import { fetchTitleTemplate, featureTitle as resolveFeatureTitle } from '../../components/CloudTAK/util/titleTemplate.ts';
@@ -247,6 +258,11 @@ onMounted(async () => {
 });
 
 const overlay = computed(() => getFeatureOverlay(feature.value));
+
+const historyPoint = computed(() => {
+    if (!feature.value || !mapStore._history) return undefined;
+    return mapStore.history.get(String(feature.value.id));
+});
 
 const titleTemplate = ref<string | null>(null);
 

@@ -338,15 +338,7 @@ export const useAppStore = defineStore('cloudtak-app', {
         async revokeAndLogout(): Promise<void> {
             this.signingOut();
 
-            // Drop the device's push registration first; it belongs to this
-            // account, and the next user on the device must register their own
-            try {
-                await withTimeout(unregisterPushToken(), BOOT_NETWORK_TIMEOUT_MS, 'Push unregister');
-            } catch (err) {
-                console.warn('Push unregister did not complete', err);
-            }
-
-            // Revoke server side so the login and refresh tokens die with the session
+            // Revoke server side so the login tokens and push registration die with the session
             try {
                 const [username, session] = await Promise.all([this.getUsername(), this.getSessionId()]);
                 if (username && session) {
