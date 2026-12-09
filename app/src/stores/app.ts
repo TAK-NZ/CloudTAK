@@ -10,7 +10,6 @@ import ServerManager from '../base/server.ts';
 import router from '../router.ts';
 import { isBundledPlatform, isNativePlatform, isAndroidPlatform } from '../utils/capacitor.ts';
 import { ssoLogoutRedirect } from '../utils/native-sso.ts';
-import { unregisterPushToken } from '../base/push.ts';
 import { GeolocationPermission } from './device.ts';
 import { server, setSessionRefresher } from '../std.ts';
 

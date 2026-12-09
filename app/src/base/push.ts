@@ -21,3 +21,21 @@ export async function syncPushToken(token: string | null): Promise<void> {
 
     if (res.error) throw new Error(res.error.message);
 }
+
+/**
+ * TAK-NZ: stop push notifications for this login session without ending it
+ * (used when location sharing is paused). A session logout drops the token
+ * server side by itself, so this is not needed there.
+ */
+export async function unregisterPushToken(): Promise<void> {
+    if (!isNativePlatform()) return;
+    const appStore = useAppStore();
+    const [username, session] = await Promise.all([appStore.getUsername(), appStore.getSessionId()]);
+    if (!username || !session) return;
+
+    const res = await server.PATCH('/api/user/{:username}/session/{:session}', {
+        params: { path: { ':username': username, ':session': session } },
+        body: { push_token: null },
+    });
+    if (res.error) throw new Error(res.error.message);
+}
