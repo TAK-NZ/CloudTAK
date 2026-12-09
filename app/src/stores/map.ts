@@ -27,6 +27,7 @@ import GeolocateControl from '../lib/geolocate/main.ts';
 import { syncPushToken } from '../base/push.ts';
 import { normalizePointType } from '../utils/point-type.ts';
 import { WorkerMessageType, LocationState } from '../utils/events.ts';
+import { checkServiceWorkerUpdate } from '../utils/service-worker.ts';
 import type { WorkerMessage, SyncTriggerReason, MissionRenderFeatureBody } from '../utils/events.ts';
 import Overlay from '../base/overlay-class.ts';
 import OverlayManager from '../base/overlay.ts';
@@ -1280,6 +1281,8 @@ export const useMapStore = defineStore('cloudtak', {
                     map.setProjection(msg.body);
                 } else if (msg.type === WorkerMessageType.Broadcast_State) {
                     this.standbyFor = msg.body.standbyFor;
+                } else if (msg.type === WorkerMessageType.Version_Change) {
+                    checkServiceWorkerUpdate();
                 } else if (msg.type === WorkerMessageType.Connection_Open) {
                     this.setConnectionOpen(true);
                 } else if (msg.type === WorkerMessageType.Connection_Close) {
@@ -1336,10 +1339,14 @@ export const useMapStore = defineStore('cloudtak', {
             // Keep this device's push registration in sync with token rotations.
             // Store the unsubscribe handle so destroy() can remove the listener.
             if (this._removePushTokenListener) this._removePushTokenListener();
-            this._removePushTokenListener = deviceStore.onMessagingToken((token) => {
-                void syncPushToken(token);
-            });
-            void syncPushToken(deviceStore.getMessagingToken());
+            const syncPush = (token: string | null) => {
+                syncPushToken(token).catch((err: unknown) => {
+                    console.warn('Failed to sync push notification token', err);
+                });
+            };
+
+            this._removePushTokenListener = deviceStore.onMessagingToken(syncPush);
+            syncPush(deviceStore.getMessagingToken());
 
             await this.startLocationWatch();
 
@@ -1381,6 +1388,7 @@ export const useMapStore = defineStore('cloudtak', {
             const init: mapgl.MapOptions = {
                 container: this.container,
                 hash: true,
+                transformRequest: Overlay.transformRequest,
                 attributionControl: {},
                 fadeDuration: 0,
                 zoom: initZoom,

@@ -952,6 +952,9 @@ export const OptionalTileJSON = Type.Composite([
     Type.Object({
         style: Type.Optional(BasemapStyle),
         iconset: Type.Optional(BasemapImportIconset),
+        warnings: Type.Optional(Type.Array(Type.String(), {
+            description: 'Parts of the upstream styling that could not be imported',
+        })),
     }),
 ]);
 
@@ -968,6 +971,18 @@ export const BasemapImportRequest = Type.Object({
     auth: Type.Optional(BasemapImportAuth),
 });
 
+const ProxyResponseBytes = Type.Integer({
+    description: 'Largest upstream response body in bytes accepted by the plugin proxy',
+    minimum: 1024,
+    maximum: 25 * 1024 * 1024,
+});
+
+const ProxyTimeoutMs = Type.Integer({
+    description: 'Milliseconds the plugin proxy waits for an upstream response',
+    minimum: 1000,
+    maximum: 120_000,
+});
+
 export const FullConfig = Type.Object({
     'geofence::enabled': Type.Boolean({ description: 'Enable Geofence Server Integration' }),
     'geofence::url': Type.String({ description: 'Geofence Server URL' }),
@@ -980,6 +995,8 @@ export const FullConfig = Type.Object({
     'retention::import::days': Type.Integer({ description: 'Number of days to retain imports', minimum: 1 }),
     'retention::feature::enabled': Type.Boolean({ description: 'Enable retention processing for recently deleted features' }),
     'retention::feature::days': Type.Integer({ description: 'Number of days to retain recently deleted features', minimum: 1 }),
+    'retention::event::enabled': Type.Boolean({ description: 'Enable retention processing for closed Core Events' }),
+    'retention::event::days': Type.Integer({ description: 'Number of days to retain a Core Event after it is closed', minimum: 1 }),
     'notification::enabled': Type.Boolean({ description: 'Enable notification delivery' }),
     'notification::email::enabled': Type.Boolean({ description: 'Enable email notifications' }),
     'notification::email::service': Type.String({ description: 'Email notification delivery service', enum: ['aws'] }),
@@ -1064,7 +1081,13 @@ export const FullConfig = Type.Object({
     'provider::secret': Type.String(),
     'provider::client': Type.String(),
     'proxy::enabled': Type.Boolean({ description: 'Enable plugin proxy requests to admin-allowed origins' }),
-    'proxy::whitelist': Type.Array(Type.String({ description: 'Allowed proxy origin (scheme + host + optional port)' })),
+    'proxy::whitelist': Type.Array(Type.Object({
+        origin: Type.String({ description: 'Allowed proxy origin (scheme + host + optional port)' }),
+        max_response_bytes: Type.Optional(ProxyResponseBytes),
+        timeout_ms: Type.Optional(ProxyTimeoutMs),
+    }), { description: 'Origins the plugin proxy may reach, each optionally overriding the default limits' }),
+    'proxy::max_response_bytes': ProxyResponseBytes,
+    'proxy::timeout_ms': ProxyTimeoutMs,
     'login::signup': Type.String({ description: 'URL for Signup Page' }),
     'login::forgot': Type.String({ description: 'URL for Forgot Password Page' }),
     'login::name': Type.String({ description: 'Login Page Title' }),

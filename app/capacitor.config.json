@@ -21,13 +21,17 @@
             "@capgo/background-geolocation",
             "@capgo/capacitor-compass",
             "@capgo/capacitor-downloader",
-            "@capacitor/filesystem"
+            "@capacitor/filesystem",
+            "@cloudtak/share-intake"
         ]
     },
     "android": {
         "useLegacyBridge": true
     },
     "plugins": {
+        "Keyboard": {
+            "resize": "none"
+        },
         "StatusBar": {
             "overlaysWebView": true,
             "style": "DARK"
@@ -41,7 +45,7 @@
         },
         "CapacitorUpdater": {
             "appId": "io.cloudtak.app",
-            "version": "14.10.0",
+            "version": "14.14.0",
             "autoUpdate": "atBackground"
         }
     }
