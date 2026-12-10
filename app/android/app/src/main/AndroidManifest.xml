@@ -14,10 +14,10 @@
             android:name="android.telephony.PROPERTY_SATELLITE_DATA_OPTIMIZED"
             android:value="${applicationId}" />
 
-        <!-- Status-bar icon and accent colour for push notifications -->
+        <!-- Status-bar icon (a bell, so push is told apart from the kiwi of the location notification) and accent colour for push notifications -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@drawable/ic_stat_tak" />
+            android:resource="@drawable/ic_stat_notification" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
             android:resource="@color/notification_color" />

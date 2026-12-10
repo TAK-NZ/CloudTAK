@@ -95,6 +95,21 @@ for d in mdpi:24 hdpi:36 xhdpi:48 xxhdpi:72 xxxhdpi:96; do
         -type GrayscaleAlpha "$ANDROID_RES/drawable-$name/ic_stat_tak.png"
 done
 
+# Push notification icon (24dp): a bell, so a push notification is told apart from the kiwi of the
+# background-location notification. Same silhouette rules as above. Used as the Firebase default
+# icon in AndroidManifest.xml. branding/logo/notification-bell.svg is the Tabler "bell" (MIT).
+BELL_SVG="branding/logo/notification-bell.svg"
+[ -f "$BELL_SVG" ] || { echo "Error: $BELL_SVG not found"; exit 1; }
+for d in mdpi:24 hdpi:36 xhdpi:48 xxhdpi:72 xxxhdpi:96; do
+    IFS=: read -r name px <<<"$d"
+    mkdir -p "$ANDROID_RES/drawable-$name"
+    echo "Android push notification icon $name"
+    w="$(fill_px "$px" 0.88)"
+    rsvg-convert -w "$w" -h "$w" "$BELL_SVG" -o "$TMP/b.png"
+    convert -size "${px}x${px}" xc:none "$TMP/b.png" -gravity center -composite -alpha extract "$TMP/ba.png"
+    convert -size "${px}x${px}" xc:white "$TMP/ba.png" -alpha off -compose CopyOpacity -composite \
+        -type GrayscaleAlpha "$ANDROID_RES/drawable-$name/ic_stat_notification.png"
+done
 # Adaptive background: flat brand colour instead of upstream's teal gradient
 cat > "$ANDROID_RES/drawable/ic_launcher_background.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
