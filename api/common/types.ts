@@ -758,32 +758,7 @@ export const ProfileVideoResponse = createSelectSchema(schemas.ProfileVideo, {
     position: ProfileVideoPosition,
 });
 
-/**
- * A Feature with the detail elements node-cot has no handler for, carried as `properties.extensions`
- * (see detail-extensions.ts). Without it in the schema, request and response validation strips them
- */
-const FeatureExtensions = Type.Object({
-    extensions: Type.Optional(Type.Record(Type.String(), Type.Unknown(), {
-        description: 'Detail elements without a node-cot handler, keyed by element name',
-    })),
-});
-
-export const FeatureWithExtensions = Type.Composite([
-    Type.Omit(Feature.Feature, ['properties']),
-    Type.Object({
-        properties: Type.Composite([Feature.Properties, FeatureExtensions]),
-    }),
-]);
-
-/** As FeatureWithExtensions, for a Feature a client submits */
-export const InputFeatureWithExtensions = Type.Composite([
-    Type.Omit(Feature.InputFeature, ['properties']),
-    Type.Object({
-        properties: Type.Composite([Feature.InputProperties, FeatureExtensions]),
-    }),
-]);
-
-export const FeatureResponse = Type.Composite([FeatureWithExtensions, Type.Object({
+export const FeatureResponse = Type.Composite([Feature.Feature, Type.Object({
     path: Type.String({ default: '/' }),
 })]);
 

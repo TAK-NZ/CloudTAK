@@ -5,12 +5,13 @@ import { Busboy } from '@fastify/busboy';
 import qr from 'qr-image';
 import tokml from 'tokml';
 import Schema from '@openaddresses/batch-schema';
+import { Feature } from '@tak-ps/node-cot';
 import S3 from '../../common/aws/s3.js';
 import Err from '@openaddresses/batch-error';
 import Auth, { AuthResourceAccess } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import MissionPackage, { resolveFeatures } from '../lib/mission-package.js';
-import { GenericMartiResponse, StandardResponse, FeatureWithExtensions, InputFeatureWithExtensions } from '../../common/types.js';
+import { GenericMartiResponse, StandardResponse } from '../../common/types.js';
 import { missionFeatures } from '../../common/detail-extensions.js';
 import * as Default from '../lib/constants.js';
 import {
@@ -82,7 +83,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Helper API to get latest CoTs',
         res: Type.Object({
             type: Type.String(),
-            features: Type.Array(FeatureWithExtensions),
+            features: Type.Array(Feature.Feature),
             invalid: Type.Array(Type.Object({
                 id: Type.Optional(Type.String()),
                 callsign: Type.Optional(Type.String()),
@@ -134,7 +135,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             every feature is in the Mission
         `,
         body: Type.Object({
-            features: Type.Array(InputFeatureWithExtensions, { minItems: 1, maxItems: Default.MissionCotSubmitMax }),
+            features: Type.Array(Feature.InputFeature, { minItems: 1, maxItems: Default.MissionCotSubmitMax }),
         }),
         res: Type.Object({
             status: Type.Integer(),

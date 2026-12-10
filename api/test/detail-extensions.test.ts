@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { Ajv } from 'ajv';
-import { CoTParser } from '@tak-ps/node-cot';
+import { CoTParser, Feature } from '@tak-ps/node-cot';
 import type { TAKAPI } from '@tak-ps/node-tak';
 import {
     cotToFeature,
@@ -10,7 +10,6 @@ import {
     EXTENSION_MAX_LENGTH,
     EXTENSION_MAX_DEPTH,
 } from '../common/detail-extensions.js';
-import { FeatureWithExtensions, InputFeatureWithExtensions } from '../common/types.js';
 import { WASP_OTHER_ICONS, WASP_ICONSET, waspOtherIcon } from '../common/wasp-icons.js';
 
 // Shaped like a WASP 5.8.0.1 structure report (values are placeholders)
@@ -75,11 +74,19 @@ test('featureToCot - writes the detail back after a JSON round trip', async () =
     assert.deepEqual(detail(CoTParser.from_xml(xml)).wasp, detail(original).wasp);
 });
 
-test('featureToCot - without it node-cot drops the detail', async () => {
+test('featureToCot - node-cot writes any element it is given, so the allow-list is applied before it', async () => {
     const wire = JSON.parse(JSON.stringify(await cotToFeature(CoTParser.from_xml(WASP))));
-    const cot = await CoTParser.from_geojson(wire);
+    wire.properties.extensions.mystery = { _attributes: { a: '1' } };
 
-    assert.equal(detail(cot).wasp, undefined);
+    assert.ok(detail(await CoTParser.from_geojson(structuredClone(wire))).mystery);
+    assert.equal(detail(await featureToCot(wire)).mystery, undefined);
+});
+
+test('featureToCot - a malformed element is rejected by node-cot with a 400', async () => {
+    const wire = JSON.parse(JSON.stringify(await cotToFeature(CoTParser.from_xml(WASP))));
+    wire.properties.extensions.wasp = { _attributes: { 'bad name': '1' } };
+
+    await assert.rejects(featureToCot(wire), (err: { status?: number }) => err.status === 400);
 });
 
 test('featureToCot - only listed elements are written, and never over one node-cot built', async () => {
@@ -177,21 +184,15 @@ test('missionFeatures - matches TAKAPI.Mission.latestFeats and adds the detail',
 test('schemas - extensions survive the API validation that strips unknown properties', async () => {
     const feat = JSON.parse(JSON.stringify(await cotToFeature(CoTParser.from_xml(WASP))));
 
-    const response = ajv.compile(FeatureWithExtensions);
+    const response = ajv.compile(Feature.Feature);
     const kept = structuredClone(feat);
     assert.ok(response(kept), JSON.stringify(response.errors));
     assert.deepEqual(kept.properties.extensions, feat.properties.extensions);
 
-    const input = ajv.compile(InputFeatureWithExtensions);
+    const input = ajv.compile(Feature.InputFeature);
     const submitted = structuredClone(feat);
     assert.ok(input(submitted), JSON.stringify(input.errors));
     assert.deepEqual(submitted.properties.extensions, feat.properties.extensions);
-
-    // Control: a schema without the key removes it, which is why the routes need the extended one
-    const { Feature } = await import('@tak-ps/node-cot');
-    const stripped = structuredClone(feat);
-    ajv.compile(Feature.Feature)(stripped);
-    assert.equal(stripped.properties.extensions, undefined);
 });
 
 test('cotToFeature - an other marker with no icon path gets the icon of its type', async () => {

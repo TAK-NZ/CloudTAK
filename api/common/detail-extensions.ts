@@ -1,15 +1,14 @@
 /**
- * Detail elements that node-cot has no handler for are dropped when a CoT is
- * converted to GeoJSON, and cannot be written back when a Feature is converted to
- * a CoT. A client plugin cannot show or resend data that never reaches it.
+ * node-cot (14.64.0, https://github.com/dfpc-coe/node-cot/issues/144) carries detail elements it has no handler for
+ * through GeoJSON as `properties.extensions`: `to_geojson` returns the ones named in its `extensions` option, and
+ * `from_geojson` writes them back, with no option.
  *
- * This module carries the listed elements through GeoJSON as `properties.extensions`,
- * using the compact shape node-cot already holds in `cot.raw.event.detail`
- * (`_attributes`, `_text` and child elements). It follows the proposal in
- * https://github.com/dfpc-coe/node-cot/issues/144 - remove it once node-cot ships it.
+ * This module is the policy around that. Only the elements in `EXTENSION_ELEMENTS` are carried, in both directions and
+ * whatever a client sends, within a size and depth limit, since node-cot has neither. It also rebuilds the CoT type of a
+ * WASP marker and gives WASP `other` markers an icon, which node-cot knows nothing about.
  *
- * Every conversion that should keep the elements must go through `cotToFeature`,
- * `featureToCot` or `missionFeatures` instead of calling CoTParser directly.
+ * Every conversion that should keep the elements goes through `cotToFeature`, `featureToCot` or `missionFeatures`
+ * instead of calling CoTParser directly.
  */
 import { CoTParser } from '@tak-ps/node-cot';
 import type CoT from '@tak-ps/node-cot';
@@ -112,66 +111,55 @@ function waspOtherType(extensions: FeatureExtensions | undefined): unknown {
 }
 
 /**
- * CoTParser.to_geojson, plus the listed detail elements as `properties.extensions`
+ * CoTParser.to_geojson, with the listed detail elements as `properties.extensions`
  *
  * A WASP `other` marker has no icon path, because ATAK's plugin draws it from icons of its own, so it is given the icon of
  * its type in the WASP iconset
  */
 export async function cotToFeature(cot: CoT, opts?: ToGeoJSONOptions): Promise<CoTFeature> {
-    const feat = await CoTParser.to_geojson(cot, opts);
-
-    const extensions = pick(cot.raw.event.detail as Record<string, unknown> | undefined);
-    if (extensions) {
-        const props = feat.properties as Record<string, unknown>;
-        props.extensions = extensions;
-
-        const icon = props.icon ? undefined : waspOtherIcon(waspOtherType(extensions));
-        if (icon) props.icon = icon;
+    const feat = await CoTParser.to_geojson(cot, { ...opts, extensions: [...EXTENSION_ELEMENTS] });
+    const props = feat.properties as Record<string, unknown>;
+    const extensions = pick(props.extensions as Record<string, unknown> | undefined);
+    if (!extensions) {
+        delete props.extensions;
+        return feat;
     }
-
+    props.extensions = extensions;
+    const icon = props.icon ? undefined : waspOtherIcon(waspOtherType(extensions));
+    if (icon) props.icon = icon;
     return feat;
 }
-
 /**
- * CoTParser.from_geojson, plus the listed elements of `properties.extensions` written back into the detail
+ * CoTParser.from_geojson, with the listed elements of `properties.extensions` written back into the detail
  *
- * from_geojson removes `properties.extensions` from the feature it is given, and callers go on to use that feature (a
- * route sends it back to the browser), so a feature that carries extensions is converted as a copy and the caller's is
- * left as it was. An element node-cot built itself is never replaced. The CoT type is rebuilt from the element where
- * `COT_TYPES` knows how.
+ * Anything else a client put in `extensions`, or an element past the limits, is left out before node-cot sees it, and
+ * node-cot rejects a malformed one with a 400. The CoT type is rebuilt from the element where `COT_TYPES` knows how.
+ *
+ * A feature that carries extensions is converted as a copy, so the caller's feature is left as it was.
  */
 export async function featureToCot(feat: FromGeoJSONInput): Promise<CoT> {
     const given = (feat as { properties?: Record<string, unknown> }).properties?.extensions;
-    if (!isRecord(given)) return CoTParser.from_geojson(feat);
-
+    if (given === undefined) return CoTParser.from_geojson(feat);
     const copy = structuredClone(feat);
     const props = (copy as { properties: Record<string, unknown> }).properties;
-    const extensions = pick(props.extensions as Record<string, unknown>);
-
+    const extensions = pick(isRecord(given) ? props.extensions as Record<string, unknown> : undefined);
+    if (extensions) props.extensions = extensions;
+    else delete props.extensions;
     // The icon of an `other` marker came from cotToFeature. ATAK has none for it, so it is not sent
     if (extensions && props.icon !== undefined && props.icon === waspOtherIcon(waspOtherType(extensions))) {
         delete props.icon;
     }
-
     const cot = await CoTParser.from_geojson(copy);
-
-    if (extensions) {
-        const detail = cot.raw.event.detail as Record<string, unknown>;
-        for (const [name, value] of Object.entries(extensions)) {
-            if (detail[name] === undefined) detail[name] = value;
-
-            const type = COT_TYPES[name]?.(value as Record<string, unknown>);
-            if (type) cot.type(type);
-        }
+    for (const [name, value] of Object.entries(extensions ?? {})) {
+        const type = COT_TYPES[name]?.(value as Record<string, unknown>);
+        if (type) cot.type(type);
     }
-
     return cot;
 }
-
 /**
  * The latest features of a Data Sync, with the listed detail elements kept
  *
- * The same as TAKAPI.Mission.latestFeats, which converts each CoT without options and so cannot keep them.
+ * The same as TAKAPI.Mission.latestFeats, which converts each CoT without options (node-tak 12.41.0) and so cannot keep them.
  */
 export async function missionFeatures(api: TAKAPI, name: string, opts?: MissionOptions): Promise<MissionFeats> {
     const features: MissionFeats['features'] = [];
