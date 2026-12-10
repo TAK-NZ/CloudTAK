@@ -187,7 +187,7 @@ jobs:
 
       # Kept as a normal artifact too, so a run that fails while publishing does not lose the build
       - name: Keep the signed APK
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: android-release-apk
           path: dist/

@@ -69,7 +69,7 @@ jobs:
 
       - name: Keep the build log if it failed
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: ios-build-check-log
           path: ${{ runner.temp }}/xcodebuild.log
