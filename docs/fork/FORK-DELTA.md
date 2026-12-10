@@ -1550,6 +1550,11 @@ stream, which did.
   the two, so a change in node-tak shows up).
 - `from_geojson` removes `properties.extensions` from the feature it is given, so `featureToCot`
   copies the elements first. It writes only listed elements and never replaces one node-cot built.
+- The live conversion (`normalize2525`) replaces the CoT type with a 2525 symbol, so a feature sent
+  back has type `a-f-G` and ATAK's WASP importer, which selects objects by type, ignores it (seen on
+  Test: `a-f-G-wasp-struct` became `10031000000000000000`). `featureToCot` rebuilds the type from the
+  `<wasp>` child (`structure` is `a-f-G-wasp-struct`, `other` is `a-f-G-wasp-other-<yamlCotType>`, and
+  so on, in `COT_TYPES` and `WASP_TYPES`). An element it does not recognise leaves the type alone.
 - The API validates every request and response with Ajv `removeAdditional: 'all'`, so a schema
   without `extensions` strips it. `FeatureWithExtensions` and `InputFeatureWithExtensions` in
   `types.ts` add it, and are used by `FeatureResponse`, the Data Sync features route and the
