@@ -5,8 +5,8 @@ name: iOS TestFlight
 # ios-testflight environment) and only runs from main.
 #
 # Secrets (repository or the ios-testflight environment): ASC_KEY_ID, ASC_ISSUER_ID,
-# ASC_KEY_P8_BASE64 (the App Store Connect API key, base64) and APPLE_TEAM_ID. For push, later:
-# GOOGLE_SERVICE_INFO_PLIST_B64 (the Firebase GoogleService-Info.plist, base64).
+# ASC_KEY_P8_BASE64 (the App Store Connect API key, base64) and APPLE_TEAM_ID. For push:
+# GOOGLE_SERVICE_INFO_PLIST_B64 (the Firebase GoogleService-Info.plist, base64), see below.
 on:
   workflow_dispatch:
     inputs:

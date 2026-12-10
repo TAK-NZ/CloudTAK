@@ -629,12 +629,11 @@ the build number is the run number, which goes up with every run, as TestFlight 
 the upload for 5 to 30 minutes, then the build shows under TestFlight in App Store Connect. Internal testers
 (App Store Connect users, up to 100) get it without Apple review. Untick "Upload" to build and sign only.
 
-**First builds have no entitlements.** The workflow signs with `App-TestFlight.entitlements`, which is empty. The
-full `App.entitlements` (push, associated domains, location push, carrier-constrained and network slicing)
-needs capabilities on the App ID, and some need Apple's approval. Add them to the TestFlight file one at a time
-as each is set up. Push also needs an APNs key in Firebase and `GoogleService-Info.plist`; without the plist the
-Firebase plugin logs a message and push stays off.
-
+**Entitlements in TestFlight builds.** The workflow signs with `App-TestFlight.entitlements`, which only requests
+`aps-environment` (push). The full `App.entitlements` (associated domains, location push, carrier-constrained and
+network slicing) needs capabilities on the App ID, and some need Apple's approval. Add them to the TestFlight file one
+at a time as each is set up. Push needs Push Notifications on the App ID, an APNs key in Firebase and the
+`GOOGLE_SERVICE_INFO_PLIST_B64` secret; without the secret the Firebase plugin logs a message and push stays off.
 **Limits of working without a Mac.** There is no simulator, debugger or Safari Web Inspector (it needs a Mac).
 A bug that only shows on iOS has to be diagnosed from logs and the code. The first runs of a new signing setup
 often need a retry. A short EC2 Mac session is the fallback for something hard, but those hosts bill a
