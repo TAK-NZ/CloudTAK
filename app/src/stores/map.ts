@@ -30,6 +30,7 @@ import { syncPushToken } from '../base/push.ts';
 import { normalizePointType } from '../utils/point-type.ts';
 import { loadCoordinateSystems } from '../utils/coordinateSystems.ts';
 import { WorkerMessageType, LocationState } from '../utils/events.ts';
+import { checkServiceWorkerUpdate } from '../utils/service-worker.ts';
 import type { WorkerMessage, SyncTriggerReason, MissionRenderFeatureBody, ContactOnlineChangeBody } from '../utils/events.ts';
 import Overlay from '../base/overlay-class.ts';
 import OverlayManager from '../base/overlay.ts';
@@ -1424,6 +1425,8 @@ export const useMapStore = defineStore('cloudtak', {
                     map.setProjection(msg.body);
                 } else if (msg.type === WorkerMessageType.Broadcast_State) {
                     useSharingStore().setBroadcast(msg.body.active === true, msg.body.by || null);
+                } else if (msg.type === WorkerMessageType.Version_Change) {
+                    checkServiceWorkerUpdate();
                 } else if (msg.type === WorkerMessageType.Connection_Open) {
                     this.setConnectionOpen(true);
                 } else if (msg.type === WorkerMessageType.Connection_Close) {
@@ -1495,12 +1498,16 @@ export const useMapStore = defineStore('cloudtak', {
             // Keep this device's push registration in sync with token rotations.
             // Store the unsubscribe handle so destroy() can remove the listener.
             if (this._removePushTokenListener) this._removePushTokenListener();
-            this._removePushTokenListener = deviceStore.onMessagingToken((token) => {
+            const syncPush = (token: string | null) => {
                 // A paused device must not re-register for push
                 if (useSharingStore().paused) return;
-                void syncPushToken(token);
-            });
-            if (!useSharingStore().paused) void syncPushToken(deviceStore.getMessagingToken());
+                syncPushToken(token).catch((err: unknown) => {
+                    console.warn('Failed to sync push notification token', err);
+                });
+            };
+
+            this._removePushTokenListener = deviceStore.onMessagingToken(syncPush);
+            syncPush(deviceStore.getMessagingToken());
 
             await this.startLocationWatch();
 
@@ -1585,6 +1592,7 @@ export const useMapStore = defineStore('cloudtak', {
             const init: mapgl.MapOptions = {
                 container: this.container,
                 hash: true,
+                transformRequest: Overlay.transformRequest,
                 attributionControl: {},
                 fadeDuration: 0,
                 zoom: initZoom,

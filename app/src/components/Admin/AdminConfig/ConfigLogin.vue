@@ -1,156 +1,140 @@
 <template>
-    <div>
-        <Teleport
-            defer
-            to='#admin-config-actions'
-        >
-            <TablerIconButton
-                v-if='!edit'
-                title='Edit'
-                @click.stop='edit = true'
+    <ConfigPage
+        v-model:edit='edit'
+        :loading='loading'
+        :err='err'
+        @save='save'
+        @cancel='fetch'
+    >
+        <ConfigGroup label='Branding'>
+            <ConfigField
+                v-model='config["login::name"]'
+                :edit='edit'
+                :icon='IconTypography'
+                title='Login Page Title'
+                description='Name shown at the top of the login page.'
+                placeholder='CloudTAK'
+                empty='CloudTAK'
+            />
+            <ConfigField
+                v-model='config["login::username"]'
+                :edit='edit'
+                :icon='IconUser'
+                title='Username Label'
+                description='Label for the username field on the login page ie: Email, Callsign, etc.'
+            />
+            <ConfigLogo
+                v-model='config["login::logo"]'
+                :edit='edit'
+                title='Login Logo'
+                description='PNG or SVG logo shown on the login page.'
+                input-id='login-logo'
+            />
+            <ConfigField
+                v-model='config["login::brand::enabled"]'
+                :edit='edit'
+                :icon='IconBadge'
+                title='Large Brand Logo'
+                description='Show a large brand logo alongside the login form.'
+                :options='["default", "enabled", "disabled"]'
+                inline
+                width='10rem'
+            />
+            <ConfigLogo
+                v-if='config["login::brand::enabled"] === "enabled"'
+                v-model='config["login::brand::logo"]'
+                :edit='edit'
+                title='Large Brand Logo Image'
+                input-id='login-brand-logo'
+            />
+            <ConfigRow
+                :icon='IconPalette'
+                title='Custom Background'
+                description='Replace the default login page background with a solid colour.'
             >
-                <IconPencil
-                    :size='32'
-                    stroke='1'
+                <TablerToggle
+                    v-model='config["login::background::enabled"]'
+                    :disabled='!edit'
                 />
-            </TablerIconButton>
-            <div
-                v-else
-                class='d-flex gap-1'
+            </ConfigRow>
+            <ConfigField
+                v-if='config["login::background::enabled"]'
+                v-model='config["login::background::color"]'
+                :edit='edit'
+                :icon='IconColorSwatch'
+                title='Background Colour'
+                type='color'
+                inline
+                mono
+            />
+        </ConfigGroup>
+
+        <ConfigGroup label='Links'>
+            <ConfigField
+                v-model='config["login::signup"]'
+                :edit='edit'
+                :icon='IconUserPlus'
+                title='TAK Server Signup Link'
+                description='Where users are sent to request an account.'
+                :error='validateURL(config["login::signup"])'
+                mono
+            />
+            <ConfigField
+                v-model='config["login::forgot"]'
+                :edit='edit'
+                :icon='IconLockQuestion'
+                title='TAK Server Password Reset Link'
+                description='Where users are sent to reset a forgotten password.'
+                :error='validateURL(config["login::forgot"])'
+                mono
+            />
+        </ConfigGroup>
+
+        <ConfigGroup label='Single Sign-On'>
+            <ConfigRow
+                :icon='IconShieldLock'
+                title='SSO / OIDC Configuration'
+                description='Single Sign-On is configured via CDK deployment settings (cloudtak.oidcEnabled and related keys in cdk.json), not here. See docs/OIDC_AUTHENTICATION.md.'
+            />
+        </ConfigGroup>
+        <ConfigGroup label='Passkeys'>
+            <ConfigRow
+                :icon='IconFingerprint'
+                title='Passkey Authentication'
+                description='Let users register and sign in with passkeys.'
             >
-                <TablerIconButton
-                    color='rgba(var(--tblr-primary-rgb), 0.14)'
-                    title='Save'
-                    @click.stop='save'
-                >
-                    <IconDeviceFloppy
-                        :size='32'
-                        color='rgb(var(--tblr-primary-rgb))'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-                <TablerIconButton
-                    title='Cancel'
-                    @click.stop='edit = false; fetch()'
-                >
-                    <IconX
-                        :size='32'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-            </div>
-        </Teleport>
-        <div class='col-lg-12 py-2 px-2'>
-            <TablerLoading v-if='loading' />
-            <template v-else>
-                <TablerAlert
-                    v-if='err'
-                    :err='err'
+                <TablerToggle
+                    v-model='config["passkey::enabled"]'
+                    :disabled='!edit'
                 />
-                <div class='row'>
-                    <div class='col-lg-12'>
-                        <TablerInput
-                            v-model='config["login::name"]'
-                            :disabled='!edit'
-                            label='Login Page Title'
-                            placeholder='CloudTAK'
-                        />
+            </ConfigRow>
+        </ConfigGroup>
 
-                        <TablerInput
-                            v-model='config["login::signup"]'
-                            :disabled='!edit'
-                            :error='validateURL(config["login::signup"])'
-                            label='TAK Server Signup Link'
-                        />
-
-                        <TablerInput
-                            v-model='config["login::forgot"]'
-                            :disabled='!edit'
-                            :error='validateURL(config["login::forgot"])'
-                            label='TAK Server Password Reset Link'
-                        />
-
-                        <TablerInput
-                            v-model='config["login::username"]'
-                            :disabled='!edit'
-                            label='Username Label'
-                            desc='Label for the username field on the login page ie: Email, Callsign, etc.'
-                        />
-
-                        <TablerUploadLogo
-                            v-model='config["login::logo"]'
-                            label='Login Logo'
-                            :disabled='!edit'
-                        />
-
-                        <TablerEnum
-                            v-model='config["login::brand::enabled"]'
-                            :disabled='!edit'
-                            label='Enable Large Brand Logo'
-                            :options='[
-                                "default",
-                                "enabled",
-                                "disabled"
-                            ]'
-                        />
-
-                        <TablerUploadLogo
-                            v-if='config["login::brand::enabled"] === "enabled"'
-                            v-model='config["login::brand::logo"]'
-                            label='Large Brand Logo'
-                            :disabled='!edit'
-                        />
-
-                        <TablerToggle
-                            v-model='config["login::background::enabled"]'
-                            label='Enable Custom Background'
-                            :disabled='!edit'
-                        />
-                        <TablerInput
-                            v-if='config["login::background::enabled"]'
-                            v-model='config["login::background::color"]'
-                            type='color'
-                            label='Background Colour'
-                            :disabled='!edit'
-                        />
-
-                        <TablerInlineAlert
-                            class='mt-3'
-                            title='SSO / OIDC Configuration'
-                            description='Single Sign-On is configured via CDK deployment settings (cloudtak.oidcEnabled and related keys in cdk.json), not here. See docs/OIDC_AUTHENTICATION.md.'
-                            severity='info'
-                        />
-
-                        <TablerToggle
-                            v-model='config["passkey::enabled"]'
-                            class='mt-3'
-                            label='Enable Passkey Authentication'
-                            :disabled='!edit'
-                        />
-
-                        <TablerInput
-                            v-model='config["login::token::expiry"]'
-                            class='mt-3'
-                            type='number'
-                            :min='1'
-                            label='Login Token Lifetime (hours)'
-                            desc='How long a login token is valid before the client must refresh it - default 192 (8 days)'
-                            :disabled='!edit'
-                        />
-
-                        <TablerInput
-                            v-model='config["login::refresh::expiry"]'
-                            type='number'
-                            :min='1'
-                            label='Session Inactivity Timeout (hours)'
-                            desc='A session expires after this long without a refresh - each refresh extends it by this much - default 720 (30 days)'
-                            :disabled='!edit'
-                        />
-                    </div>
-                </div>
-            </template>
-        </div>
-    </div>
+        <ConfigGroup label='Sessions'>
+            <ConfigField
+                v-model='config["login::token::expiry"]'
+                :edit='edit'
+                :icon='IconClock'
+                title='Login Token Lifetime'
+                description='How long a login token is valid before the client must refresh it. Default 192 hours (8 days).'
+                type='number'
+                :min='1'
+                unit='hours'
+                inline
+            />
+            <ConfigField
+                v-model='config["login::refresh::expiry"]'
+                :edit='edit'
+                :icon='IconHourglass'
+                title='Session Inactivity Timeout'
+                description='A session expires after this long without a refresh, and each refresh extends it by this much. Default 720 hours (30 days).'
+                type='number'
+                :min='1'
+                unit='hours'
+                inline
+            />
+        </ConfigGroup>
+    </ConfigPage>
 </template>
 
 <script setup lang="ts">
@@ -158,20 +142,26 @@ import { ref, onMounted } from 'vue';
 import { server } from '../../../std.ts';
 import { validateURL } from '../../../utils/validators.ts';
 import {
-    TablerLoading,
-    TablerInput,
-    TablerEnum,
-    TablerIconButton,
-    TablerAlert,
-    TablerInlineAlert,
     TablerToggle,
-    TablerUploadLogo
 } from '@tak-ps/vue-tabler';
 import {
-    IconPencil,
-    IconDeviceFloppy,
-    IconX,
+    IconTypography,
+    IconUser,
+    IconBadge,
+    IconPalette,
+    IconColorSwatch,
+    IconUserPlus,
+    IconLockQuestion,
+    IconShieldLock,
+    IconFingerprint,
+    IconClock,
+    IconHourglass,
 } from '@tabler/icons-vue';
+import ConfigPage from './util/ConfigPage.vue';
+import ConfigGroup from './util/ConfigGroup.vue';
+import ConfigRow from './util/ConfigRow.vue';
+import ConfigField from './util/ConfigField.vue';
+import ConfigLogo from './util/ConfigLogo.vue';
 
 interface LoginConfig {
     'login::name': string;

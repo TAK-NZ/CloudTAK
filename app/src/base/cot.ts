@@ -848,10 +848,6 @@ export default class COT {
             properties.stale = currentTime.toISOString();
         }
 
-        if (!properties.remarks) {
-            properties.remarks = 'None';
-        }
-
         if (!properties.how && properties.type.startsWith('u-')) {
             properties.how = 'h-g-i-g-o';
         } else if (!properties.how) {

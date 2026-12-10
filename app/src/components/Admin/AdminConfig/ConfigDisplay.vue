@@ -1,102 +1,78 @@
 <template>
-    <div>
-        <Teleport
-            defer
-            to='#admin-config-actions'
+    <ConfigPage
+        v-model:edit='edit'
+        :loading='loading'
+        :err='err'
+        @save='save'
+        @cancel='fetch'
+    >
+        <ConfigGroup
+            label='New User Defaults'
+            description='Default display settings for new users. Existing users are not affected.'
         >
-            <TablerIconButton
-                v-if='!edit'
-                title='Edit'
-                @click.stop='edit = true'
+            <template
+                v-for='key in displayKeys'
+                :key='key'
             >
-                <IconPencil
-                    :size='32'
-                    stroke='1'
-                />
-            </TablerIconButton>
-            <div
-                v-else
-                class='d-flex gap-1'
-            >
-                <TablerIconButton
-                    color='rgba(var(--tblr-primary-rgb), 0.14)'
-                    title='Save'
-                    @click.stop='save'
+                <ConfigRow
+                    v-if='key === "display::coordinate"'
+                    :icon='icons[key]'
+                    :title='labelForKey(key)'
                 >
-                    <IconDeviceFloppy
-                        :size='32'
-                        color='rgb(var(--tblr-primary-rgb))'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-                <TablerIconButton
-                    title='Cancel'
-                    @click.stop='edit = false; fetch()'
-                >
-                    <IconX
-                        :size='32'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-            </div>
-        </Teleport>
-        <div class='col-lg-12 py-2 px-2'>
-            <TablerLoading v-if='loading' />
-            <template v-else>
-                <TablerAlert
-                    v-if='err'
-                    :err='err'
-                />
-                <div class='row'>
-                    <TablerInlineAlert
-                        title='Application Behavior'
-                        description='These are the default display settings for new users. Existing users will not be affected.'
-                    />
-
-                    <div
-                        v-for='key in displayKeys'
-                        :key='key'
-                        class='col-lg-12'
-                    >
+                    <div style='width: 12rem'>
                         <CoordinateFormatSelect
-                            v-if='key === "display::coordinate"'
+                            v-if='edit'
                             v-model='config[key]'
-                            :label='labelForKey(key)'
                             :options='displayOptions[key]'
-                            :disabled='!edit'
                         />
-                        <TablerEnum
+                        <span
                             v-else
-                            v-model='config[key]'
-                            :label='labelForKey(key)'
-                            :options='displayOptions[key]'
-                            :disabled='!edit'
+                            class='fw-bold text-break'
+                            v-text='coordinateName(config[key])'
                         />
                     </div>
-                </div>
+                </ConfigRow>
+                <ConfigField
+                    v-else
+                    v-model='config[key]'
+                    :edit='edit'
+                    :icon='icons[key]'
+                    :title='labelForKey(key)'
+                    :options='displayOptions[key]'
+                    inline
+                    width='12rem'
+                />
             </template>
-        </div>
-    </div>
+        </ConfigGroup>
+    </ConfigPage>
 </template>
 
 <script setup lang="ts">
 import CoordinateFormatSelect from '../../util/CoordinateFormatSelect.vue';
 import { ref, onMounted } from 'vue';
+import type { Component } from 'vue';
 import { server } from '../../../std.ts';
 import { loadCoordinateSystems } from '../../../utils/coordinateSystems.ts';
+import { COORD_MODES } from '../../../utils/coordinateFormat.ts';
 import type { paths } from '@cloudtak/api-types';
 import {
-    TablerLoading,
-    TablerEnum,
-    TablerInlineAlert,
-    TablerIconButton,
-    TablerAlert
-} from '@tak-ps/vue-tabler';
-import {
-    IconPencil,
-    IconDeviceFloppy,
-    IconX,
+    IconClockX,
+    IconRuler2,
+    IconMountain,
+    IconShape,
+    IconGauge,
+    IconWorld,
+    IconZoomIn,
+    IconSunMoon,
+    IconMapPin,
+    IconTextSize,
+    IconRotate,
+    IconRadioactive,
 } from '@tabler/icons-vue';
+import ConfigPage from './util/ConfigPage.vue';
+import ConfigGroup from './util/ConfigGroup.vue';
+import ConfigRow from './util/ConfigRow.vue';
+import ConfigField from './util/ConfigField.vue';
 
 type DisplayKey = 'stale' | 'distance' | 'elevation' | 'area' | 'speed' | 'projection' | 'zoom' | 'style' | 'coordinate' | 'text' | 'icon_rotation' | 'radiation_dose';
 type DisplayConfigKey = `display::${DisplayKey}`;
@@ -122,6 +98,21 @@ const displayKeys: DisplayConfigKey[] = [
     'display::icon_rotation',
     'display::radiation_dose',
 ];
+
+const icons: Record<DisplayConfigKey, Component> = {
+    'display::stale': IconClockX,
+    'display::distance': IconRuler2,
+    'display::elevation': IconMountain,
+    'display::area': IconShape,
+    'display::speed': IconGauge,
+    'display::projection': IconWorld,
+    'display::zoom': IconZoomIn,
+    'display::style': IconSunMoon,
+    'display::coordinate': IconMapPin,
+    'display::text': IconTextSize,
+    'display::icon_rotation': IconRotate,
+    'display::radiation_dose': IconRadioactive,
+};
 
 function createDisplayConfig(): DisplayConfig {
     return {
@@ -157,6 +148,9 @@ function createDisplayOptions(): DisplayOptions {
     };
 }
 
+function coordinateName(value: unknown): string {
+    return COORD_MODES.find((mode) => mode.value === value)?.title ?? String(value);
+}
 function labelForKey(key: DisplayConfigKey): string {
     if (key === 'display::icon_rotation') return 'Rotate Icons with Course';
     if (key === 'display::coordinate') return 'Coordinate Format';

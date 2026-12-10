@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">TAK.NZ</string>
     <string name="title_activity_main">TAK.NZ</string>
+    <string name="share_import">Import to TAK.NZ</string>
     <string name="package_name">nz.tak.app</string>
     <string name="custom_url_scheme">nz.tak.app</string>
     <!-- Status-bar icon for the background location notification (white silhouette, see branding/generate_native_icons.sh) -->

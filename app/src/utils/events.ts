@@ -36,6 +36,7 @@ export enum WorkerMessageType {
     Connection_AuthFailure = 'connection:authfailure',
     Connection_Revoked = 'connection:revoked',
     Broadcast_State = 'broadcast:state',
+    Version_Change = 'version:change',
 
     Session_Logout = 'session:logout',
 
