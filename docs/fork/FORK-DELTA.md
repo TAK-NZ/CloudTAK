@@ -1586,6 +1586,20 @@ stream, which did.
   calling the item's `onClick`. A plugin whose `match` or `onClick` throws is logged and ignored.
 - Only the radial menu of a marker (mode `cot`) has plugin items. The menus of a line, a trail or an empty spot do not.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.radial`.
+## Plugin API: marker tabs
+`app/plugin.ts`, `app/src/stores/modules/cot-tabs.ts`, `app/src/components/CloudTAK/CoTView.vue`,
+`app/src/utils/route-tab.ts`
+- The page of a marker (`/cot/:uid/:tab?`) is reached from the radial menu, a list, a search and a link, and had a fixed
+  Details and Debug tab, so a plugin that understands a marker's data had no place to show it from all of them.
+  `PluginAPI.cotTabs.add({ key, label, icon, component, match, position, default })` adds a tab to the markers `match`
+  accepts (all without it) and `cotTabs.remove(key)` takes it away.
+- `position: 'first'` puts the tab in front of Details, otherwise it goes after Debug. `default: true` opens it when the
+  marker is opened without a tab in the URL, otherwise Details opens. The tab has its own URL, `/cot/<uid>/<key>`.
+- The tab component is drawn in the page's content area and receives `feature`, `{ id, properties }`. A key must be lower
+  case letters, digits and `-`, and `details`, `channels`, `debug` and `appearance` are refused. A plugin whose `match`
+  throws is logged and left out.
+- `useRouteTab` accepts a function for `fallback` so the default tab can depend on the marker. Other callers still pass a string.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.cotTabs`.
 ---
 ## Notes for future syncs
 

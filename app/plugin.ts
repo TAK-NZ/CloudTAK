@@ -9,6 +9,7 @@ import type { MenuItemConfig, MenuBadge, MenuItem } from './src/stores/modules/m
 import type { BottomBarItemConfig } from './src/stores/modules/bottombar.ts';
 import type { ControlConfig, ControlBadge } from './src/stores/modules/controls.ts';
 import { radialItems, type RadialItemConfig, type RadialFeature } from './src/stores/modules/radial.ts';
+import { cotTabs, type CoTTabConfig, type CoTTabFeature } from './src/stores/modules/cot-tabs.ts';
 import { db, type DBFeature, type DBFeatureHistory, FeatureHistorySource } from './src/database.ts';
 import FeatureHistory, { type FeatureHistory_ListOptions } from './src/base/feature-history.ts';
 import ProfileConfig from './src/base/profile.ts';
@@ -28,6 +29,7 @@ const FloatingGeneric = defineAsyncComponent(() => import('./src/components/Clou
 export type { MenuItemConfig, MenuBadge, MenuItem };
 export type { BottomBarItemConfig };
 export type { RadialItemConfig, RadialFeature };
+export type { CoTTabConfig, CoTTabFeature };
 export type { ControlConfig, ControlBadge };
 export type { DBFeature };
 export type { InputFeature };
@@ -216,6 +218,29 @@ export class PluginAPI {
              */
             remove: (key: string) => {
                 mapStore.controls.removeControl(key);
+            }
+        }
+    }
+
+    /**
+     * Manage the tabs on the page of a marker, next to Details and Debug. The page is reached from the radial menu,
+     * a list, a search and a link, so a tab there is the one place a plugin can show its own view of a marker
+     */
+    get cotTabs() {
+        return {
+            /**
+             * Add a tab to the page of the markers it matches, replacing any tab with the same key
+             * @param tab The tab configuration
+             */
+            add: (tab: CoTTabConfig) => {
+                cotTabs.add(tab);
+            },
+            /**
+             * Remove a tab from the page of a marker
+             * @param key The key of the tab to remove
+             */
+            remove: (key: string) => {
+                cotTabs.remove(key);
             }
         }
     }
