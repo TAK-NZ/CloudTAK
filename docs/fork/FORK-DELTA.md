@@ -1478,6 +1478,16 @@ cover at all.
   hides Edit and Delete, which would change or end the running stream). The position report link
   (`shareUrl()` in `components/util/video/protocol.ts`) is RTSPS where the media server offers it,
   then RTSP, HLS and WebRTC; upstream prefers RTSP.
+- **Expired login sessions are removed.** Upstream never deletes a `profile_sessions` row once
+  it can no longer be used (only logout, an admin revoke or deleting the profile does), so
+  Settings > Sessions listed every login ever made. The retention job has a `session` action
+  (`api/stateless/lib/retention/session.ts`, `tasks/retention/src/tasks.ts`) that deletes sessions
+  whose `refresh_expires` is more than 7 days in the past. A session with no `refresh_expires`
+  (from before refresh tokens) counts as expired after its access token lifetime, or a refresh
+  lifetime if longer. It has no `retention::session::enabled` toggle, because nothing in an expired
+  session can be used again; `retention::enabled` still switches the whole job off. The cutoff is
+  `SESSION_GRACE_DAYS` in that file. Both files are upstream's retention framework, so on a sync
+  keep our `session` entries.
 ---
 ## Notes for future syncs
 
