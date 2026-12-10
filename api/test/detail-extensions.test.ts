@@ -11,9 +11,13 @@ import {
     EXTENSION_MAX_DEPTH,
 } from '../common/detail-extensions.js';
 import { FeatureWithExtensions, InputFeatureWithExtensions } from '../common/types.js';
+import { WASP_OTHER_ICONS, WASP_ICONSET, waspOtherIcon } from '../common/wasp-icons.js';
 
 // Shaped like a WASP 5.8.0.1 structure report (values are placeholders)
 const WASP = `<event version="2.0" uid="00000000-0000-4000-8000-000000000001" type="a-f-G-wasp-struct" how="h-e" time="2026-12-09T20:00:00.000Z" start="2026-12-09T20:00:00.000Z" stale="2026-12-10T20:00:00.000Z"><point lat="-41.29" lon="174.78" hae="0" ce="9999999" le="9999999"/><detail><contact callsign="HDS.FRD.001"/><wasp version="3"><structure damageLevel="HEAVY" type="RESIDENTIAL_MULTI" confirmedVictimCount="2" notes="" createdOffline="true"><victims><victim victimState="CONFIRMED"/><victim victimState="POTENTIAL"/></victims></structure></wasp><usericon iconsetpath="771ba1a6-e1b6-475a-ba75-fea523d96e23/WASP Icons/structure_heavy_damage.png"/></detail></event>`;
+
+// A WASP `other` marker as ATAK sends it: no usericon, the plugin draws its own icon
+const OTHER = `<event version="2.0" uid="00000000-0000-4000-8000-000000000003" type="a-f-G-wasp-other-confirmed-bomb" how="h-e" time="2026-12-09T20:00:00.000Z" start="2026-12-09T20:00:00.000Z" stale="2026-12-10T20:00:00.000Z"><point lat="-41.29" lon="174.78" hae="0" ce="9999999" le="9999999"/><detail><contact callsign="CB.FRD.001"/><wasp version="3"><other yamlCotType="confirmed-bomb" subtype="null" notes="" hazards=""/></wasp></detail></event>`;
 
 const PLAIN = `<event version="2.0" uid="00000000-0000-4000-8000-000000000002" type="a-f-G-U-C" how="m-g" time="2026-12-09T20:00:00.000Z" start="2026-12-09T20:00:00.000Z" stale="2026-12-09T20:10:00.000Z"><point lat="-41.29" lon="174.78" hae="0" ce="9999999" le="9999999"/><detail><contact callsign="PLAIN"/></detail></event>`;
 
@@ -188,4 +192,59 @@ test('schemas - extensions survive the API validation that strips unknown proper
     const stripped = structuredClone(feat);
     ajv.compile(Feature.Feature)(stripped);
     assert.equal(stripped.properties.extensions, undefined);
+});
+
+test('cotToFeature - an other marker with no icon path gets the icon of its type', async () => {
+    const feat = await cotToFeature(CoTParser.from_xml(OTHER));
+
+    assert.equal(props(feat).icon, `${WASP_ICONSET}:Bombs/bomb confirmed`);
+});
+
+test('cotToFeature - an icon the marker already has is kept, and other objects get none of the other icons', async () => {
+    const withIcon = CoTParser.from_xml(OTHER);
+    detail(withIcon).usericon = { _attributes: { iconsetpath: 'uid/set/own.png' } };
+    const own = props(await CoTParser.to_geojson(withIcon)).icon;
+    assert.ok(own);
+    assert.equal(props(await cotToFeature(withIcon)).icon, own);
+
+    const structure = CoTParser.from_xml(WASP);
+    assert.equal(props(await cotToFeature(structure)).icon, props(await CoTParser.to_geojson(structure)).icon);
+});
+
+test('cotToFeature - an other marker of an unknown type gets no icon', async () => {
+    const cot = CoTParser.from_xml(OTHER);
+    detail(cot).wasp.other._attributes.yamlCotType = 'not-a-type';
+    assert.equal(props(await cotToFeature(cot)).icon, undefined);
+
+    detail(cot).wasp.other._attributes.yamlCotType = '__proto__';
+    assert.equal(props(await cotToFeature(cot)).icon, undefined);
+});
+
+test('featureToCot - the icon given to an other marker is not sent back, one a user chose is', async () => {
+    const feat = JSON.parse(JSON.stringify(await cotToFeature(CoTParser.from_xml(OTHER))));
+    assert.ok(props(feat).icon);
+    assert.equal(detail(await featureToCot(structuredClone(feat))).usericon, undefined);
+
+    props(feat).icon = `${WASP_ICONSET}:Geo-Ops/Aerial Ignition`;
+    assert.ok(detail(await featureToCot(structuredClone(feat))).usericon, 'a different icon stays');
+});
+
+test('featureToCot - leaves the feature it is given as it was', async () => {
+    const feat = JSON.parse(JSON.stringify(await cotToFeature(CoTParser.from_xml(WASP))));
+    const before = JSON.stringify(feat);
+
+    await featureToCot(feat);
+
+    assert.equal(JSON.stringify(feat), before);
+});
+
+test('the other icon table covers every type once and is built only from plain names', () => {
+    const entries = Object.entries(WASP_OTHER_ICONS);
+    assert.equal(entries.length, 133);
+    for (const [type, path] of entries) {
+        assert.match(type, /^[a-z0-9]+(-[a-z0-9]+)*$/, type);
+        assert.ok(path.includes('/') && !path.endsWith('.png'), path);
+    }
+    assert.equal(waspOtherIcon(42), undefined);
+    assert.equal(waspOtherIcon('constructor'), undefined);
 });

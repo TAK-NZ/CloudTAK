@@ -1555,6 +1555,13 @@ stream, which did.
   Test: `a-f-G-wasp-struct` became `10031000000000000000`). `featureToCot` rebuilds the type from the
   `<wasp>` child (`structure` is `a-f-G-wasp-struct`, `other` is `a-f-G-wasp-other-<yamlCotType>`, and
   so on, in `COT_TYPES` and `WASP_TYPES`). An element it does not recognise leaves the type alone.
+- ATAK's WASP plugin draws the icon of an `other` marker itself and writes no icon path for it, and CloudTAK finds an icon
+  only through that path (it does not use an iconset's `type2525b`). `cotToFeature` gives such a marker the icon of its
+  `yamlCotType` in the WASP iconset (`WASP_OTHER_ICONS` in `wasp-icons.ts`, 133 types, named `<folder>/<icon>` as the
+  iconset import names them). The icons have to be in the iconset imported on the server. `featureToCot` does not send that
+  icon back, so ATAK's own choice is not changed.
+- `featureToCot` converts a copy of a feature that carries extensions. `from_geojson` removes `properties.extensions` from
+  what it is given, and a route that sends the feature back to the browser afterwards would have lost it.
 - The API validates every request and response with Ajv `removeAdditional: 'all'`, so a schema
   without `extensions` strips it. `FeatureWithExtensions` and `InputFeatureWithExtensions` in
   `types.ts` add it, and are used by `FeatureResponse`, the Data Sync features route and the
