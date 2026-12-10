@@ -111,7 +111,8 @@ Tabler Icons
 The remaining interface icons come from Tabler Icons via the @tabler/icons-vue
 package, under the MIT License. See that package's own license file in the
 dependency tree. Two of the derived drawing tool icons above incorporate Tabler
-artwork under those terms.
+artwork under those terms. So does the Android push notification icon
+(branding/logo/notification-bell.svg, the Tabler "bell").
 
 
 Noto Sans
