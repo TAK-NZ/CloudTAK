@@ -1528,45 +1528,45 @@ stream, which did.
   this entry when the TAK Server adds Mission Package CoTs to the Data Sync again.
 
 ## Detail extensions (WASP)
-`api/common/detail-extensions.ts`, `api/common/types.ts`, `api/stateful/lib/connection-pool.ts`,
+`api/common/detail-extensions.ts`, `api/common/wasp-icons.ts`, `api/stateful/lib/connection-pool.ts`,
 `api/stateful/lib/connection-web.ts`, `api/stateless/routes/profile-features.ts`,
-`api/stateless/routes/marti-mission.ts`, `api/stateless/lib/mission-package.ts`,
+`api/stateless/routes/marti-mission.ts`, `api/stateless/routes/connection-layer-cot.ts`,
+`api/stateless/routes/connection-submit.ts`, `api/stateless/lib/mission-package.ts`,
 `api/test/detail-extensions.test.ts`
-- node-cot's `to_geojson` drops every `<detail>` child it has no handler for, and `from_geojson`
-  cannot write one back, so the data of an ATAK plugin such as WASP (`<wasp version="3">`) never reaches
-  a CloudTAK plugin and is lost when CloudTAK resends the marker. Tracked upstream as
-  [node-cot#144](https://github.com/dfpc-coe/node-cot/issues/144). **Remove this change when node-cot
-  ships it**, and set its option at the call sites instead.
-- `detail-extensions.ts` carries the elements in `EXTENSION_ELEMENTS` (only `wasp`) as
-  `properties.extensions`, in the compact shape node-cot holds in `cot.raw.event.detail`
-  (`_attributes`, child elements, `_text`), which is the shape #144 proposes. An element is carried
-  only if it is a plain object, at most `EXTENSION_MAX_LENGTH` characters when serialized and
-  `EXTENSION_MAX_DEPTH` deep. Attributes keep node-cot's types, so `true` and `false` are booleans and
-  the rest are strings.
-- Three functions replace direct `CoTParser` calls: `cotToFeature` (live conversion in
-  `ConnectionPool.encode`, so once per CoT), `featureToCot` (the browser WebSocket path, saving a
-  profile feature, submitting features to a Data Sync) and `missionFeatures` (a copy of node-tak's
-  `Mission.latestFeats`, which converts without options so it cannot keep the elements; the test compares
-  the two, so a change in node-tak shows up).
-- `from_geojson` removes `properties.extensions` from the feature it is given, so `featureToCot`
-  copies the elements first. It writes only listed elements and never replaces one node-cot built.
-- The live conversion (`normalize2525`) replaces the CoT type with a 2525 symbol, so a feature sent
-  back has type `a-f-G` and ATAK's WASP importer, which selects objects by type, ignores it (seen on
-  Test: `a-f-G-wasp-struct` became `10031000000000000000`). `featureToCot` rebuilds the type from the
-  `<wasp>` child (`structure` is `a-f-G-wasp-struct`, `other` is `a-f-G-wasp-other-<yamlCotType>`, and
-  so on, in `COT_TYPES` and `WASP_TYPES`). An element it does not recognise leaves the type alone.
-- ATAK's WASP plugin draws the icon of an `other` marker itself and writes no icon path for it, and CloudTAK finds an icon
-  only through that path (it does not use an iconset's `type2525b`). `cotToFeature` gives such a marker the icon of its
-  `yamlCotType` in the WASP iconset (`WASP_OTHER_ICONS` in `wasp-icons.ts`, 133 types, named `<folder>/<icon>` as the
-  iconset import names them). The icons have to be in the iconset imported on the server. `featureToCot` does not send that
-  icon back, so ATAK's own choice is not changed.
-- `featureToCot` converts a copy of a feature that carries extensions. `from_geojson` removes `properties.extensions` from
-  what it is given, and a route that sends the feature back to the browser afterwards would have lost it.
-- The API validates every request and response with Ajv `removeAdditional: 'all'`, so a schema
-  without `extensions` strips it. `FeatureWithExtensions` and `InputFeatureWithExtensions` in
-  `types.ts` add it, and are used by `FeatureResponse`, the Data Sync features route and the
-  Data Sync submit route. Other routes that return `Feature.Feature` still strip it.
-- Not covered: features archived from an ETL connection (`archiveCots`), ETL layers, `connection-submit.ts`
+- node-cot 14.64.0 ([node-cot#144](https://github.com/dfpc-coe/node-cot/issues/144), PR #149) carries `<detail>`
+  elements it has no handler for through GeoJSON as `properties.extensions`, in the compact shape of
+  `cot.raw.event.detail` (`_attributes`, child elements, `_text`; `true` and `false` are booleans, the rest strings).
+  `to_geojson(cot, { extensions: [names] })` reads them. `from_geojson` writes them back with no option, rejects a
+  malformed element with a 400 and never replaces an element node-cot models itself. Its `Feature.Properties` and
+  `Feature.InputProperties` schemas have `extensions`, so request and response validation no longer strips it.
+  `@tak-ps/node-cot` is `^14.64.0` in `api/` (the app and `tasks/events` do not use it).
+- What the fork still adds is policy and WASP specifics, in `detail-extensions.ts`:
+  - node-cot has no allow-list or size limit, and writes whatever a client sends. `EXTENSION_ELEMENTS` (only `wasp`) is
+    applied in both directions, and an element is carried only if it is a plain object, at most `EXTENSION_MAX_LENGTH`
+    characters when serialized and `EXTENSION_MAX_DEPTH` deep.
+  - Three functions replace direct `CoTParser` calls: `cotToFeature` (live conversion in `ConnectionPool.encode`, so
+    once per CoT), `featureToCot` (the browser WebSocket path, saving a profile feature, submitting features to a Data
+    Sync or through an ETL layer or connection) and `missionFeatures` (a copy of node-tak's `Mission.latestFeats`, which
+    converts without options so it cannot pass `extensions`; the test compares the two, so a change in node-tak shows up).
+    A call that bypasses `featureToCot` and passes client features to `CoTParser.from_geojson` skips the allow-list. The
+    callers that do so now (`connection-config.ts` for Cesium entities, `profile-location.ts`) build the feature on the
+    server.
+  - The live conversion (`normalize2525`) replaces the CoT type with a 2525 symbol, so a feature sent
+    back has type `a-f-G` and ATAK's WASP importer, which selects objects by type, ignores it (seen on
+    Test: `a-f-G-wasp-struct` became `10031000000000000000`). `featureToCot` rebuilds the type from the
+    `<wasp>` child (`structure` is `a-f-G-wasp-struct`, `other` is `a-f-G-wasp-other-<yamlCotType>`, and
+    so on, in `COT_TYPES` and `WASP_TYPES`). An element it does not recognise leaves the type alone.
+  - ATAK's WASP plugin draws the icon of an `other` marker itself and writes no icon path for it, and CloudTAK finds an icon
+    only through that path (it does not use an iconset's `type2525b`). `cotToFeature` gives such a marker the icon of its
+    `yamlCotType` in the WASP iconset (`WASP_OTHER_ICONS` in `wasp-icons.ts`, 133 types, named `<folder>/<icon>` as the
+    iconset import names them). The icons have to be in the iconset imported on the server. `featureToCot` does not send that
+    icon back, so ATAK's own choice is not changed.
+  - `featureToCot` converts a copy of a feature that carries extensions, so the icon removal does not change the caller's.
+- Before 14.64.0 the fork did the carrying itself and added `FeatureWithExtensions` and `InputFeatureWithExtensions` to
+  `common/types.ts` so Ajv (`removeAdditional: 'all'`) kept the property. Both are gone, and `marti-mission.ts` and
+  `FeatureResponse` use `Feature.Feature` and `Feature.InputFeature` again, as upstream does.
+- Routes that return `Feature.Feature` now return `extensions` where a stored feature has it.
+- Not covered: features archived from an ETL connection (`archiveCots`), ETL layers' own conversions (`etl-events.ts`)
   and exports to KML or other formats.
 - `api/derived-types.d.ts` was not regenerated for the new optional `extensions` property.
 ---
