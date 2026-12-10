@@ -89,4 +89,11 @@ export const tasks: RetentionTask[] = [{
     run: async (): Promise<RetentionTaskResult> => {
         return await postRetention('event');
     },
+}, {
+    // No enabled(): login sessions that can no longer be used are always removed (retention::enabled
+    // still switches the whole job off)
+    name: 'session',
+    run: async (): Promise<RetentionTaskResult> => {
+        return await postRetention('session');
+    },
 }];
