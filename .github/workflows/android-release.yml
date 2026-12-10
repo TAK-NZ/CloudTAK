@@ -90,6 +90,13 @@ jobs:
           echo "Plugins installed in app/plugins:"
           ls ../app/plugins
 
+      # Maven Central answers GitHub's hosted runners with 429 Too Many Requests, which fails a build
+      # that has no Gradle cache (the cache key changes with every version bump). The init script
+      # points the build at Google's mirror of Central, as android-build-check.yml does
+      - name: Use a mirror of Maven Central
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/gradle/ci-init.gradle ~/.gradle/init.d/ci-init.gradle
       - name: Install dependencies
         working-directory: app
         run: npm ci
