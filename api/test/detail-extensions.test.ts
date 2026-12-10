@@ -91,6 +91,59 @@ test('featureToCot - only listed elements are written, and never over one node-c
     assert.ok(detail(cot).wasp);
 });
 
+// As the live path delivers a WASP marker: the CoT type is replaced by a 2525 symbol (seen on Test)
+async function symbolFeature() {
+    const wire = JSON.parse(JSON.stringify(await cotToFeature(CoTParser.from_xml(WASP))));
+    wire.properties.type = '10031000000000000000';
+    wire.properties.milicon = { id: '10031000000000000000' };
+    return wire;
+}
+
+test('featureToCot - a feature typed with a 2525 number gets its CoT type back from the element', async () => {
+    const wire = await symbolFeature();
+    assert.equal((await CoTParser.from_geojson(structuredClone(wire))).type(), 'a-f-G', 'node-cot alone loses the type');
+
+    const cot = await featureToCot(wire);
+
+    assert.equal(cot.type(), 'a-f-G-wasp-struct');
+    assert.match(CoTParser.to_xml(cot), /type="a-f-G-wasp-struct"/);
+});
+
+test('featureToCot - each WASP object gets the type ATAK selects it by', async () => {
+    const expected: Record<string, string> = {
+        structure: 'a-f-G-wasp-struct', victim: 'a-f-G-wasp-vic', hazard: 'a-f-G-wasp-haz', vehicle: 'a-f-G-E-V-wasp-veh',
+        shelter: 'a-f-G-wasp-shelter', helicopter: 'a-f-G-wasp-helicopter', flood: 'a-f-G-wasp-flood', extra: 'a-f-G-wasp-extra',
+        targeted_search: 'a-f-G-wasp-targeted-search',
+    };
+
+    for (const [element, type] of Object.entries(expected)) {
+        const wire = await symbolFeature();
+        wire.properties.extensions.wasp = { _attributes: { version: '3' }, [element]: { _attributes: {} } };
+        assert.equal((await featureToCot(wire)).type(), type, element);
+    }
+
+    const other = await symbolFeature();
+    other.properties.extensions.wasp = { _attributes: { version: '3' }, other: { _attributes: { yamlCotType: 'confirmed-weapon' } } };
+    assert.equal((await featureToCot(other)).type(), 'a-f-G-wasp-other-confirmed-weapon');
+});
+
+test('featureToCot - the type is left alone when the element does not say what it is', async () => {
+    const make = async (wasp: unknown) => {
+        const wire = await symbolFeature();
+        wire.properties.extensions.wasp = wasp;
+        return featureToCot(wire);
+    };
+
+    const unknown = await make({ _attributes: { version: '3' }, mystery: { _attributes: {} } });
+    assert.equal(unknown.type(), 'a-f-G');
+
+    // a yamlCotType that could change the type into something else is not used
+    for (const kind of ['', 'A-B', '../x', 'a b', 'a-', '-a', 'a--b']) {
+        const cot = await make({ _attributes: { version: '3' }, other: { _attributes: { yamlCotType: kind } } });
+        assert.equal(cot.type(), 'a-f-G', JSON.stringify(kind));
+    }
+});
+
 test('featureToCot - rejects an oversized or non-object element', async () => {
     const wire = JSON.parse(JSON.stringify(await cotToFeature(CoTParser.from_xml(WASP))));
     wire.properties.extensions.wasp = 'not an object';

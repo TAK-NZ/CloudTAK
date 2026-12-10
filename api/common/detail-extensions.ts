@@ -24,6 +24,43 @@ export const EXTENSION_MAX_LENGTH = 16 * 1024;
 /** Deepest nesting of one element. XML serialization recurses, so this bounds the work */
 export const EXTENSION_MAX_DEPTH = 10;
 
+/**
+ * The live conversion replaces a CoT's type with a 2525 symbol (`normalize2525`), so by the time a
+ * feature is sent back its type is `a-f-G` and the original is gone. A receiving plugin selects its
+ * objects by CoT type, so for the elements below the type is rebuilt from the element itself.
+ */
+const COT_TYPES: Record<string, (element: Record<string, unknown>) => string | undefined> = {
+    wasp: waspCotType,
+};
+
+const WASP_TYPES: Record<string, string> = {
+    structure: 'a-f-G-wasp-struct',
+    victim: 'a-f-G-wasp-vic',
+    hazard: 'a-f-G-wasp-haz',
+    vehicle: 'a-f-G-E-V-wasp-veh',
+    shelter: 'a-f-G-wasp-shelter',
+    helicopter: 'a-f-G-wasp-helicopter',
+    flood: 'a-f-G-wasp-flood',
+    extra: 'a-f-G-wasp-extra',
+    targeted_search: 'a-f-G-wasp-targeted-search',
+};
+
+/** The CoT type of a `<wasp version="3">` element, named by the object it holds */
+function waspCotType(wasp: Record<string, unknown>): string | undefined {
+    for (const [name, type] of Object.entries(WASP_TYPES)) {
+        if (isRecord(wasp[name])) return type;
+    }
+
+    // `other` objects carry their kind: a-f-G-wasp-other-<yamlCotType>
+    const other = wasp.other;
+    if (isRecord(other) && isRecord(other._attributes)) {
+        const kind = other._attributes.yamlCotType;
+        if (typeof kind === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(kind)) return `a-f-G-wasp-other-${kind}`;
+    }
+
+    return undefined;
+}
+
 export type FeatureExtensions = Record<string, unknown>;
 
 type CoTFeature = Awaited<ReturnType<typeof CoTParser.to_geojson>>;
@@ -80,7 +117,8 @@ export async function cotToFeature(cot: CoT, opts?: ToGeoJSONOptions): Promise<C
  * CoTParser.from_geojson, plus the listed elements of `properties.extensions` written back into the detail
  *
  * from_geojson removes `properties.extensions` from the feature it is given, so the elements are
- * copied first. An element node-cot built itself is never replaced.
+ * copied first. An element node-cot built itself is never replaced. The CoT type is rebuilt from the
+ * element where `COT_TYPES` knows how.
  */
 export async function featureToCot(feat: FromGeoJSONInput): Promise<CoT> {
     const props = (feat as { properties?: Record<string, unknown> }).properties;
@@ -94,6 +132,9 @@ export async function featureToCot(feat: FromGeoJSONInput): Promise<CoT> {
         const detail = cot.raw.event.detail as Record<string, unknown>;
         for (const [name, value] of Object.entries(extensions)) {
             if (detail[name] === undefined) detail[name] = value;
+
+            const type = COT_TYPES[name]?.(value as Record<string, unknown>);
+            if (type) cot.type(type);
         }
     }
 
