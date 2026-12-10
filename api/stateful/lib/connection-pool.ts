@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import TAK, { TAKAPI, CoTCache } from '@tak-ps/node-tak';
 import CoT, { CoTParser } from '@tak-ps/node-cot';
+import { cotToFeature } from '../../common/detail-extensions.js';
 import type ConnectionConfig from '../../common/connection-config.js';
 import { MachineConnConfig, ProfileConnConfig, AdminConnConfig, isCoreEntitySubmitter } from '../../common/connection-config.js';
 import { ChatMessageStatus, WebSocket_Event } from '../../common/enums.js';
@@ -222,7 +223,7 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
         let encoded = this.encoded.get(cot);
 
         if (!encoded) {
-            encoded = CoTParser.to_geojson(cot, {
+            encoded = cotToFeature(cot, {
                 normalize2525: true,
             }).then(feat => new EncodedCoT(feat));
 

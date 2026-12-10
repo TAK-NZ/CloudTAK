@@ -13,6 +13,7 @@ import S3 from '../../common/aws/s3.js';
 import stream2buffer from './stream.js';
 import { profileUid } from '../../common/control/takserver.js';
 import type { HubClient } from '../../common/hub/index.js';
+import { featureToCot } from '../../common/detail-extensions.js';
 
 // TAK Server hands CoTs to its async messaging pipeline before responding,
 // so mission membership is only visible on a subsequent read of the mission
@@ -49,7 +50,7 @@ export async function resolveFeatures(
     const attachmentMap: Map<string, string> = new Map();
 
     for (const feat of features) {
-        const cot = await CoTParser.from_geojson(feat);
+        const cot = await featureToCot(feat);
         cots.push(cot);
 
         for (const hash of feat.properties.attachments || []) {

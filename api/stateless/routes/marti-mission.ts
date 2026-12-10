@@ -5,13 +5,13 @@ import { Busboy } from '@fastify/busboy';
 import qr from 'qr-image';
 import tokml from 'tokml';
 import Schema from '@openaddresses/batch-schema';
-import { Feature } from '@tak-ps/node-cot';
 import S3 from '../../common/aws/s3.js';
 import Err from '@openaddresses/batch-error';
 import Auth, { AuthResourceAccess } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import MissionPackage, { resolveFeatures } from '../lib/mission-package.js';
-import { GenericMartiResponse, StandardResponse } from '../../common/types.js';
+import { GenericMartiResponse, StandardResponse, FeatureWithExtensions, InputFeatureWithExtensions } from '../../common/types.js';
+import { missionFeatures } from '../../common/detail-extensions.js';
 import * as Default from '../lib/constants.js';
 import {
     MissionRole,
@@ -82,7 +82,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Helper API to get latest CoTs',
         res: Type.Object({
             type: Type.String(),
-            features: Type.Array(Feature.Feature),
+            features: Type.Array(FeatureWithExtensions),
             invalid: Type.Array(Type.Object({
                 id: Type.Optional(Type.String()),
                 callsign: Type.Optional(Type.String()),
@@ -94,7 +94,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const { api, opts } = await missionControl.scoped(req, req.params.guid);
 
-            const feats = await api.Mission.latestFeats(req.params.guid, opts);
+            const feats = await missionFeatures(api, req.params.guid, opts);
 
             res.json({
                 type: 'FeatureCollection',
@@ -134,7 +134,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             every feature is in the Mission
         `,
         body: Type.Object({
-            features: Type.Array(Feature.InputFeature, { minItems: 1, maxItems: Default.MissionCotSubmitMax }),
+            features: Type.Array(InputFeatureWithExtensions, { minItems: 1, maxItems: Default.MissionCotSubmitMax }),
         }),
         res: Type.Object({
             status: Type.Integer(),
@@ -482,7 +482,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 const fc = {
                     type: 'FeatureCollection',
-                    features: (await api.Mission.latestFeats(req.params.guid, opts)).features,
+                    features: (await missionFeatures(api, req.params.guid, opts)).features,
                 };
 
                 if (req.query.format === 'geojson') {

@@ -1,5 +1,5 @@
 import { Type, Static } from '@sinclair/typebox';
-import { CoTParser } from '@tak-ps/node-cot';
+import { featureToCot } from '../../common/detail-extensions.js';
 import tokml from 'tokml';
 import { coordEach } from '@turf/meta';
 import { GenerateUpsert } from '@openaddresses/batch-generic';
@@ -252,7 +252,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 await config.hub.submitCots({
                     ...hubOpts,
-                    cots: [await CoTParser.from_geojson(req.body)],
+                    cots: [await featureToCot(req.body)],
                 });
 
                 res.json(req.body);
@@ -285,7 +285,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.query.submit || req.query.broadcast) {
                 await config.hub.submitCots({
                     ...hubOpts,
-                    cots: [await CoTParser.from_geojson(feat)],
+                    cots: [await featureToCot(feat)],
                 });
             }
 
