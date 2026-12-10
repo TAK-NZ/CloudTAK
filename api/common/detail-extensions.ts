@@ -18,8 +18,11 @@ import { waspOtherIcon } from './wasp-icons.js';
 /** Detail element names that are carried. Anything not listed is ignored in both directions */
 export const EXTENSION_ELEMENTS: readonly string[] = ['wasp'];
 
-/** Largest serialized size of one element, in characters. A larger one is skipped rather than truncated */
-export const EXTENSION_MAX_LENGTH = 16 * 1024;
+/**
+ * Largest serialized size of one element, in characters. A larger one is skipped rather than truncated. A WASP structure
+ * with 60 victims is about 30 KB, so this leaves room for several hundred
+ */
+export const EXTENSION_MAX_LENGTH = 128 * 1024;
 
 /** Deepest nesting of one element. XML serialization recurses, so this bounds the work */
 export const EXTENSION_MAX_DEPTH = 10;

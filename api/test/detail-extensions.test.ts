@@ -164,6 +164,18 @@ test('featureToCot - rejects an oversized or non-object element', async () => {
     assert.equal(detail(await featureToCot(wire)).wasp, undefined);
 });
 
+test('a structure with many victims is carried and sent back whole', async () => {
+    const wire = JSON.parse(JSON.stringify(await cotToFeature(CoTParser.from_xml(WASP))));
+    const victims = Array.from({ length: 80 }, (_, i) => ({ _attributes: { victimState: 'CONFIRMED', callsign: `CV.FRD.${i}`, notes: 'x'.repeat(200) } }));
+    wire.properties.extensions.wasp.structure.victims = { victim: victims };
+    assert.ok(JSON.stringify(wire.properties.extensions.wasp).length > 16 * 1024);
+    const cot = await featureToCot(wire);
+    assert.equal(detail(cot).wasp.structure.victims.victim.length, 80);
+    const xml = `<events>${CoTParser.to_xml(cot)}</events>`;
+    const back = await cotToFeature(CoTParser.from_xml(CoTParser.to_xml(cot)));
+    assert.equal(wasp(back).structure.victims.victim.length, 80);
+    assert.ok(xml.includes('CV.FRD.79'));
+});
 test('missionFeatures - matches TAKAPI.Mission.latestFeats and adds the detail', async () => {
     const doc = `<events>${WASP}${PLAIN}</events>`;
     const api = { Mission: { latestCots: async () => doc } } as unknown as TAKAPI;

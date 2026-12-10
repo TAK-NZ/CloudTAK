@@ -1543,7 +1543,7 @@ stream, which did.
 - What the fork still adds is policy and WASP specifics, in `detail-extensions.ts`:
   - node-cot has no allow-list or size limit, and writes whatever a client sends. `EXTENSION_ELEMENTS` (only `wasp`) is
     applied in both directions, and an element is carried only if it is a plain object, at most `EXTENSION_MAX_LENGTH`
-    characters when serialized and `EXTENSION_MAX_DEPTH` deep.
+    characters when serialized (128 KB, enough for a structure with several hundred victims; 16 KB dropped one with 30) and `EXTENSION_MAX_DEPTH` deep.
   - Three functions replace direct `CoTParser` calls: `cotToFeature` (live conversion in `ConnectionPool.encode`, so
     once per CoT), `featureToCot` (the browser WebSocket path, saving a profile feature, submitting features to a Data
     Sync or through an ETL layer or connection) and `missionFeatures` (a copy of node-tak's `Mission.latestFeats`, which
