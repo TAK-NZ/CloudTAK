@@ -1527,6 +1527,37 @@ stream, which did.
 - On a sync: if upstream changes `mission-package.ts` or the two routes, keep the stream write. Drop
   this entry when the TAK Server adds Mission Package CoTs to the Data Sync again.
 
+## Detail extensions (WASP)
+`api/common/detail-extensions.ts`, `api/common/types.ts`, `api/stateful/lib/connection-pool.ts`,
+`api/stateful/lib/connection-web.ts`, `api/stateless/routes/profile-features.ts`,
+`api/stateless/routes/marti-mission.ts`, `api/stateless/lib/mission-package.ts`,
+`api/test/detail-extensions.test.ts`
+- node-cot's `to_geojson` drops every `<detail>` child it has no handler for, and `from_geojson`
+  cannot write one back, so the data of an ATAK plugin such as WASP (`<wasp version="3">`) never reaches
+  a CloudTAK plugin and is lost when CloudTAK resends the marker. Tracked upstream as
+  [node-cot#144](https://github.com/dfpc-coe/node-cot/issues/144). **Remove this change when node-cot
+  ships it**, and set its option at the call sites instead.
+- `detail-extensions.ts` carries the elements in `EXTENSION_ELEMENTS` (only `wasp`) as
+  `properties.extensions`, in the compact shape node-cot holds in `cot.raw.event.detail`
+  (`_attributes`, child elements, `_text`), which is the shape #144 proposes. An element is carried
+  only if it is a plain object, at most `EXTENSION_MAX_LENGTH` characters when serialized and
+  `EXTENSION_MAX_DEPTH` deep. Attributes keep node-cot's types, so `true` and `false` are booleans and
+  the rest are strings.
+- Three functions replace direct `CoTParser` calls: `cotToFeature` (live conversion in
+  `ConnectionPool.encode`, so once per CoT), `featureToCot` (the browser WebSocket path, saving a
+  profile feature, submitting features to a Data Sync) and `missionFeatures` (a copy of node-tak's
+  `Mission.latestFeats`, which converts without options so it cannot keep the elements; the test compares
+  the two, so a change in node-tak shows up).
+- `from_geojson` removes `properties.extensions` from the feature it is given, so `featureToCot`
+  copies the elements first. It writes only listed elements and never replaces one node-cot built.
+- The API validates every request and response with Ajv `removeAdditional: 'all'`, so a schema
+  without `extensions` strips it. `FeatureWithExtensions` and `InputFeatureWithExtensions` in
+  `types.ts` add it, and are used by `FeatureResponse`, the Data Sync features route and the
+  Data Sync submit route. Other routes that return `Feature.Feature` still strip it.
+- Not covered: features archived from an ETL connection (`archiveCots`), ETL layers, `connection-submit.ts`
+  and exports to KML or other formats.
+- `api/derived-types.d.ts` was not regenerated for the new optional `extensions` property.
+---
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit
