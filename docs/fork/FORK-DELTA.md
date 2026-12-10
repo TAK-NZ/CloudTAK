@@ -1563,6 +1563,17 @@ stream, which did.
   and exports to KML or other formats.
 - `api/derived-types.d.ts` was not regenerated for the new optional `extensions` property.
 ---
+## Plugin API: Data Sync features
+`app/plugin.ts`, `app/src/utils/plugin-features.ts`
+- The features of the Data Syncs the user is subscribed to are stored in `db.subscription_feature`, apart from
+  the features received live in `db.feature`, and `PluginAPI.feature` read only the second table. A marker that
+  ATAK's Data Sync plugin files in a Data Sync therefore left a plugin's list the moment it was updated.
+- `feature.list`, `feature.stream` and `feature.streamOne` take `missions: true` to read both. It is opt-in so other
+  plugins keep their behaviour. A feature held in both appears once, as the copy reported most recently (the CoT's
+  own `time`), and the Data Sync copy on a tie. Deleted Data Sync rows are left out. Merge logic is in
+  `plugin-features.ts`.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types the option itself. A host without it ignores it.
+---
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit

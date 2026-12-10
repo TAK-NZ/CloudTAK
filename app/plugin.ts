@@ -19,6 +19,7 @@ import * as mapgl from 'maplibre-gl';
 import { std, stdurl, server } from './src/std.ts';
 import type { InputFeature } from './src/types.ts';
 import { OriginMode } from './src/base/cot.ts';
+import { mergeFeatures } from './src/utils/plugin-features.ts';
 import { hasPath } from './src/router.ts';
 
 const FloatingGeneric = defineAsyncComponent(() => import('./src/components/CloudTAK/util/FloatingGeneric.vue'));
@@ -256,15 +257,20 @@ export class PluginAPI {
         return {
             /**
              * List features from the local database
-             * @param opts Filter options
+             * @param opts.filter   Filter options
+             * @param opts.missions Also include the features of the Data Syncs the user is subscribed to. They are
+             *                      stored apart from the features received live. A feature held in both is returned once
              */
-            list: (opts: {
+            list: async (opts: {
                 filter?: (feature: DBFeature) => boolean;
+                missions?: boolean;
             } = {}): Promise<DBFeature[]> => {
-                if (opts.filter) {
-                    return db.feature.filter(opts.filter).toArray();
+                if (!opts.missions) {
+                    return opts.filter ? db.feature.filter(opts.filter).toArray() : db.feature.toArray();
                 }
-                return db.feature.toArray();
+
+                const all = mergeFeatures(await db.feature.toArray(), await db.subscription_feature.toArray());
+                return opts.filter ? all.filter(opts.filter) : all;
             },
 
             /**
@@ -272,26 +278,39 @@ export class PluginAPI {
              * row changes. Prefer this over `stream` with a filter whenever a
              * single feature is wanted - a filter scans the whole table on
              * every write anywhere in it.
-             * @param uid The CoT UID
+             * @param uid           The CoT UID
+             * @param opts.missions Also look in the Data Syncs the user is subscribed to. The copy reported most
+             *                      recently is returned when both hold the feature
              */
-            streamOne: (uid: string): Observable<DBFeature | undefined> => {
-                return from(liveQuery(() => db.feature.get(uid))) as Observable<DBFeature | undefined>;
+            streamOne: (uid: string, opts: { missions?: boolean } = {}): Observable<DBFeature | undefined> => {
+                return from(liveQuery(async () => {
+                    const live = await db.feature.get(uid);
+                    if (!opts.missions) return live;
+
+                    const row = await db.subscription_feature.get(uid);
+                    if (!row) return live;
+                    return mergeFeatures(live ? [live] : [], [row])[0];
+                })) as Observable<DBFeature | undefined>;
             },
 
             /**
              * Stream features from the local database. The filter runs over
              * the entire table and re-runs on every feature write, so keep
              * one stream per list rather than one per item.
-             * @param opts Filter options
+             * @param opts.filter   Filter options
+             * @param opts.missions Also include the features of the Data Syncs the user is subscribed to, see `list`
              */
             stream: (opts: {
                 filter?: (feature: DBFeature) => boolean;
+                missions?: boolean;
             } = {}): Observable<DBFeature[]> => {
-                return from(liveQuery(() => {
-                    if (opts.filter) {
-                        return db.feature.filter(opts.filter).toArray();
+                return from(liveQuery(async () => {
+                    if (!opts.missions) {
+                        return opts.filter ? db.feature.filter(opts.filter).toArray() : db.feature.toArray();
                     }
-                    return db.feature.toArray();
+
+                    const all = mergeFeatures(await db.feature.toArray(), await db.subscription_feature.toArray());
+                    return opts.filter ? all.filter(opts.filter) : all;
                 })) as Observable<DBFeature[]>;
             },
             /**
