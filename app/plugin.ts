@@ -8,6 +8,7 @@ import { useFloatStore } from './src/stores/float.ts';
 import type { MenuItemConfig, MenuBadge, MenuItem } from './src/stores/modules/menu.ts';
 import type { BottomBarItemConfig } from './src/stores/modules/bottombar.ts';
 import type { ControlConfig, ControlBadge } from './src/stores/modules/controls.ts';
+import { radialItems, type RadialItemConfig, type RadialFeature } from './src/stores/modules/radial.ts';
 import { db, type DBFeature, type DBFeatureHistory, FeatureHistorySource } from './src/database.ts';
 import FeatureHistory, { type FeatureHistory_ListOptions } from './src/base/feature-history.ts';
 import ProfileConfig from './src/base/profile.ts';
@@ -26,6 +27,7 @@ const FloatingGeneric = defineAsyncComponent(() => import('./src/components/Clou
 
 export type { MenuItemConfig, MenuBadge, MenuItem };
 export type { BottomBarItemConfig };
+export type { RadialItemConfig, RadialFeature };
 export type { ControlConfig, ControlBadge };
 export type { DBFeature };
 export type { InputFeature };
@@ -214,6 +216,28 @@ export class PluginAPI {
              */
             remove: (key: string) => {
                 mapStore.controls.removeControl(key);
+            }
+        }
+    }
+
+    /**
+     * Manage the items on the radial menu that opens when a marker is tapped
+     */
+    get radial() {
+        return {
+            /**
+             * Add an item to the radial menu of the markers it matches, replacing any item with the same key
+             * @param item The item configuration
+             */
+            add: (item: RadialItemConfig) => {
+                radialItems.add(item);
+            },
+            /**
+             * Remove an item from the radial menu
+             * @param key The key of the item to remove
+             */
+            remove: (key: string) => {
+                radialItems.remove(key);
             }
         }
     }

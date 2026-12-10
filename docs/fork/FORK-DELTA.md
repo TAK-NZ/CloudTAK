@@ -1573,6 +1573,19 @@ stream, which did.
   own `time`), and the Data Sync copy on a tie. Deleted Data Sync rows are left out. Merge logic is in
   `plugin-features.ts`.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types the option itself. A host without it ignores it.
+
+## Plugin API: radial menu items
+`app/plugin.ts`, `app/src/stores/modules/radial.ts`, `app/src/components/CloudTAK/RadialMenu/RadialMenu.vue`,
+`app/src/components/CloudTAK/Map.vue`
+- The radial menu that opens when a marker is tapped is built from a fixed list, so a plugin had no way to put a
+  button on it. `PluginAPI.radial.add({ key, label, icon, match, onClick })` adds an item for the markers `match` accepts
+  (all markers without it) and `radial.remove(key)` takes it away. `icon` is SVG paths for a 24x24 canvas, drawn in the
+  same white rounded stroke as the built-in items.
+- The items sit before the built-in "view" item. `RadialMenu.vue` draws each icon as a sprite symbol (`v-html`, which is
+  safe enough here: a plugin already runs with full access), and `Map.vue` handles the `cot:plugin:<key>` event by
+  calling the item's `onClick`. A plugin whose `match` or `onClick` throws is logged and ignored.
+- Only the radial menu of a marker (mode `cot`) has plugin items. The menus of a line, a trail or an empty spot do not.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.radial`.
 ---
 ## Notes for future syncs
 
