@@ -125,6 +125,7 @@ export const useDeviceStore = defineStore('device', () => {
         onMessagingToken: (listener: (token: string | null) => void) => notification.onToken(listener),
         onNotificationAction: (listener: (data: PushNotificationData) => void) => notification.onNotificationAction(listener),
         onNotificationReceived: (listener: (message: PushNotificationMessage) => void) => notification.onNotificationReceived(listener),
+        removeDeliveredNotifications: (tag: string) => notification.removeDelivered(tag),
         refreshOrientationPermissionStatus: () => orientation.refreshStatus(),
         refreshStoragePermissionStatus: () => storage.refreshStatus(),
         refreshCameraPermissionStatus: () => camera.refreshStatus(),

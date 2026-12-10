@@ -156,10 +156,17 @@ import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
 import GenericChat from '../../components/CloudTAK/util/GenericChat.vue';
 import MenuChatGroup from './MenuChatGroup.vue';
 import { useMapStore } from '../../stores/map.ts';
+import { useDeviceStore } from '../../stores/device.ts';
 import ProfileConfig from '../../base/profile.ts';
 
 const mapStore = useMapStore();
+const deviceStore = useDeviceStore();
 const atBottom = ref(true);
+/** Mark a Chatroom read and clear the push notifications it left in the notification shade */
+async function markRead(target: Chatroom): Promise<void> {
+    await target.chats.markRead();
+    await deviceStore.removeDeliveredNotifications(target.id);
+}
 
 function normalizeRouteParam(param: string | string[]): string {
     return Array.isArray(param) ? (param[0] ?? '') : param;
@@ -174,7 +181,7 @@ function onAtBottom(isAtBottom: boolean): void {
     atBottom.value = isAtBottom;
 
     if (isAtBottom) {
-        void room.value?.chats.markRead();
+        if (room.value) void markRead(room.value);
     }
 }
 
@@ -287,7 +294,7 @@ watch(room, (newRoom) => {
                 chats.value = val;
                 if (atBottom.value) {
                     await nextTick();
-                    await newRoom.chats.markRead();
+                    await markRead(newRoom);
                 }
             },
             error: (err: unknown) => {
@@ -426,7 +433,7 @@ async function fetchChats(): Promise<void> {
 
     if (atBottom.value) {
         await nextTick();
-        await room.value?.chats.markRead();
+        if (room.value) await markRead(room.value);
     }
 }
 </script>

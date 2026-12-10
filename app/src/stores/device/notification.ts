@@ -233,6 +233,22 @@ export class BrowserNotificationPermission {
         }
     }
 
+    /**
+     * Remove the delivered notifications of a thread from the Android notification shade. The server
+     * sets the notification tag of a chat push to the Chatroom id, so this clears the pushes of a
+     * Chatroom once it has been read. A no-op elsewhere: iOS has no tag to match on.
+     */
+    async removeDelivered(tag: string): Promise<void> {
+        if (!isAndroidPlatform() || !tag) return;
+        try {
+            const { notifications } = await FirebaseMessaging.getDeliveredNotifications();
+            const matching = notifications.filter((notification) => notification.tag === tag);
+            if (!matching.length) return;
+            await FirebaseMessaging.removeDeliveredNotifications({ notifications: matching });
+        } catch (err) {
+            console.warn('Failed to remove delivered notifications', err);
+        }
+    }
     async deleteMessagingToken(): Promise<void> {
         if (!isNativePlatform()) return;
 

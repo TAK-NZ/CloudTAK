@@ -40,7 +40,9 @@ export type PushNotification = {
     body: string;
     url?: string;
     priority?: PagingPriority;
-    // Notifications sharing a thread are grouped together on iOS
+    // Notifications sharing a thread are grouped together on iOS. On Android the thread is the
+    // notification tag: a newer notification of the thread replaces the older one, and the app can
+    // remove them by thread once the content has been read
     thread?: string;
 };
 
@@ -150,6 +152,7 @@ class FCM {
                 notification: {
                     channel_id: critical ? 'cloudtak_critical' : 'cloudtak_default',
                     default_sound: true,
+                    ...(notification.thread ? { tag: notification.thread } : {}),
                 },
             },
             apns: {

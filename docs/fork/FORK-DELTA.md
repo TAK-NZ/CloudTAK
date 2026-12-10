@@ -1488,6 +1488,14 @@ cover at all.
   session can be used again; `retention::enabled` still switches the whole job off. The cutoff is
   `SESSION_GRACE_DAYS` in that file. Both files are upstream's retention framework, so on a sync
   keep our `session` entries.
+- **Android chat notifications clear when the chat is read.** The system draws a push while the app
+  is in the background, and nothing removed it when the user read the chat inside the app. The chat
+  push now carries the Chatroom id as the FCM `android.notification.tag` (`PushNotification.thread`
+  in `api/common/paging.ts`), so a newer message replaces the older one of that room. `MenuChat.vue`
+  calls `removeDeliveredNotifications(room.id)` (device store, `removeDelivered()` in
+  `stores/device/notification.ts`) when it marks the room read, which removes the delivered
+  notifications with that tag. Android only: iOS reports no tag. Reading the chat on another device
+  does not clear the phone's notification.
 ---
 ## Notes for future syncs
 
