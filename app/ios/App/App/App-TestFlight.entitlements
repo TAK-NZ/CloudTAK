@@ -4,10 +4,13 @@
 <dict>
 	<!--
 		Entitlements for TestFlight builds from CI (see .github/workflows/ios-testflight.yml).
-		Deliberately empty: push, associated domains, location push and the carrier-constrained
-		and network-slicing entitlements in App.entitlements need capabilities on the App ID,
-		and some need Apple's approval, so none of them is requested for the first builds.
+		Only push is requested: the App ID has Push Notifications enabled, the APNs key is in Firebase
+		and GOOGLE_SERVICE_INFO_PLIST_B64 holds the Firebase config. Associated domains, location push
+		and the carrier-constrained and network-slicing entitlements in App.entitlements need
+		capabilities on the App ID, and some need Apple's approval, so they are not requested yet.
 		Add them back here, one at a time, as each is set up in the Apple Developer account.
 	-->
+	<key>aps-environment</key>
+	<string>production</string>
 </dict>
 </plist>

@@ -128,8 +128,8 @@ build appears. Internal testing needs no Apple review.
 
 Actions → **iOS TestFlight** → Run workflow (from `main`) → approve it when GitHub asks. The build number is the
 workflow run number and always goes up. After the upload Apple processes the build for 5 to 30 minutes, and
-then it appears under TestFlight. The workflow signs with `app/ios/App/App/App-TestFlight.entitlements`, which is
-empty on purpose.
+then it appears under TestFlight. The workflow signs with `app/ios/App/App/App-TestFlight.entitlements`, which only
+requests push (`aps-environment`). The other capabilities are left out on purpose until each is set up.
 
 ## Adding push notifications
 
@@ -137,7 +137,7 @@ Nothing in the app depends on push yet: the only thing the server sends is an "I
 needed:
 
 1. Enable **Push Notifications** on the App ID (step 2).
-2. Add `aps-environment` (value `production`) to `App-TestFlight.entitlements`.
+2. Add `aps-environment` (value `production`) to `App-TestFlight.entitlements` (done).
 3. Create an APNs key: Certificates, Identifiers & Profiles → Keys → **+** → Apple Push Notifications service
    (APNs). Download the `.p8` once, and note the Key ID.
 4. In Firebase (Project settings → Cloud Messaging → the iOS app `nz.tak.app`), upload that key with its Key ID and your Team ID.
