@@ -114,6 +114,14 @@ describe('PluginAPI feature write side', () => {
             expect(store.worker.db.remove.mock.calls.map((c) => c[0])).toEqual(['a', 'b', 'c']);
         });
 
+        it('looks in the Data Syncs too when asked, as the radial menu does', async () => {
+            await api.feature.remove(['a'], { mission: true });
+            expect(store.worker.db.remove).toHaveBeenCalledWith('a', { mission: true });
+            store.worker.db.remove.mockClear();
+            await api.feature.remove(['b']);
+            expect(store.worker.db.remove).toHaveBeenCalledWith('b');
+        });
+
         it('tries every id and rejects with the first failure', async () => {
             store.worker.db.remove.mockImplementation(async (id: string) => {
                 if (id === 'b') throw new Error('first');

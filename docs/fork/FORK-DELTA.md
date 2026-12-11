@@ -561,8 +561,10 @@ adds:
   the store rejects), calls `mapStore.worker.db.addAll(copies, {authored: true})`, then
   `mapStore.refresh()`. `authored` is what the draw tool uses: the features are saved to the
   profile and, in a Data Sync, pushed to the TAK Server.
-- `remove(ids)`: `mapStore.worker.db.remove(id)` for every id; if any fails, the first failure is
-  thrown after all were tried.
+- `remove(ids, { mission? })`: `mapStore.worker.db.remove(id)` for every id; if any fails, the first failure is
+  thrown after all were tried. `mission: true` passes the option the radial menu's delete uses, so a feature
+  filed in a Data Sync is found and deleted from it. Without it `db.remove` looks only at features received live,
+  finds nothing for a Data Sync feature, and returns without error.
 - **Rejected alternative.** Importing `useMapStore` by relative path from the plugin, as Rubber
   Sheet imports host files. It needs no host change, but the plugin would depend on the shape of
   the Comlink worker and on an initialised Pinia, and every plugin test would have to mock both.

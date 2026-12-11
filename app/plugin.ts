@@ -653,10 +653,14 @@ export class PluginAPI {
              * fails the first failure is thrown after all have been attempted.
              *
              * @param ids The ids of the features to remove
+             * @param opts.mission Also remove a feature that is filed in a Data Sync, which is then deleted from the Data Sync.
+             *                     Without it only features received live are found
              */
-            remove: async (ids: string[]): Promise<void> => {
+            remove: async (ids: string[], opts: { mission?: boolean } = {}): Promise<void> => {
                 const mapStore = useMapStore(this.pinia);
-                const results = await Promise.allSettled(ids.map((id) => mapStore.worker.db.remove(id)));
+                const results = await Promise.allSettled(ids.map((id) => opts.mission
+                    ? mapStore.worker.db.remove(id, { mission: true })
+                    : mapStore.worker.db.remove(id)));
                 const failed = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
                 if (failed) throw failed.reason;
             }
