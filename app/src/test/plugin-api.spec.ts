@@ -6,6 +6,7 @@ const store = vi.hoisted(() => ({
             addAll: vi.fn(),
             remove: vi.fn(),
         },
+        profile: { creator: vi.fn() },
     },
     refresh: vi.fn(),
     mission: undefined as { guid: string } | undefined,
@@ -293,5 +294,12 @@ describe('PluginAPI packages', () => {
         const api = new PluginAPI({} as never, {} as never, {} as never);
         await expect(api.packages.download({ name: 'x', features: [] })).rejects.toThrow('nothing');
         expect(stdMock.std).not.toHaveBeenCalled();
+    });
+});
+describe('PluginAPI profile creator', () => {
+    it('says who the user is on the network, with the three values as text', async () => {
+        store.worker.profile.creator.mockResolvedValue({ uid: 'ANDROID-me', callsign: 'TEAM-A.User', type: 'a-f-G-E-V-C', time: 'now' });
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        expect(await api.profile.creator()).toEqual({ uid: 'ANDROID-me', callsign: 'TEAM-A.User', type: 'a-f-G-E-V-C' });
     });
 });

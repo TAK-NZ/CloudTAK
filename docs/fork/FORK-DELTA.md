@@ -1676,6 +1676,12 @@ stream, which did.
 - The package is also stored on the TAK Server, as when the app shares one, and is not offered to anyone. It needs the server's
   connection to the TAK Server, so it does not work offline.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.packages`.
+## Plugin API: who the user is
+`app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
+- A plugin whose data names its author had the callsign (`profile.get('tak_callsign')`) but not the uid, which the app records
+  as the creator of the markers it saves. `PluginAPI.profile.creator()` gives `{ uid, callsign, type }`, the same values as
+  `draw.placePoint`'s `creator`, for a plugin that adds to an existing marker rather than placing a new one.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `profile.creator`.
 ---
 ## Notes for future syncs
 

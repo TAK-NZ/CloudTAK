@@ -946,6 +946,14 @@ export class PluginAPI {
                 })) as Observable<Profile[K] | undefined>;
             },
             /**
+             * Who the signed-in user is on the TAK network: the uid and callsign the app records as the author of a marker it
+             * saves, and the user's CoT type. For a plugin whose data names its author
+             */
+            creator: async (): Promise<{ uid: string, callsign: string, type: string }> => {
+                const creator = await useMapStore(this.pinia).worker.profile.creator();
+                return { uid: String(creator.uid ?? ''), callsign: String(creator.callsign ?? ''), type: String(creator.type ?? '') };
+            },
+            /**
              * Every profile setting currently synced
              */
             list: async (): Promise<Partial<Profile>> => {
