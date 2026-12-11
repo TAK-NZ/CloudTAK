@@ -269,7 +269,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import RadialMenu from './RadialMenu/RadialMenu.vue';
 import { zoomToTrail } from '../../base/trail.ts';
 import { useMapStore } from '../../stores/map.ts';
-import { radialItems } from '../../stores/modules/radial.ts';
+import { radialItems, radialPlaceItems } from '../../stores/modules/radial.ts';
 import { useNavigationStore } from '../../plugins/routes/navigation.ts';
 import { useDeviceStore } from '../../stores/device.ts';
 import { useAppStore } from '../../stores/app.ts';
@@ -820,6 +820,18 @@ async function handleRadial(event: string): Promise<void> {
     } else if (event === 'feat:cut') {
         await cutOverlayFeature(mapStore, mapStore.radial.cot as MapGeoJSONFeature);
         closeRadial()
+    } else if (event.startsWith('context:plugin:')) {
+        // An item a plugin added to the menu of a place
+        const item = radialPlaceItems.find(event.slice('context:plugin:'.length));
+        const lngLat = mapStore.radial.lngLat;
+        closeRadial()
+        if (item && lngLat) {
+            try {
+                await item.onClick({ lngLat: [lngLat.lng, lngLat.lat] });
+            } catch (err) {
+                console.error(`Radial item '${item.key}' failed`, err);
+            }
+        }
     } else if (event === 'context:new') {
         const feat = toRaw(mapStore.radial.cot as Feature) as Feature;
 

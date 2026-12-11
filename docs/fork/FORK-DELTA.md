@@ -1591,7 +1591,12 @@ stream, which did.
 - The items sit before the built-in "view" item. `RadialMenu.vue` draws each icon as a sprite symbol (`v-html`, which is
   safe enough here: a plugin already runs with full access), and `Map.vue` handles the `cot:plugin:<key>` event by
   calling the item's `onClick`. A plugin whose `match` or `onClick` throws is logged and ignored.
-- Only the radial menu of a marker (mode `cot`) has plugin items. The menus of a line, a trail or an empty spot do not.
+- `radial.add` items are only on the radial menu of a marker (mode `cot`). The menus of a line and a trail do not have them.
+- A place on the map has its own menu (mode `context`, opened by a long press or a right click): the pen with a plus makes a
+  marker, the clipboard pastes and the question mark looks the place up. `PluginAPI.radial.addPlace({ key, label, icon,
+  onClick })` adds an item after the pen with a plus, and `radial.removePlace(key)` takes it away. `onClick({ lngLat })` gets
+  the place as `[longitude, latitude]`. `Map.vue` handles the `context:plugin:<key>` event. Keys of marker items and place
+  items share the sprite ids, so a plugin gives them different keys. A place item that throws is logged and ignored.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.radial`.
 ## Plugin API: marker tabs
 `app/plugin.ts`, `app/src/stores/modules/cot-tabs.ts`, `app/src/components/CloudTAK/CoTView.vue`,

@@ -23,6 +23,17 @@ export type RadialItemConfig = {
     onClick: (feature: RadialFeature) => void | Promise<void>;
 };
 
+/** An item on the menu that opens when the user long presses or right clicks a place on the map, away from any marker */
+export type RadialPlaceItemConfig = {
+    /** Unique identifier for the item */
+    key: string;
+    /** Text for the item */
+    label: string;
+    /** SVG markup for the icon, as for `RadialItemConfig` */
+    icon: string;
+    /** Called when the item is chosen, with the place as [longitude, latitude] */
+    onClick: (place: { lngLat: [number, number] }) => void | Promise<void>;
+};
 /** Id of the sprite symbol drawn for an item. Keys of plugins are free text, so it is made safe for an id */
 export function radialSymbolId(key: string): string {
     return `radial-plugin-${key.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
@@ -63,3 +74,20 @@ export class RadialItemManager {
 }
 
 export const radialItems = new RadialItemManager();
+/**
+ * Plugin items on the menu of a place on the map
+ */
+export class RadialPlaceItemManager {
+    items: Ref<RadialPlaceItemConfig[]> = ref([]);
+    /** Add an item, replacing any item with the same key */
+    add(item: RadialPlaceItemConfig): void {
+        this.items.value = [...this.items.value.filter((i) => i.key !== item.key), item];
+    }
+    remove(key: string): void {
+        this.items.value = this.items.value.filter((i) => i.key !== key);
+    }
+    find(key: string): RadialPlaceItemConfig | undefined {
+        return this.items.value.find((i) => i.key === key);
+    }
+}
+export const radialPlaceItems = new RadialPlaceItemManager();

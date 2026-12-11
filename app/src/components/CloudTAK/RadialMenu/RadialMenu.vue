@@ -241,7 +241,7 @@
         <!-- Items that plugins add. The markup is a plugin's own, which already runs with full access to the app -->
         <!-- eslint-disable vue/no-v-html -->
         <symbol
-            v-for='item in pluginItems'
+            v-for='item in [...pluginItems, ...pluginPlaceItems]'
             :id='radialSymbolId(item.key)'
             :key='item.key'
             viewBox='0 0 24 24'
@@ -269,7 +269,7 @@ import { useMapStore } from '../../../stores/map.ts';
 import * as mapgl from 'maplibre-gl';
 import { canCutOverlayFeature } from '../util/featureCut.ts';
 import { clipboardReadAccess, readFeatureFromClipboard } from '../../../stores/device/clipboard.ts';
-import { radialItems, radialSymbolId } from '../../../stores/modules/radial.ts';
+import { radialItems, radialPlaceItems, radialSymbolId } from '../../../stores/modules/radial.ts';
 
 interface RadialMenuItem {
     id: string;
@@ -279,6 +279,7 @@ interface RadialMenuItem {
 
 const mapStore = useMapStore();
 const pluginItems = radialItems.items;
+const pluginPlaceItems = radialPlaceItems.items;
 
 const props = defineProps({
     size: {
@@ -465,6 +466,9 @@ async function genMenuItems(
         menuItems.value.push({ id: 'clear', icon: '#radial-trash' })
     } else if (mode === 'context') {
         menuItems.value.push({ id: 'new', icon: '#radial-pencil-plus' })
+        for (const item of radialPlaceItems.items.value) {
+            menuItems.value.push({ id: `plugin:${item.key}`, icon: `#${radialSymbolId(item.key)}` });
+        }
 
         // Only inspect the clipboard when it can be read silently - with 'prompt'
         // access the read itself fires browser UI (Firefox's paste popup) over the

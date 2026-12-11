@@ -262,3 +262,14 @@ describe('PluginAPI attachments', () => {
         expect(floatStore.addAttachment).toHaveBeenCalledWith(file);
     });
 });
+describe('PluginAPI radial place items', () => {
+    it('adds an item to the menu of a place and takes it away by key', async () => {
+        const { radialPlaceItems } = await import('../stores/modules/radial.ts');
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        const onClick = vi.fn();
+        api.radial.addPlace({ key: 'p', label: 'P', icon: '<path />', onClick });
+        expect(radialPlaceItems.find('p')?.label).toBe('P');
+        api.radial.removePlace('p');
+        expect(radialPlaceItems.find('p')).toBeUndefined();
+    });
+});

@@ -8,7 +8,7 @@ import { useFloatStore } from './src/stores/float.ts';
 import type { MenuItemConfig, MenuBadge, MenuItem } from './src/stores/modules/menu.ts';
 import type { BottomBarItemConfig } from './src/stores/modules/bottombar.ts';
 import type { ControlConfig, ControlBadge } from './src/stores/modules/controls.ts';
-import { radialItems, type RadialItemConfig, type RadialFeature } from './src/stores/modules/radial.ts';
+import { radialItems, radialPlaceItems, type RadialItemConfig, type RadialFeature, type RadialPlaceItemConfig } from './src/stores/modules/radial.ts';
 import { cotTabs, type CoTTabConfig, type CoTTabFeature } from './src/stores/modules/cot-tabs.ts';
 import { drawTools, type DrawToolConfig } from './src/stores/modules/draw-tools.ts';
 import { DrawToolMode, type PointBuilder, type PointBuild, type PlacedPoint } from './src/stores/modules/draw.ts';
@@ -30,7 +30,7 @@ const FloatingGeneric = defineAsyncComponent(() => import('./src/components/Clou
 
 export type { MenuItemConfig, MenuBadge, MenuItem };
 export type { BottomBarItemConfig };
-export type { RadialItemConfig, RadialFeature };
+export type { RadialItemConfig, RadialFeature, RadialPlaceItemConfig };
 export type { DrawToolConfig };
 export type { PointBuilder, PointBuild, PlacedPoint };
 /** An icon of an iconset */
@@ -447,6 +447,21 @@ export class PluginAPI {
              */
             remove: (key: string) => {
                 radialItems.remove(key);
+            },
+            /**
+             * Add an item to the menu that opens when the user long presses or right clicks a place on the map, next to
+             * the ones that look up the place and make a marker. Replaces any place item with the same key
+             * @param item The item configuration
+             */
+            addPlace: (item: RadialPlaceItemConfig) => {
+                radialPlaceItems.add(item);
+            },
+            /**
+             * Remove an item from the menu of a place
+             * @param key The key of the item to remove
+             */
+            removePlace: (key: string) => {
+                radialPlaceItems.remove(key);
             }
         }
     }
