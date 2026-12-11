@@ -401,6 +401,35 @@ export class PluginAPI {
         }
     }
     /**
+     * Data packages, the zip files that ATAK, WinTAK and iTAK import
+     */
+    get packages() {
+        return {
+            /**
+             * Make a data package of markers and save it to the device. The markers go into it as CoTs, with their detail
+             * elements and the files they list in `attachments`, as when the app shares markers
+             * @param opts.name     Name of the package, and of the file
+             * @param opts.features The markers, as `{ id, properties, geometry }`
+             * @returns the number of markers in the package
+             */
+            download: async (opts: { name: string, features: Array<{ id: string, properties: Record<string, unknown>, geometry: unknown }> }): Promise<number> => {
+                if (!opts.features.length) throw new Error('There is nothing to put in the package');
+                const content = await std(stdurl('/api/marti/package'), {
+                    method: 'PUT',
+                    body: {
+                        name: opts.name,
+                        public: false,
+                        features: opts.features.map((f) => ({ id: f.id, type: 'Feature', properties: f.properties, geometry: f.geometry })),
+                    },
+                }) as { Hash: string };
+                const url = stdurl(`/api/marti/api/files/${encodeURIComponent(content.Hash)}`);
+                url.searchParams.set('name', `${opts.name}.zip`);
+                await std(url, { download: `${opts.name}.zip` });
+                return opts.features.length;
+            }
+        }
+    }
+    /**
      * Drop a marker the way the Draw Point tool does, and let the plugin complete it
      */
     get draw() {

@@ -273,3 +273,25 @@ describe('PluginAPI radial place items', () => {
         expect(radialPlaceItems.find('p')).toBeUndefined();
     });
 });
+describe('PluginAPI packages', () => {
+    it('has the server make the package, then saves it under its name', async () => {
+        stdMock.std.mockReset();
+        stdMock.std.mockResolvedValueOnce({ Hash: 'abc' }).mockResolvedValueOnce(undefined);
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        const features = [{ id: 'a', properties: { callsign: 'A', extensions: { wasp: {} } }, geometry: { type: 'Point', coordinates: [1, 2] } }];
+        expect(await api.packages.download({ name: 'WASP-1', features })).toBe(1);
+        const [make, makeOpts] = stdMock.std.mock.calls[0];
+        expect(String(make)).toBe('https://cloudtak.test/api/marti/package');
+        expect(makeOpts.method).toBe('PUT');
+        expect(makeOpts.body).toMatchObject({ name: 'WASP-1', public: false, features: [{ id: 'a', type: 'Feature', properties: { callsign: 'A' } }] });
+        const [get, getOpts] = stdMock.std.mock.calls[1];
+        expect(String(get)).toBe('https://cloudtak.test/api/marti/api/files/abc?name=WASP-1.zip');
+        expect(getOpts).toEqual({ download: 'WASP-1.zip' });
+    });
+    it('does not ask the server for an empty package', async () => {
+        stdMock.std.mockReset();
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        await expect(api.packages.download({ name: 'x', features: [] })).rejects.toThrow('nothing');
+        expect(stdMock.std).not.toHaveBeenCalled();
+    });
+});

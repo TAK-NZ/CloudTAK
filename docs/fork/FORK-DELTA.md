@@ -1667,6 +1667,15 @@ stream, which did.
 - A feature that `PluginAPI.feature` reads from a Data Sync carries `mission`, the GUID of that Data Sync, so a plugin can store
   a file in the Data Sync the marker is in. A feature received live has no `mission`.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.attachments`.
+## Plugin API: data packages
+`app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
+- The app shares markers as a data package (`PUT /api/marti/package`), which a plugin could not ask for. `PluginAPI.packages.download({
+  name, features })` has the server make a private package of the markers, as CoTs with their detail elements and the files in
+  their `attachments`, and saves it to the device as `<name>.zip` the way the app saves any download. It resolves with the number
+  of markers.
+- The package is also stored on the TAK Server, as when the app shares one, and is not offered to anyone. It needs the server's
+  connection to the TAK Server, so it does not work offline.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.packages`.
 ---
 ## Notes for future syncs
 
