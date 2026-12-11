@@ -1656,6 +1656,8 @@ stream, which did.
   given) and returns its `{ hash, ext, name }`. `list(hashes)` gives that for hashes, `url(hash)` an address with the user's
   token for an `<img>`, and `view(attachment)` opens the file in a floating pane.
 - The plugin then adds the hash to the marker's `attachments` with `feature.add`.
+- A feature that `PluginAPI.feature` reads from a Data Sync carries `mission`, the GUID of that Data Sync, so a plugin can store
+  a file in the Data Sync the marker is in. A feature received live has no `mission`.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.attachments`.
 ---
 ## Notes for future syncs

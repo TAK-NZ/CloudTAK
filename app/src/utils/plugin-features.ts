@@ -17,6 +17,7 @@ export function asFeature(row: DBSubscriptionFeature): DBFeature {
     return {
         id: row.id,
         path: row.path,
+        mission: row.mission,
         properties: row.properties,
         geometry: row.geometry,
         synced: row.synced,
