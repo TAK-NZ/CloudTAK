@@ -452,13 +452,12 @@ test('PUT api/marti/package - private package upload uses application/zip for fi
     flight.tak.reset();
 });
 
-test('PUT api/marti/package - mission destination attaches files by hash before uploading a CoT-only package as the subscription uid', async () => {
+test('PUT api/marti/package - mission destination attaches files by hash before sending the CoT on the TAK connection', async () => {
     const guid = 'b32576c2-f7f1-4657-823f-3ed5ced37d23';
     const packagePath = path.resolve(os.tmpdir(), randomUUID() + '.zip');
-    const missionPackagePath = path.resolve(os.tmpdir(), randomUUID() + '.zip');
 
-    let missionUploadUrl: URL | undefined;
     let attachmentUploadUrl: URL | undefined;
+    let sent: { connection: unknown; mission?: string } | undefined;
     let attachedHashes: string[] | undefined;
     const order: string[] = [];
 
@@ -510,6 +509,13 @@ test('PUT api/marti/package - mission destination attaches files by hash before 
             ETag: '"abc"',
         }]);
         Sinon.stub(S3, 'get').resolves(Readable.from([Buffer.from('jpg-bytes')]));
+
+        // TAK Server 5.9 does not add a CoT that arrives in a Mission Package to the Mission, so the CoTs go on the TAK connection
+        Sinon.stub(flight.stateful!.hub, 'submitCots').callsFake(async (req) => {
+            order.push('cots-sent');
+            const dests = ([] as Array<{ _attributes: { mission?: string } }>).concat(req.cots[0].raw.event.detail?.marti?.dest as never ?? []);
+            sent = { connection: req.connection, mission: dests[0]?._attributes.mission };
+        });
 
         flight.tak.mockMarti.unshift(async (request: IncomingMessage, response: ServerResponse) => {
             if (!request.method || !request.url) return false;
@@ -594,22 +600,12 @@ test('PUT api/marti/package - mission destination attaches files by hash before 
                 }));
                 response.end();
                 return true;
-            } else if (request.method === 'PUT' && url.pathname === '/Marti/api/missions/Package%20Mission/contents/missionpackage') {
-                missionUploadUrl = url;
-                order.push('mission-package');
-
-                // TAK Server ignores the manifest, so the mission package must not carry the attachment
-                await fsp.writeFile(missionPackagePath, await stream2buffer(request));
-                const dp = await DataPackage.parse(missionPackagePath);
-                assert.equal(dp.contents.length, 1);
-                assert.ok(dp.contents[0]._attributes.zipEntry.endsWith('.cot'));
-                await dp.destroy();
-
+            } else if (request.method === 'GET' && url.pathname === `/Marti/api/missions/guid/${guid}/role`) {
                 response.setHeader('Content-Type', 'application/json');
                 response.write(JSON.stringify({
                     version: '3',
-                    type: 'MissionChange',
-                    data: [],
+                    type: 'MissionRole',
+                    data: { type: 'MISSION_SUBSCRIBER', permissions: ['MISSION_READ', 'MISSION_WRITE'] },
                 }));
                 response.end();
                 return true;
@@ -657,13 +653,12 @@ test('PUT api/marti/package - mission destination attaches files by hash before 
         }, true);
 
         assert.equal(res.status, 200);
-        assert.ok(missionUploadUrl, 'Mission package upload was not called');
-        assert.equal(missionUploadUrl.searchParams.get('creatorUid'), 'ANDROID-CloudTAK-admin@example.com');
+        assert.deepEqual(sent, { connection: 'admin@example.com', mission: 'Package Mission' });
         assert.ok(attachmentUploadUrl, 'Attachment was not uploaded to TAK Server');
         assert.equal(attachmentUploadUrl.searchParams.get('uid'), null);
         assert.deepEqual(attachedHashes, ['att-tak-hash']);
         // The file must be in the Mission before the CoT so clients can resolve the attachment_list hash on import
-        assert.deepEqual(order, ['attachment-upload', 'attach-contents', 'mission-package']);
+        assert.deepEqual(order, ['attachment-upload', 'attach-contents', 'cots-sent']);
     } catch (err) {
         assert.ifError(err);
     }
@@ -671,7 +666,6 @@ test('PUT api/marti/package - mission destination attaches files by hash before 
     Sinon.restore();
     flight.tak.reset();
     await fsp.rm(packagePath, { force: true });
-    await fsp.rm(missionPackagePath, { force: true });
 });
 
 flight.user({ username: 'pkgowner', admin: false });

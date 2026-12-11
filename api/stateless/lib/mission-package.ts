@@ -12,10 +12,19 @@ import type { MissionOptions } from '@tak-ps/node-tak/lib/api/mission';
 import S3 from '../../common/aws/s3.js';
 import stream2buffer from './stream.js';
 import { profileUid } from '../../common/control/takserver.js';
+import type { HubClient } from '../../common/hub/index.js';
 
-// TAK Server hands package CoTs to its async messaging pipeline before responding,
+// TAK Server hands CoTs to its async messaging pipeline before responding,
 // so mission membership is only visible on a subsequent read of the mission
-const CONFIRM_DELAYS_MS = [0, 250, 500, 1000, 2000];
+const CONFIRM_DELAYS_MS = [0, 250, 500, 1000, 2000, 4000];
+
+/**
+ * The TAK connection CoTs are sent on: a profile username, or the id of a Connection for a Layer
+ */
+export type MissionStream = {
+    hub: HubClient;
+    connection: string | number;
+};
 
 export type MissionAttachment = {
     name: string;
@@ -65,20 +74,22 @@ export async function resolveFeatures(
 }
 
 /**
- * A CoT-only Data Package destined for a Mission
+ * CoTs and files destined for a Mission
  *
- * TAK Server ignores the package manifest when adding a package to a Mission and
- * TAK clients resolve attachments via the sha256 hashes in the CoT's attachment_list,
- * so attachments are uploaded and attached to the Mission directly, before the CoTs
+ * CoTs are sent on the user's TAK stream with a `<marti><dest mission=".."/></marti>`, as ATAK does. TAK Server 5.9
+ * puts a CoT that reaches it through the API (a Mission Package, or a PUT of its uid to the Mission) into the CoT
+ * store and out to the subscribers but never adds it to the Mission: the messaging service skips that step for a
+ * message that came from the API. Files are not affected by it, so they are still uploaded and attached to the
+ * Mission directly, before the CoTs, and the rest of a Data Package (basemaps, assets) goes up as a Mission Package.
  */
 export default class MissionPackage {
     pkg: DataPackage;
     cots: CoT[];
     attachments: MissionAttachment[];
     username: string;
-
     #finalized?: string;
     #hashes?: string[];
+    #sent: Set<string> = new Set();
 
     private constructor(pkg: DataPackage, resolved: ResolvedFeatures, username: string) {
         this.pkg = pkg;
@@ -87,6 +98,11 @@ export default class MissionPackage {
         this.attachments = resolved.attachments;
     }
 
+    /**
+     * @param resolved - The features to send. Their CoTs are sent on the TAK stream, not packaged
+     * @param opts.username - The user sending them
+     * @param opts.name - The name of the Mission Package that carries the files added to `pkg` by the caller
+     */
     static async from(
         resolved: ResolvedFeatures,
         opts: {
@@ -98,15 +114,6 @@ export default class MissionPackage {
         const pkg = new DataPackage(id, opts.name || id);
         pkg.setEphemeral();
 
-        try {
-            for (const cot of resolved.cots) {
-                await pkg.addCoT(cot);
-            }
-        } catch (err) {
-            await pkg.destroy();
-            throw err;
-        }
-
         return new MissionPackage(pkg, resolved, opts.username);
     }
 
@@ -115,18 +122,27 @@ export default class MissionPackage {
     }
 
     /**
-     * Upload the package to a Mission
+     * Send the files and CoTs to a Mission
      *
-     * The submitting user must hold a Mission subscription as ANDROID-CloudTAK-<username>
-     * with MISSION_WRITE - TAK Server silently drops package CoTs otherwise
+     * The sender must hold MISSION_WRITE on the Mission. TAK Server checks it for a Mission Package but not for a
+     * CoT on the stream, so it is checked here
      */
     async upload(
         api: TAKAPI,
         guid: string,
         opts: Static<typeof MissionOptions>,
+        stream: MissionStream,
     ): Promise<void> {
+        if (this.cots.length) {
+            const role = await api.Mission.role(guid, opts);
+            if (!role.permissions.includes('MISSION_WRITE')) {
+                throw new Err(403, null, 'You do not have permission to add to this Data Sync');
+            }
+        }
+
         if (!this.#hashes) {
             const hashes: string[] = [];
+
             for (const attachment of this.attachments) {
                 const uploaded = await api.Files.upload({
                     name: attachment.name,
@@ -137,6 +153,7 @@ export default class MissionPackage {
 
                 hashes.push(uploaded.Hash);
             }
+
             this.#hashes = hashes;
         }
 
@@ -144,19 +161,42 @@ export default class MissionPackage {
             await api.Mission.attachContents(guid, { hashes: this.#hashes }, opts);
         }
 
-        if (!this.#finalized) this.#finalized = await this.pkg.finalize();
+        // Only the files the caller added: the CoTs are not in the package
+        if (this.pkg.contents.length) {
+            if (!this.#finalized) this.#finalized = await this.pkg.finalize();
 
-        // A non-empty response body lists conflicts and arrives with a 409, which node-tak throws
-        await api.Mission.upload(
-            guid,
-            profileUid(this.username),
-            fs.createReadStream(this.#finalized),
-            opts,
-        );
+            // A non-empty response body lists conflicts and arrives with a 409, which node-tak throws
+            await api.Mission.upload(
+                guid,
+                profileUid(this.username),
+                fs.createReadStream(this.#finalized),
+                opts,
+            );
+        }
+
+        if (this.cots.length && !this.#sent.has(guid)) {
+            const mission = await api.Mission.getGuid(guid, {}, opts);
+
+            // The CoTs are copied, the caller may still package the originals
+            const cots = this.cots.map((cot) => {
+                const copy = CoTParser.from_xml(CoTParser.to_xml(cot));
+                copy.addDest({ mission: mission.name });
+                return copy;
+            });
+
+            await stream.hub.submitCots({
+                connection: stream.connection,
+                ensureProfile: typeof stream.connection === 'string',
+                confirm: true,
+                cots,
+            });
+
+            this.#sent.add(guid);
+        }
     }
 
     /**
-     * Poll the Mission until every CoT in the package is listed
+     * Poll the Mission until every CoT is listed
      *
      * @returns The UIDs of the CoTs confirmed by the TAK Server
      */
@@ -173,7 +213,6 @@ export default class MissionPackage {
 
             const mission = await api.Mission.get(guid, {}, opts);
             const confirmed = new Set(mission.uids.map(entry => (entry as { data?: unknown }).data));
-
             missing = missing.filter(uid => !confirmed.has(uid));
         }
 

@@ -22,6 +22,8 @@ export type MissionScopedContext = {
     opts: Static<typeof MissionOptions>;
     creatorUid: string;
     username: string;
+    /** The TAK connection the caller's CoTs are sent on: a profile username, or the id of a Layer's Connection */
+    connection: string | number;
 };
 
 /**
@@ -163,6 +165,7 @@ export default class MissionControl {
                 opts: guid ? await this.options(req, authed.email, guid) : {},
                 creatorUid: profileUid(authed.email),
                 username: authed.email,
+                connection: authed.email,
             };
         }
 
@@ -176,6 +179,7 @@ export default class MissionControl {
             opts: guid ? await this.connectionOptions(req, connection.id, guid) : {},
             creatorUid: `connection-${connection.id}-layer-${layer.id}`,
             username: `connection-${connection.id}-layer-${layer.id}`,
+            connection: connection.id,
         };
     }
 

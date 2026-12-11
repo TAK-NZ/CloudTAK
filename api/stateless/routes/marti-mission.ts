@@ -129,8 +129,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: `
             Helper API to submit CoTs to a Mission with an explicit confirmation
 
-            CoTs (and any attachments they reference) are uploaded to the Mission as a Data Package
-            and the TAK Server response is checked, so a 200 means every feature is in the Mission
+            Any attachments the CoTs reference are uploaded to the Mission, then the CoTs are sent on the user's
+            TAK connection addressed to the Mission, as ATAK does, and the Mission is read back so a 200 means
+            every feature is in the Mission
         `,
         body: Type.Object({
             features: Type.Array(Feature.InputFeature, { minItems: 1, maxItems: Default.MissionCotSubmitMax }),
@@ -143,14 +144,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security(['mission:read', 'mission-feature:create']),
     }, async (req, res) => {
         try {
-            const { username, api, opts } = await missionControl.scoped(req, req.params.guid);
+            const { username, api, opts, connection } = await missionControl.scoped(req, req.params.guid);
 
             const missionPkg = await MissionPackage.from(await resolveFeatures(req.body.features), {
                 username,
             });
 
             try {
-                await missionPkg.upload(api, req.params.guid, opts);
+                await missionPkg.upload(api, req.params.guid, opts, { hub: config.hub, connection });
                 const uids = await missionPkg.confirm(api, req.params.guid, opts);
 
                 res.json({
