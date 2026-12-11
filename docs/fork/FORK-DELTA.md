@@ -1497,6 +1497,36 @@ cover at all.
   notifications with that tag. Android only: iOS reports no tag. Reading the chat on another device
   does not clear the phone's notification.
 ---
+## Data Sync writes: CoTs go on the TAK stream, not in a Mission Package
+`api/stateless/lib/mission-package.ts`, `api/stateless/lib/control/mission.ts`,
+`api/stateless/routes/marti-mission.ts`, `api/stateless/routes/marti-package.ts`,
+`api/test/marti-mission-cot.srv.test.ts`, `api/test/marti-package.srv.test.ts`
+Upstream sends the CoTs of `PUT /api/marti/missions/:guid/cot` and `PUT /api/marti/package` (with a
+Data Sync destination) to the TAK Server as a Mission Package. On TAK Server 5.9-RELEASE-24 that
+stores the CoT and delivers it to the subscribers, but never adds its uid to the Data Sync: the
+messaging service marks a message that came from the API with a `cluster` key, and
+`StreamingEndpointRewriteFilter` only calls `addMissionContentAtTime` for a message without it.
+`PUT /Marti/api/missions/:name/contents` with `{uids}` ends in the same place (it is brokered
+through messaging), so it is no way round. The result is the 502 "TAK Server did not confirm CoT".
+The public 5.7-RELEASE-14 source has no such check. Found and reproduced on a 5.9 Dev server with a
+Mission Package, which added nothing, and a CoT with `<marti><dest mission=".."/></marti>` on the TLS
+stream, which did.
+- `MissionPackage.upload(api, guid, opts, {hub, connection})` still uploads the attachments and
+  attaches them to the Data Sync first, and still uploads a Mission Package, but only when the caller
+  put files in it (basemaps and assets of `PUT /api/marti/package`). The CoTs are no longer in the
+  package. They are copied (XML round trip), given `addDest({mission: <name>})` and written with
+  `hub.submitCots({connection, ensureProfile, confirm: true})`, so they go out on the user's own TAK
+  connection as an ATAK does. A connection that is not ready is a 503.
+- TAK Server checks `MISSION_WRITE` for a Mission Package but not for a CoT on the stream, so
+  `upload` reads the caller's role (`GET /missions/guid/:guid/role`) and refuses with 403 without it.
+- `confirm` waits up to 4 s longer (six reads, 7.75 s in all) before the 502.
+- `MissionScopedContext.connection` is the profile username, or the Connection id for a Layer token.
+- Tests: the mission and package tests stub `hub.submitCots` and the role read in place of the
+  package upload.
+- Not changed: the delete, the feature read and the Data Sync list.
+- On a sync: if upstream changes `mission-package.ts` or the two routes, keep the stream write. Drop
+  this entry when the TAK Server adds Mission Package CoTs to the Data Sync again.
+
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit

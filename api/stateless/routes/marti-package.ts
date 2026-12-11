@@ -498,7 +498,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 for (const guid of missionGuids) {
                     const opts = await missionControl.options(req, user.email, guid);
 
-                    await missionPkg.upload(api, guid, opts);
+                    await missionPkg.upload(api, guid, opts, { hub: config.hub, connection: profile.username });
                 }
             }
 

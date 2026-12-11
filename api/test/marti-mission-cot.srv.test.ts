@@ -1,14 +1,10 @@
 process.env.SigningSecret = 'coe-wildland-fire';
 import test from 'node:test';
 import assert from 'node:assert';
-import os from 'node:os';
-import fsp from 'node:fs/promises';
-import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import Sinon from 'sinon';
+import Err from '@openaddresses/batch-error';
 import Flight from './flight.js';
-import { DataPackage } from '@tak-ps/node-cot';
 import S3 from '../common/aws/s3.js';
 import stream2buffer from '../stateless/lib/stream.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -128,65 +124,68 @@ function missionResponse(uids: string[]) {
 }
 
 /**
- * Mock the TAK Server calls behind a mission package upload
+ * Mock the TAK Server calls behind a Mission submit
  *
- * TAK Server records package CoTs on the mission asynchronously, so the mission
- * only reports `opts.uids` from the `opts.confirmAfter`th read following the upload
+ * The CoTs go out on the user's TAK connection (the hub), and TAK Server records them on the mission
+ * asynchronously, so the mission only reports `opts.uids` from the `opts.confirmAfter`th read after the send
  */
 function mockMission(opts: {
     uids: string[];
     confirmAfter?: number;
-    uploadStatus?: number;
+    permissions?: string[];
+    submitError?: Error;
+    onSend?: () => void;
 }) {
     const calls = {
-        getsAfterUpload: 0,
-        uploads: [] as Array<{ url: URL; headers: IncomingMessage['headers']; entries: string[] }>,
+        getsAfterSend: 0,
+        sends: [] as Array<{ connection: unknown; ensureProfile?: boolean; confirm?: boolean; uids: string[]; dests: string[] }>,
+        packages: 0,
     };
-
+    Sinon.stub(flight.stateful!.hub, 'submitCots').callsFake(async (req) => {
+        if (opts.submitError) throw opts.submitError;
+        opts.onSend?.();
+        calls.sends.push({
+            connection: req.connection,
+            ensureProfile: req.ensureProfile,
+            confirm: req.confirm,
+            uids: req.cots.map(cot => cot.uid()),
+            dests: req.cots.flatMap((cot) => {
+                const dest = cot.raw.event.detail?.marti?.dest;
+                return ([] as Array<{ _attributes: { mission?: string } }>).concat(dest as never ?? []).map(d => d._attributes.mission || '');
+            }),
+        });
+    });
     flight.tak.mockMarti.push(async (request: IncomingMessage, response: ServerResponse) => {
         if (!request.method || !request.url) return false;
-
         const url = new URL(request.url, 'http://localhost');
-
-        if (request.method === 'GET' && url.pathname === `/Marti/api/missions/guid/${GUID}`) {
-            if (calls.uploads.length) calls.getsAfterUpload++;
-
-            const confirmed = calls.getsAfterUpload >= (opts.confirmAfter ?? 1);
-
+        if (request.method === 'GET' && url.pathname === `/Marti/api/missions/guid/${GUID}/role`) {
+            response.setHeader('Content-Type', 'application/json');
+            response.write(JSON.stringify({
+                version: '3',
+                type: 'MissionRole',
+                data: { type: 'MISSION_SUBSCRIBER', permissions: opts.permissions ?? ['MISSION_READ', 'MISSION_WRITE'] },
+            }));
+            response.end();
+            return true;
+        } else if (request.method === 'GET' && url.pathname === `/Marti/api/missions/guid/${GUID}`) {
+            if (calls.sends.length) calls.getsAfterSend++;
+            const confirmed = calls.getsAfterSend >= (opts.confirmAfter ?? 1);
             response.setHeader('Content-Type', 'application/json');
             response.write(missionResponse(confirmed ? opts.uids : []));
             response.end();
             return true;
         } else if (request.method === 'PUT' && url.pathname === PACKAGE_PATH) {
-            const packagePath = path.resolve(os.tmpdir(), randomUUID() + '.zip');
-            await fsp.writeFile(packagePath, await stream2buffer(request));
-            const dp = await DataPackage.parse(packagePath);
-            calls.uploads.push({
-                url,
-                headers: request.headers,
-                entries: dp.contents.map(c => c._attributes.zipEntry),
-            });
-            await dp.destroy();
-            await fsp.rm(packagePath, { force: true });
-
-            response.statusCode = opts.uploadStatus || 200;
+            calls.packages++;
             response.setHeader('Content-Type', 'application/json');
-            response.write(JSON.stringify({
-                version: '3',
-                type: 'MissionChange',
-                data: opts.uploadStatus === 409 ? [{ type: 'ADD_CONTENT', contentUid: opts.uids[0] }] : [],
-            }));
+            response.write(JSON.stringify({ version: '3', type: 'MissionChange', data: [] }));
             response.end();
             return true;
         }
-
         return false;
     });
-
     return calls;
 }
-
-test('PUT: api/marti/missions/:guid/cot - Uploads a Mission Package and confirms from the Mission UID list', async () => {
+test('PUT: api/marti/missions/:guid/cot - Sends the CoTs on the TAK connection and confirms from the Mission UID list', async () => {
     const calls = mockMission({ uids: ['uid-1', 'uid-2'] });
 
     try {
@@ -209,15 +208,19 @@ test('PUT: api/marti/missions/:guid/cot - Uploads a Mission Package and confirms
             uids: ['uid-1', 'uid-2'],
         });
 
-        assert.equal(calls.getsAfterUpload, 1);
-        assert.equal(calls.uploads.length, 1);
-        assert.equal(calls.uploads[0].url.searchParams.get('creatorUid'), 'ANDROID-CloudTAK-admin@example.com');
-        assert.equal(calls.uploads[0].headers['missionauthorization'], 'Bearer test-mission-token');
-        assert.equal(calls.uploads[0].entries.length, 2);
-        assert.ok(calls.uploads[0].entries.every(e => e.endsWith('.cot')));
+        assert.equal(calls.getsAfterSend, 1);
+        // TAK Server 5.9 does not add a CoT that arrives in a Mission Package to the Mission, so none is sent
+        assert.equal(calls.packages, 0);
+        assert.equal(calls.sends.length, 1);
+        assert.equal(calls.sends[0].connection, 'admin@example.com');
+        assert.equal(calls.sends[0].ensureProfile, true);
+        assert.equal(calls.sends[0].confirm, true);
+        assert.deepEqual(calls.sends[0].uids, ['uid-1', 'uid-2']);
+        assert.deepEqual(calls.sends[0].dests, [NAME, NAME]);
     } catch (err) {
         assert.ifError(err);
     } finally {
+        Sinon.restore();
         flight.tak.reset();
     }
 });
@@ -237,10 +240,11 @@ test('PUT: api/marti/missions/:guid/cot - Retries confirmation while the TAK Ser
         }, true);
 
         assert.deepEqual(res.body.uids, ['uid-1']);
-        assert.equal(calls.getsAfterUpload, 3);
+        assert.equal(calls.getsAfterSend, 3);
     } catch (err) {
         assert.ifError(err);
     } finally {
+        Sinon.restore();
         flight.tak.reset();
     }
 });
@@ -261,17 +265,17 @@ test('PUT: api/marti/missions/:guid/cot - Unconfirmed CoT is a 502 after the con
 
         assert.equal(res.status, 502);
         assert.equal(res.body.message, 'TAK Server did not confirm CoT: uid-2');
-        assert.equal(calls.getsAfterUpload, 5);
+        assert.equal(calls.getsAfterSend, 6);
     } catch (err) {
         assert.ifError(err);
     } finally {
+        Sinon.restore();
         flight.tak.reset();
     }
 });
 
-test('PUT: api/marti/missions/:guid/cot - Mission Package conflicts are passed through', async () => {
-    const calls = mockMission({ uids: ['uid-1'], uploadStatus: 409 });
-
+test('PUT: api/marti/missions/:guid/cot - A subscriber without MISSION_WRITE is refused and nothing is sent', async () => {
+    const calls = mockMission({ uids: ['uid-1'], permissions: ['MISSION_READ'] });
     try {
         const res = await flight.fetch(`/api/marti/missions/${GUID}/cot`, {
             method: 'PUT',
@@ -282,17 +286,38 @@ test('PUT: api/marti/missions/:guid/cot - Mission Package conflicts are passed t
                 features: [feature('uid-1')],
             },
         }, false);
-
-        assert.equal(res.status, 409);
-        assert.equal(calls.getsAfterUpload, 0);
+        assert.equal(res.status, 403);
+        assert.equal(calls.sends.length, 0);
+        assert.equal(calls.getsAfterSend, 0);
     } catch (err) {
         assert.ifError(err);
     } finally {
+        Sinon.restore();
         flight.tak.reset();
     }
 });
-
-test('PUT: api/marti/missions/:guid/cot - Attachments are uploaded and attached before the package', async () => {
+test('PUT: api/marti/missions/:guid/cot - A TAK connection that is not ready is a 503', async () => {
+    const calls = mockMission({ uids: ['uid-1'], submitError: new Err(503, null, 'TAK Connection is not ready') });
+    try {
+        const res = await flight.fetch(`/api/marti/missions/${GUID}/cot`, {
+            method: 'PUT',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                features: [feature('uid-1')],
+            },
+        }, false);
+        assert.equal(res.status, 503);
+        assert.equal(calls.getsAfterSend, 0);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        Sinon.restore();
+        flight.tak.reset();
+    }
+});
+test('PUT: api/marti/missions/:guid/cot - Attachments are uploaded and attached before the CoTs are sent', async () => {
     const order: string[] = [];
     let attachedHashes: string[] | undefined;
 
@@ -343,7 +368,7 @@ test('PUT: api/marti/missions/:guid/cot - Attachments are uploaded and attached 
         return false;
     });
 
-    const calls = mockMission({ uids: ['uid-1'] });
+    const calls = mockMission({ uids: ['uid-1'], onSend: () => order.push('cots-sent') });
 
     try {
         const res = await flight.fetch(`/api/marti/missions/${GUID}/cot`, {
@@ -359,9 +384,8 @@ test('PUT: api/marti/missions/:guid/cot - Attachments are uploaded and attached 
         assert.deepEqual(res.body.uids, ['uid-1']);
         assert.deepEqual(attachedHashes, ['att-tak-hash']);
         // The file must be in the Mission before the CoT so clients can resolve the attachment_list hash
-        assert.deepEqual(order, ['attachment-upload', 'attach-contents', 'mission-package']);
-        // TAK Server ignores the manifest, so the mission package carries only the CoT
-        assert.deepEqual(calls.uploads[0].entries.filter(e => !e.endsWith('.cot')), []);
+        assert.deepEqual(order, ['attachment-upload', 'attach-contents', 'cots-sent']);
+        assert.equal(calls.packages, 0);
     } catch (err) {
         assert.ifError(err);
     } finally {
