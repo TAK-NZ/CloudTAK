@@ -323,7 +323,7 @@ async function currentFeats(): Promise<Feature[]> {
             // FileShare is manually generated and won't exist in CoT Store
             feats.push(f);
         } else {
-            const cot = await mapStore.worker.db.get(f.properties.id || f.id)
+            const cot = await mapStore.worker.db.get(f.properties.id || f.id, { mission: true })
             if (cot) feats.push(cot.as_feature());
         }
     }
