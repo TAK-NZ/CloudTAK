@@ -33,6 +33,14 @@ export type { BottomBarItemConfig };
 export type { RadialItemConfig, RadialFeature };
 export type { DrawToolConfig };
 export type { PointBuilder, PointBuild, PlacedPoint };
+/** An icon of an iconset */
+export type PluginIcon = {
+    /** `<iconset uid>:<path>` */
+    name: string;
+    path: string;
+};
+/** The addresses made for icon images, so each is made once */
+const iconUrls = new Map<string, string>();
 /** A Data Sync the user is subscribed to */
 export type PluginMission = {
     guid: string;
@@ -306,6 +314,36 @@ export class PluginAPI {
             active: (): string | undefined => {
                 const mapStore = useMapStore(this.pinia);
                 return mapStore.mission?.guid;
+            }
+        }
+    }
+    /**
+     * The icons of the iconsets the app holds on this device, for a plugin that shows them
+     */
+    get icons() {
+        return {
+            /**
+             * The icons of an iconset, as `{ name, path }`. `name` is `<iconset uid>:<path>`, which is what a marker's
+             * `icon` property and `draw.placePoint` take. Empty while the iconset has not been loaded on this device
+             * @param iconset The uid of the iconset
+             */
+            list: async (iconset: string): Promise<PluginIcon[]> => {
+                const rows = await db.icon.where('iconset').equals(iconset).toArray();
+                return rows.map((row) => ({ name: row.name, path: row.path }));
+            },
+            /**
+             * An address for the image of an icon, to use as the `src` of an `<img>`. It stays valid until the page is closed.
+             * Undefined when the icon is not on this device
+             * @param name The name of the icon, `<iconset uid>:<path>`
+             */
+            url: async (name: string): Promise<string | undefined> => {
+                const known = iconUrls.get(name);
+                if (known) return known;
+                const row = await db.icon.get(name);
+                if (!row) return undefined;
+                const url = URL.createObjectURL(row.data);
+                iconUrls.set(name, url);
+                return url;
             }
         }
     }

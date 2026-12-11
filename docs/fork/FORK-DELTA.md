@@ -1640,6 +1640,14 @@ stream, which did.
 - Read only: a plugin cannot subscribe, unsubscribe or change the active Data Sync, and it still files markers with
   `feature.add(..., { mission })` or `draw.placePoint`.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.missions`.
+## Plugin API: icons
+`app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
+- The images of an iconset are held in IndexedDB (`db.icon`) and drawn on the map from a sprite, so a plugin that shows
+  the icons itself, in a palette, had no way to get one. `PluginAPI.icons.list(iconset)` returns the icons of an iconset
+  as `{ name, path }` and `icons.url(name)` an object URL for the image, made once per icon and valid until the page is
+  closed. `name` is `<iconset uid>:<path>`, the form a marker's `icon` property and `draw.placePoint` take.
+- Read only, and only what is already on the device: an iconset that the map has not loaded gives an empty list.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.icons`.
 ---
 ## Notes for future syncs
 

@@ -17,10 +17,11 @@ const feature = vi.hoisted(() => ({
     filter: vi.fn(),
 }));
 const subscription = vi.hoisted(() => ({ toArray: vi.fn() }));
+const icon = vi.hoisted(() => ({ where: vi.fn(), get: vi.fn() }));
 
 vi.mock('../stores/map.ts', () => ({ useMapStore: () => store }));
 vi.mock('../stores/float.ts', () => ({ useFloatStore: () => ({}) }));
-vi.mock('../database.ts', () => ({ db: { feature, subscription } }));
+vi.mock('../database.ts', () => ({ db: { feature, subscription, icon } }));
 vi.mock('../std.ts', () => ({ std: vi.fn(), stdurl: vi.fn() }));
 vi.mock('maplibre-gl', () => ({}));
 // A live query needs IndexedDB. Running the query once is enough to see what it holds
@@ -187,5 +188,33 @@ describe('PluginAPI draw', () => {
         store.draw.mode = 'point';
         await api.draw.cancel();
         expect(store.draw.stop).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('PluginAPI icons', () => {
+    let api: PluginAPI;
+    beforeEach(() => {
+        vi.clearAllMocks();
+        api = new PluginAPI({} as never, {} as never, {} as never);
+    });
+
+    it('lists the icons of an iconset by name and path, without their images', async () => {
+        const equals = vi.fn(() => ({ toArray: async () => [{ name: 's:a/b', path: 'a/b', iconset: 's', data: new Blob(['x']) }] }));
+        icon.where.mockReturnValue({ equals });
+        expect(await api.icons.list('s')).toEqual([{ name: 's:a/b', path: 'a/b' }]);
+        expect(icon.where).toHaveBeenCalledWith('iconset');
+        expect(equals).toHaveBeenCalledWith('s');
+    });
+
+    it('makes an address for an image once, and none for an icon that is not there', async () => {
+        const create = vi.fn(() => 'blob:one');
+        vi.stubGlobal('URL', { ...URL, createObjectURL: create });
+        icon.get.mockResolvedValueOnce({ name: 's:a', data: new Blob(['x']) }).mockResolvedValueOnce(undefined);
+        expect(await api.icons.url('s:a')).toBe('blob:one');
+        expect(await api.icons.url('s:a')).toBe('blob:one');
+        expect(create).toHaveBeenCalledTimes(1);
+        expect(icon.get).toHaveBeenCalledTimes(1);
+        expect(await api.icons.url('s:missing')).toBeUndefined();
+        vi.unstubAllGlobals();
     });
 });
