@@ -10,6 +10,7 @@ import type { BottomBarItemConfig } from './src/stores/modules/bottombar.ts';
 import type { ControlConfig, ControlBadge } from './src/stores/modules/controls.ts';
 import { radialItems, type RadialItemConfig, type RadialFeature } from './src/stores/modules/radial.ts';
 import { cotTabs, type CoTTabConfig, type CoTTabFeature } from './src/stores/modules/cot-tabs.ts';
+import { drawTools, type DrawToolConfig } from './src/stores/modules/draw-tools.ts';
 import { db, type DBFeature, type DBFeatureHistory, FeatureHistorySource } from './src/database.ts';
 import FeatureHistory, { type FeatureHistory_ListOptions } from './src/base/feature-history.ts';
 import ProfileConfig from './src/base/profile.ts';
@@ -29,6 +30,7 @@ const FloatingGeneric = defineAsyncComponent(() => import('./src/components/Clou
 export type { MenuItemConfig, MenuBadge, MenuItem };
 export type { BottomBarItemConfig };
 export type { RadialItemConfig, RadialFeature };
+export type { DrawToolConfig };
 export type { CoTTabConfig, CoTTabFeature };
 export type { ControlConfig, ControlBadge };
 export type { DBFeature };
@@ -245,6 +247,28 @@ export class PluginAPI {
         }
     }
 
+    /**
+     * Manage the tools in the Drawing Tools list, after the app's own. A tool runs an action of the plugin, such as
+     * opening a palette of the markers it can place
+     */
+    get drawTools() {
+        return {
+            /**
+             * Add a tool to the Drawing Tools list, replacing any tool with the same key
+             * @param tool The tool configuration
+             */
+            add: (tool: DrawToolConfig) => {
+                drawTools.add(tool);
+            },
+            /**
+             * Remove a tool from the Drawing Tools list
+             * @param key The key of the tool to remove
+             */
+            remove: (key: string) => {
+                drawTools.remove(key);
+            }
+        }
+    }
     /**
      * Manage the items on the radial menu that opens when a marker is tapped
      */

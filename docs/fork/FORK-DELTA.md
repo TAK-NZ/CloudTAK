@@ -1607,6 +1607,16 @@ stream, which did.
   throws is logged and left out.
 - `useRouteTab` accepts a function for `fallback` so the default tab can depend on the marker. Other callers still pass a string.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.cotTabs`.
+## Plugin API: drawing tools
+`app/plugin.ts`, `app/src/stores/modules/draw-tools.ts`, `app/src/components/CloudTAK/DrawTools.vue`
+- The Drawing Tools list is a fixed array in `DrawTools.vue`, so a plugin that places its own kind of marker had no entry
+  point next to Draw Point. `PluginAPI.drawTools.add({ key, label, icon, action })` adds a tool after the app's own and
+  `drawTools.remove(key)` takes it away. The search box filters plugin tools by label like the others.
+- `action` runs when the tool is tapped, and one that throws is logged and breaks nothing else. A key is lower case letters,
+  digits, `-` and `_`, and the keys of the app's own tools are refused.
+- `DrawTools.vue` keeps the upstream array untouched and joins the plugin tools to it in a computed, so a sync that adds or
+  reorders upstream tools still merges.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.drawTools`.
 ---
 ## Notes for future syncs
 
