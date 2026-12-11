@@ -955,6 +955,50 @@ export default class DrawTool {
     }
 
     /**
+     * Drop a point where the user already is pointing, such as the place of a long press, and let a plugin complete it. The
+     * same as tapping the point tool on that spot: the marker is built, saved and its page opens. A plugin that refuses
+     * leaves nothing behind
+     */
+    async placePointAt(position: [number, number], opts: { icon?: string, build?: PointBuilder } = {}): Promise<void> {
+        const id = randomUUID();
+        const now = new Date();
+        const feat: Feature = {
+            id,
+            type: 'Feature',
+            path: '/',
+            properties: {
+                id,
+                type: this.mapStore.defaultPointType,
+                how: 'h-g-i-g-o',
+                archived: true,
+                callsign: 'New Feature',
+                time: now.toISOString(),
+                start: now.toISOString(),
+                stale: new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+                center: [position[0], position[1]],
+                'marker-opacity': 1,
+            },
+            geometry: { type: 'Point', coordinates: [position[0], position[1]] },
+        };
+        this.point.icon = opts.icon ?? '';
+        this.point.build = opts.build;
+        try {
+            if (feat.properties.type === 'u-d-p') feat.properties['marker-color'] = '#00FF00';
+            this.applyPointIcon(feat);
+            if (!(await this.applyPointBuild(feat))) return;
+        } finally {
+            this.point.icon = '';
+            this.point.build = undefined;
+        }
+        await this.mapStore.worker.db.add(feat, {
+            authored: true,
+            // Newly made - its id cannot already be in a Mission
+            skipMissionLookup: true,
+        });
+        await this.mapStore.refresh();
+        router.push(`/cot/${feat.properties.id}`);
+    }
+    /**
      * Let a plugin complete the dropped point. False means it refused, and the point is to be dropped without saving
      */
     private async applyPointBuild(feat: Feature): Promise<boolean> {

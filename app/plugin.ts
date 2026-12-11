@@ -411,9 +411,15 @@ export class PluginAPI {
              * it in, or throws to drop nothing. The marker's page opens afterwards, as for any drawn point.
              * @param opts.icon  An iconset icon as `<iconset uid>:<path>`, shown on the dropped marker
              * @param opts.build Completes the marker
+             * @param opts.at    [longitude, latitude] to drop the marker at, without waiting for a tap, as for a place the
+             *                   user already chose on the map
              */
-            placePoint: async (opts: { icon?: string, build: PointBuilder }): Promise<void> => {
+            placePoint: async (opts: { icon?: string, build: PointBuilder, at?: [number, number] }): Promise<void> => {
                 const mapStore = useMapStore(this.pinia);
+                if (opts.at) {
+                    await mapStore.draw.placePointAt(opts.at, { icon: opts.icon, build: opts.build });
+                    return;
+                }
                 await mapStore.draw.start(DrawToolMode.POINT, { icon: opts.icon, build: opts.build });
             },
             /** Stop dropping a point, without placing anything */

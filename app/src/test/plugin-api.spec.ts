@@ -9,7 +9,7 @@ const store = vi.hoisted(() => ({
     },
     refresh: vi.fn(),
     mission: undefined as { guid: string } | undefined,
-    draw: { start: vi.fn(), stop: vi.fn(), mode: 'static' },
+    draw: { start: vi.fn(), stop: vi.fn(), placePointAt: vi.fn(), mode: 'static' },
 }));
 
 const feature = vi.hoisted(() => ({
@@ -186,6 +186,13 @@ describe('PluginAPI draw', () => {
         const build = vi.fn();
         await api.draw.placePoint({ icon: 'set:path', build });
         expect(store.draw.start).toHaveBeenCalledWith('point', { icon: 'set:path', build });
+    });
+
+    it('drops the point at a place without starting the tool', async () => {
+        const build = vi.fn();
+        await api.draw.placePoint({ icon: 'set:path', build, at: [174.7, -41.3] });
+        expect(store.draw.placePointAt).toHaveBeenCalledWith([174.7, -41.3], { icon: 'set:path', build });
+        expect(store.draw.start).not.toHaveBeenCalled();
     });
 
     it('stops only a point tool that is running', async () => {

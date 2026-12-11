@@ -1630,6 +1630,9 @@ stream, which did.
 - `DrawTool.start(mode, { icon, build })` takes the callback, and both ways a point is finished (the map's own finish
   event and the finish button) call `applyPointBuild` after `applyPointIcon`. The callback is cleared by every `start`.
   Dropping several points in a row is not offered while a callback is set (the toggle is hidden and `keepDropping` ignores it), because each marker needs its own answer.
+- `placePoint({ at: [longitude, latitude], icon, build })` drops the point at a place the user already chose, such as the
+  spot of a long press, without waiting for a tap. `DrawTool.placePointAt` builds the marker as the tap does, calls `build`,
+  saves it and opens its page, and leaves nothing behind when `build` refuses.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.draw`.
 ## Plugin API: Data Syncs
 `app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
