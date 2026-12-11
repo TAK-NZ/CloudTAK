@@ -1617,6 +1617,19 @@ stream, which did.
 - `DrawTools.vue` keeps the upstream array untouched and joins the plugin tools to it in a computed, so a sync that adds or
   reorders upstream tools still merges.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.drawTools`.
+## Plugin API: placing a point
+`app/plugin.ts`, `app/src/stores/modules/draw.ts`, `app/src/stores/modules/draw-point-build.spec.ts`
+- The Draw Point tool saves a plain marker, so a plugin whose markers carry data of their own (a type, a callsign and
+  detail elements) could not use the app's own tap-to-place flow. `PluginAPI.draw.placePoint({ icon, build })` starts the
+  point tool, and when the user taps the map `build({ position, properties })` is called before the marker is saved.
+  What it returns, `{ properties, mission }`, is merged over the marker's properties, and `mission` is the GUID of a Data
+  Sync to file it in (the marker's `origin`). `draw.cancel()` stops the tool without placing anything.
+- A `build` that throws drops the point: it is taken off the map, nothing is saved and the tool stops. The page of the new
+  marker opens afterwards, as for any drawn point.
+- `DrawTool.start(mode, { icon, build })` takes the callback, and both ways a point is finished (the map's own finish
+  event and the finish button) call `applyPointBuild` after `applyPointIcon`. The callback is cleared by every `start`.
+  Dropping several points in a row is not offered while a callback is set (the toggle is hidden and `keepDropping` ignores it), because each marker needs its own answer.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.draw`.
 ---
 ## Notes for future syncs
 

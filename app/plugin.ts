@@ -11,6 +11,7 @@ import type { ControlConfig, ControlBadge } from './src/stores/modules/controls.
 import { radialItems, type RadialItemConfig, type RadialFeature } from './src/stores/modules/radial.ts';
 import { cotTabs, type CoTTabConfig, type CoTTabFeature } from './src/stores/modules/cot-tabs.ts';
 import { drawTools, type DrawToolConfig } from './src/stores/modules/draw-tools.ts';
+import { DrawToolMode, type PointBuilder, type PointBuild, type PlacedPoint } from './src/stores/modules/draw.ts';
 import { db, type DBFeature, type DBFeatureHistory, FeatureHistorySource } from './src/database.ts';
 import FeatureHistory, { type FeatureHistory_ListOptions } from './src/base/feature-history.ts';
 import ProfileConfig from './src/base/profile.ts';
@@ -31,6 +32,7 @@ export type { MenuItemConfig, MenuBadge, MenuItem };
 export type { BottomBarItemConfig };
 export type { RadialItemConfig, RadialFeature };
 export type { DrawToolConfig };
+export type { PointBuilder, PointBuild, PlacedPoint };
 export type { CoTTabConfig, CoTTabFeature };
 export type { ControlConfig, ControlBadge };
 export type { DBFeature };
@@ -266,6 +268,29 @@ export class PluginAPI {
              */
             remove: (key: string) => {
                 drawTools.remove(key);
+            }
+        }
+    }
+    /**
+     * Drop a marker the way the Draw Point tool does, and let the plugin complete it
+     */
+    get draw() {
+        return {
+            /**
+             * Start the point tool. The user taps the map, and `build` is called with where, before the marker is saved.
+             * It returns what to add to the marker, such as its type, callsign and `extensions`, and the Data Sync to file
+             * it in, or throws to drop nothing. The marker's page opens afterwards, as for any drawn point.
+             * @param opts.icon  An iconset icon as `<iconset uid>:<path>`, shown on the dropped marker
+             * @param opts.build Completes the marker
+             */
+            placePoint: async (opts: { icon?: string, build: PointBuilder }): Promise<void> => {
+                const mapStore = useMapStore(this.pinia);
+                await mapStore.draw.start(DrawToolMode.POINT, { icon: opts.icon, build: opts.build });
+            },
+            /** Stop dropping a point, without placing anything */
+            cancel: async (): Promise<void> => {
+                const mapStore = useMapStore(this.pinia);
+                if (mapStore.draw.mode === DrawToolMode.POINT) await mapStore.draw.stop();
             }
         }
     }
