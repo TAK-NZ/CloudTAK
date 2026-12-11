@@ -1622,7 +1622,8 @@ stream, which did.
 - The Draw Point tool saves a plain marker, so a plugin whose markers carry data of their own (a type, a callsign and
   detail elements) could not use the app's own tap-to-place flow. `PluginAPI.draw.placePoint({ icon, build })` starts the
   point tool, and when the user taps the map `build({ position, properties })` is called before the marker is saved.
-  What it returns, `{ properties, mission }`, is merged over the marker's properties, and `mission` is the GUID of a Data
+  `creator` is who is placing it, `{ uid, callsign, type }`, as the app records the author of a marker it saves, for a plugin whose
+  data names its author. What it returns, `{ properties, mission }`, is merged over the marker's properties, and `mission` is the GUID of a Data
   Sync to file it in (the marker's `origin`). `draw.cancel()` stops the tool without placing anything.
 - A `build` that throws drops the point: it is taken off the map, nothing is saved and the tool stops. The page of the new
   marker opens afterwards, as for any drawn point.

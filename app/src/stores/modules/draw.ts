@@ -59,6 +59,11 @@ export type PlacedPoint = {
     position: [number, number];
     /** The properties the app built, which the result is merged over */
     properties: Record<string, unknown>;
+    /**
+     * Who is placing it, as the app records the author of a marker it saves: the user's own uid and callsign. A plugin whose
+     * markers name their author in their own data needs it to match
+     */
+    creator: { uid: string; callsign: string; type: string };
 };
 
 /** What a plugin adds to the marker the app made */
@@ -958,9 +963,11 @@ export default class DrawTool {
         const geometry = feat.geometry;
         if (geometry.type !== 'Point') return true;
         try {
+            const creator = await this.mapStore.worker.profile.creator();
             const result = await build({
                 position: [Number(geometry.coordinates[0]), Number(geometry.coordinates[1])],
                 properties: feat.properties,
+                creator: { uid: String(creator.uid ?? ''), callsign: String(creator.callsign ?? ''), type: String(creator.type ?? '') },
             });
             if (!result) return true;
             if (result.properties) Object.assign(feat.properties, result.properties);
