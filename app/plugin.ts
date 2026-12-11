@@ -33,6 +33,13 @@ export type { BottomBarItemConfig };
 export type { RadialItemConfig, RadialFeature };
 export type { DrawToolConfig };
 export type { PointBuilder, PointBuild, PlacedPoint };
+/** A Data Sync the user is subscribed to */
+export type PluginMission = {
+    guid: string;
+    name: string;
+    /** The user may add and change markers in it */
+    writable: boolean;
+};
 export type { CoTTabConfig, CoTTabFeature };
 export type { ControlConfig, ControlBadge };
 export type { DBFeature };
@@ -268,6 +275,37 @@ export class PluginAPI {
              */
             remove: (key: string) => {
                 drawTools.remove(key);
+            }
+        }
+    }
+    /**
+     * The Data Syncs the user is subscribed to, which a plugin needs to say where its markers are to be filed
+     */
+    get missions() {
+        return {
+            /**
+             * Stream the Data Syncs the user is subscribed to, re-emitting when a subscription is added, removed or its
+             * role changes. `writable` is whether the user may add to it, which is what a plugin that files markers needs
+             */
+            subscribed: (): Observable<PluginMission[]> => {
+                return from(liveQuery(async (): Promise<PluginMission[]> => {
+                    const rows = await db.subscription.toArray();
+                    return rows
+                        .filter((row) => row.subscribed)
+                        .map((row) => ({
+                            guid: row.guid,
+                            name: row.name,
+                            writable: !!row.role?.permissions?.includes('MISSION_WRITE'),
+                        }))
+                        .sort((a, b) => a.name.localeCompare(b.name));
+                })) as Observable<PluginMission[]>;
+            },
+            /**
+             * GUID of the Data Sync the user has made active, which the app files the markers it draws in. Undefined when none
+             */
+            active: (): string | undefined => {
+                const mapStore = useMapStore(this.pinia);
+                return mapStore.mission?.guid;
             }
         }
     }

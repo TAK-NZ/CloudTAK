@@ -8,18 +8,23 @@ const store = vi.hoisted(() => ({
         },
     },
     refresh: vi.fn(),
+    mission: undefined as { guid: string } | undefined,
+    draw: { start: vi.fn(), stop: vi.fn(), mode: 'static' },
 }));
 
 const feature = vi.hoisted(() => ({
     toArray: vi.fn(),
     filter: vi.fn(),
 }));
+const subscription = vi.hoisted(() => ({ toArray: vi.fn() }));
 
 vi.mock('../stores/map.ts', () => ({ useMapStore: () => store }));
 vi.mock('../stores/float.ts', () => ({ useFloatStore: () => ({}) }));
-vi.mock('../database.ts', () => ({ db: { feature } }));
+vi.mock('../database.ts', () => ({ db: { feature, subscription } }));
 vi.mock('../std.ts', () => ({ std: vi.fn(), stdurl: vi.fn() }));
 vi.mock('maplibre-gl', () => ({}));
+// A live query needs IndexedDB. Running the query once is enough to see what it holds
+vi.mock('dexie', () => ({ liveQuery: (query: () => Promise<unknown>) => query() }));
 
 import { PluginAPI } from '../../plugin.ts';
 import type { InputFeature } from '../../plugin.ts';
@@ -127,5 +132,60 @@ describe('PluginAPI feature write side', () => {
         it('stream is an observable', () => {
             expect(typeof api.feature.stream().subscribe).toBe('function');
         });
+    });
+});
+
+describe('PluginAPI missions', () => {
+    let api: PluginAPI;
+    beforeEach(() => {
+        vi.clearAllMocks();
+        store.mission = undefined;
+        api = new PluginAPI({} as never, {} as never, {} as never);
+    });
+
+    it('streams only the subscribed Data Syncs, by name, saying which can be written', async () => {
+        subscription.toArray.mockResolvedValue([
+            { guid: 'b', name: 'Zulu', subscribed: true, role: { permissions: ['MISSION_WRITE'] } },
+            { guid: 'c', name: 'Not mine', subscribed: false, role: { permissions: ['MISSION_WRITE'] } },
+            { guid: 'a', name: 'Alpha', subscribed: true, role: { permissions: [] } },
+            { guid: 'd', name: 'No role yet', subscribed: true },
+        ]);
+        const list = await new Promise((resolve) => {
+            const sub = api.missions.subscribed().subscribe((rows) => { resolve(rows); sub.unsubscribe(); });
+        });
+        expect(list).toEqual([
+            { guid: 'a', name: 'Alpha', writable: false },
+            { guid: 'd', name: 'No role yet', writable: false },
+            { guid: 'b', name: 'Zulu', writable: true },
+        ]);
+    });
+
+    it('reports the active Data Sync, or none', () => {
+        expect(api.missions.active()).toBeUndefined();
+        store.mission = { guid: 'g-1' };
+        expect(api.missions.active()).toBe('g-1');
+    });
+});
+
+describe('PluginAPI draw', () => {
+    let api: PluginAPI;
+    beforeEach(() => {
+        vi.clearAllMocks();
+        store.draw.mode = 'static';
+        api = new PluginAPI({} as never, {} as never, {} as never);
+    });
+
+    it('starts the point tool with the icon and the callback', async () => {
+        const build = vi.fn();
+        await api.draw.placePoint({ icon: 'set:path', build });
+        expect(store.draw.start).toHaveBeenCalledWith('point', { icon: 'set:path', build });
+    });
+
+    it('stops only a point tool that is running', async () => {
+        await api.draw.cancel();
+        expect(store.draw.stop).not.toHaveBeenCalled();
+        store.draw.mode = 'point';
+        await api.draw.cancel();
+        expect(store.draw.stop).toHaveBeenCalledTimes(1);
     });
 });

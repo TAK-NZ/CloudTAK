@@ -1630,6 +1630,15 @@ stream, which did.
   event and the finish button) call `applyPointBuild` after `applyPointIcon`. The callback is cleared by every `start`.
   Dropping several points in a row is not offered while a callback is set (the toggle is hidden and `keepDropping` ignores it), because each marker needs its own answer.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.draw`.
+## Plugin API: Data Syncs
+`app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
+- A plugin that files markers in a Data Sync had no way to know which ones the user has. `PluginAPI.missions.subscribed()`
+  streams the Data Syncs the user is subscribed to as `{ guid, name, writable }`, sorted by name, and re-emits when a
+  subscription is added or removed or its role changes. `writable` is `MISSION_WRITE` in the user's role.
+  `missions.active()` is the GUID of the Data Sync the user made active, or undefined.
+- Read only: a plugin cannot subscribe, unsubscribe or change the active Data Sync, and it still files markers with
+  `feature.add(..., { mission })` or `draw.placePoint`.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.missions`.
 ---
 ## Notes for future syncs
 
