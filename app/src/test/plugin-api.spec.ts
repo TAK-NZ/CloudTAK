@@ -6,7 +6,7 @@ const store = vi.hoisted(() => ({
             addAll: vi.fn(),
             remove: vi.fn(),
         },
-        profile: { creator: vi.fn() },
+        profile: { creator: vi.fn(), loadChannels: vi.fn() },
     },
     refresh: vi.fn(),
     mission: undefined as { guid: string } | undefined,
@@ -288,6 +288,34 @@ describe('PluginAPI packages', () => {
         const [get, getOpts] = stdMock.std.mock.calls[1];
         expect(String(get)).toBe('https://cloudtak.test/api/marti/api/files/abc?name=WASP-1.zip');
         expect(getOpts).toEqual({ download: 'WASP-1.zip' });
+    });
+    it('lists the channels the user can publish to, active and writable only', async () => {
+        store.worker.profile.loadChannels.mockResolvedValue([
+            { name: 'Ops', active: true, direction: ['IN', 'OUT'] },
+            { name: 'ReadOnly', active: true, direction: ['OUT'] },
+            { name: 'Off', active: false, direction: ['IN'] },
+        ]);
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        expect(await api.packages.channels()).toEqual(['Ops']);
+    });
+    it('publishes a public package to the channels and returns where it is', async () => {
+        stdMock.std.mockReset();
+        stdMock.std.mockResolvedValueOnce({ UID: 'u1', Hash: 'h1' });
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        const features = [{ id: 'a', properties: { callsign: 'A' }, geometry: { type: 'Point', coordinates: [1, 2] } }];
+        expect(await api.packages.publish({ name: 'WASP-1', channels: ['Ops'], features })).toEqual({ uid: 'u1', hash: 'h1' });
+        const [url, opts] = stdMock.std.mock.calls[0];
+        expect(String(url)).toBe('https://cloudtak.test/api/marti/package');
+        expect(opts.method).toBe('PUT');
+        expect(opts.body).toMatchObject({ name: 'WASP-1', public: true, groups: ['Ops'], destinations: [], features: [{ id: 'a', type: 'Feature' }] });
+    });
+    it('does not publish without a channel or without markers', async () => {
+        stdMock.std.mockReset();
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        const features = [{ id: 'a', properties: {}, geometry: null }];
+        await expect(api.packages.publish({ name: 'x', channels: [], features })).rejects.toThrow('channel');
+        await expect(api.packages.publish({ name: 'x', channels: ['Ops'], features: [] })).rejects.toThrow('nothing');
+        expect(stdMock.std).not.toHaveBeenCalled();
     });
     it('does not ask the server for an empty package', async () => {
         stdMock.std.mockReset();

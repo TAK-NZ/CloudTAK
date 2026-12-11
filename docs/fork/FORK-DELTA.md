@@ -1673,7 +1673,11 @@ stream, which did.
   name, features })` has the server make a private package of the markers, as CoTs with their detail elements and the files in
   their `attachments`, and saves it to the device as `<name>.zip` the way the app saves any download. It resolves with the number
   of markers.
-- The package is also stored on the TAK Server, as when the app shares one, and is not offered to anyone. It needs the server's
+- `packages.publish({ name, channels, features })` makes the same package and publishes it to channels, as the app's Create Data
+  Package dialog does (`public: true` with `groups`): members of the channels find it in their Data Packages list. It resolves
+  with the package's `uid`, which the app's Data Packages page opens at `/menu/packages/<uid>`. `packages.channels()` lists the
+  channels to choose from, the active ones the user can send into, as that dialog does.
+- A downloaded package is also stored on the TAK Server, as when the app shares one, and is not offered to anyone. It needs the server's
   connection to the TAK Server, so it does not work offline.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.packages`.
 ## Plugin API: who the user is

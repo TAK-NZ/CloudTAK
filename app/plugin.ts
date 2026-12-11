@@ -426,6 +426,41 @@ export class PluginAPI {
                 url.searchParams.set('name', `${opts.name}.zip`);
                 await std(url, { download: `${opts.name}.zip` });
                 return opts.features.length;
+            },
+            /**
+             * The channels the user may publish a package to: the active ones the user can send into, the same list the app's
+             * Create Data Package dialog offers
+             */
+            channels: async (): Promise<string[]> => {
+                const channels = await useMapStore(this.pinia).worker.profile.loadChannels();
+                return channels.filter((channel) => channel.active && channel.direction.includes('IN')).map((channel) => channel.name);
+            },
+            /**
+             * Make a data package of markers and publish it to channels, as the app's Create Data Package dialog does. Members of
+             * the channels find it in their Data Packages list, and it is stored on the TAK Server
+             * @param opts.name     Name of the package
+             * @param opts.channels Names of the channels, from `channels()`. At least one
+             * @param opts.features The markers, as `{ id, properties, geometry }`
+             * @returns the package's `uid`, which the app's Data Packages page opens at `/menu/packages/<uid>`, and its `hash`
+             */
+            publish: async (opts: { name: string, channels: string[], features: Array<{ id: string, properties: Record<string, unknown>, geometry: unknown }> }): Promise<{ uid: string, hash: string }> => {
+                if (!opts.features.length) throw new Error('There is nothing to put in the package');
+                if (!opts.channels.length) throw new Error('Choose at least one channel');
+                const content = await std(stdurl('/api/marti/package'), {
+                    method: 'PUT',
+                    body: {
+                        type: 'FeatureCollection',
+                        name: opts.name,
+                        public: true,
+                        groups: opts.channels,
+                        keywords: [],
+                        assets: [],
+                        basemaps: [],
+                        destinations: [],
+                        features: opts.features.map((f) => ({ id: f.id, type: 'Feature', properties: f.properties, geometry: f.geometry })),
+                    },
+                }) as { UID: string, Hash: string };
+                return { uid: content.UID, hash: content.Hash };
             }
         }
     }
