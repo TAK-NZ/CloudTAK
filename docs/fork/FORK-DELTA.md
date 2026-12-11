@@ -1648,6 +1648,15 @@ stream, which did.
   closed. `name` is `<iconset uid>:<path>`, the form a marker's `icon` property and `draw.placePoint` take.
 - Read only, and only what is already on the device: an iconset that the map has not loaded gives an empty list.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.icons`.
+## Plugin API: attachments
+`app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
+- A marker's pictures are files held by the server and listed by hash in `properties.attachments`, which the Attachments
+  section of the marker page manages. A plugin that shows or adds pictures in its own page had no way to do the same.
+  `PluginAPI.attachments.upload(file, { mission })` stores a file (`PUT /api/attachment`, and in a Data Sync when `mission` is
+  given) and returns its `{ hash, ext, name }`. `list(hashes)` gives that for hashes, `url(hash)` an address with the user's
+  token for an `<img>`, and `view(attachment)` opens the file in a floating pane.
+- The plugin then adds the hash to the marker's `attachments` with `feature.add`.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.attachments`.
 ---
 ## Notes for future syncs
 

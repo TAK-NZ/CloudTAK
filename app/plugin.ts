@@ -20,8 +20,8 @@ import type { HistoryPopupRenderer, HistoryPointStyler, HistoryPointStyle } from
 import { liveQuery } from 'dexie';
 import { from, type Observable } from 'rxjs';
 import * as mapgl from 'maplibre-gl';
-import { std, stdurl, server } from './src/std.ts';
-import type { InputFeature } from './src/types.ts';
+import { std, stdurl, server, getRuntimeToken } from './src/std.ts';
+import type { InputFeature, Attachment } from './src/types.ts';
 import { OriginMode } from './src/base/cot.ts';
 import { mergeFeatures } from './src/utils/plugin-features.ts';
 import { hasPath } from './src/router.ts';
@@ -34,6 +34,7 @@ export type { RadialItemConfig, RadialFeature };
 export type { DrawToolConfig };
 export type { PointBuilder, PointBuild, PlacedPoint };
 /** An icon of an iconset */
+export type PluginAttachment = Attachment;
 export type PluginIcon = {
     /** `<iconset uid>:<path>` */
     name: string;
@@ -344,6 +345,58 @@ export class PluginAPI {
                 const url = URL.createObjectURL(row.data);
                 iconUrls.set(name, url);
                 return url;
+            }
+        }
+    }
+    /**
+     * Pictures and other files that a marker carries, as the app's own Attachments section does
+     */
+    get attachments() {
+        return {
+            /**
+             * Store a file. A marker holds it by listing the returned `hash` in its `attachments` property
+             * @param file The file to store
+             * @param opts `name` for a Blob that has none. `mission` is the GUID of a Data Sync to also add the file to, so that
+             *             everyone who has the Data Sync can fetch it
+             */
+            upload: async (file: Blob, opts: { name?: string; mission?: string } = {}): Promise<PluginAttachment> => {
+                const name = (file as File).name || opts.name || 'attachment';
+                const url = stdurl('/api/attachment');
+                if (opts.mission) url.searchParams.set('mission', opts.mission);
+                const body = new FormData();
+                body.append('file', file, name);
+                const res = await std(url, { method: 'PUT', body }) as { hash: string };
+                const found = await this.attachments.list([res.hash]);
+                if (!found.length) throw new Error('The file was stored but is not listed');
+                return found[0];
+            },
+            /**
+             * Name and type of the files behind some hashes. A hash that is not stored is left out
+             * @param hashes The `attachments` of a marker
+             */
+            list: async (hashes: string[]): Promise<PluginAttachment[]> => {
+                if (!hashes.length) return [];
+                const url = stdurl('/api/attachment');
+                for (const hash of hashes) url.searchParams.append('hash', hash);
+                const res = await std(url) as { items: PluginAttachment[] };
+                return res.items;
+            },
+            /**
+             * An address for the file, to use as the `src` of an `<img>` or a link. It carries the user's token
+             * @param hash The hash of the file
+             */
+            url: async (hash: string): Promise<string> => {
+                const url = stdurl(`/api/attachment/${encodeURIComponent(hash)}`);
+                const token = await getRuntimeToken();
+                if (token) url.searchParams.set('token', token);
+                return url.toString();
+            },
+            /**
+             * Open the file in a floating pane
+             * @param attachment A file from `list` or `upload`
+             */
+            view: (attachment: PluginAttachment): void => {
+                useFloatStore(this.pinia).addAttachment(attachment);
             }
         }
     }

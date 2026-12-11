@@ -18,11 +18,17 @@ const feature = vi.hoisted(() => ({
 }));
 const subscription = vi.hoisted(() => ({ toArray: vi.fn() }));
 const icon = vi.hoisted(() => ({ where: vi.fn(), get: vi.fn() }));
+const floatStore = vi.hoisted(() => ({ addAttachment: vi.fn() }));
+const stdMock = vi.hoisted(() => ({ std: vi.fn(), token: vi.fn() }));
 
 vi.mock('../stores/map.ts', () => ({ useMapStore: () => store }));
-vi.mock('../stores/float.ts', () => ({ useFloatStore: () => ({}) }));
+vi.mock('../stores/float.ts', () => ({ useFloatStore: () => floatStore }));
 vi.mock('../database.ts', () => ({ db: { feature, subscription, icon } }));
-vi.mock('../std.ts', () => ({ std: vi.fn(), stdurl: vi.fn() }));
+vi.mock('../std.ts', () => ({
+    std: stdMock.std,
+    getRuntimeToken: stdMock.token,
+    stdurl: (path: string) => new URL(path, 'https://cloudtak.test'),
+}));
 vi.mock('maplibre-gl', () => ({}));
 // A live query needs IndexedDB. Running the query once is enough to see what it holds
 vi.mock('dexie', () => ({ liveQuery: (query: () => Promise<unknown>) => query() }));
@@ -216,5 +222,36 @@ describe('PluginAPI icons', () => {
         expect(icon.get).toHaveBeenCalledTimes(1);
         expect(await api.icons.url('s:missing')).toBeUndefined();
         vi.unstubAllGlobals();
+    });
+});
+describe('PluginAPI attachments', () => {
+    let api: PluginAPI;
+    beforeEach(() => {
+        vi.clearAllMocks();
+        api = new PluginAPI({} as never, {} as never, {} as never);
+    });
+    it('stores a file as a form, in a Data Sync when asked, and returns its listing', async () => {
+        stdMock.std
+            .mockResolvedValueOnce({ hash: 'h1' })
+            .mockResolvedValueOnce({ items: [{ hash: 'h1', ext: '.jpg', name: 'photo.jpg' }] });
+        const file = new File(['x'], 'photo.jpg', { type: 'image/jpeg' });
+        const out = await api.attachments.upload(file, { mission: 'm1' });
+        expect(out).toEqual({ hash: 'h1', ext: '.jpg', name: 'photo.jpg' });
+        const [url, opts] = stdMock.std.mock.calls[0];
+        expect(String(url)).toBe('https://cloudtak.test/api/attachment?mission=m1');
+        expect(opts.method).toBe('PUT');
+        expect(opts.body).toBeInstanceOf(FormData);
+        expect(String(stdMock.std.mock.calls[1][0])).toBe('https://cloudtak.test/api/attachment?hash=h1');
+    });
+    it('lists nothing for no hashes without asking the server', async () => {
+        expect(await api.attachments.list([])).toEqual([]);
+        expect(stdMock.std).not.toHaveBeenCalled();
+    });
+    it('gives an address that carries the token, and opens a file in a pane', async () => {
+        stdMock.token.mockResolvedValue('tok');
+        expect(await api.attachments.url('a/b')).toBe('https://cloudtak.test/api/attachment/a%2Fb?token=tok');
+        const file = { hash: 'h', ext: '.png', name: 'a.png' };
+        api.attachments.view(file as never);
+        expect(floatStore.addAttachment).toHaveBeenCalledWith(file);
     });
 });
