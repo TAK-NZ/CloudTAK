@@ -389,7 +389,7 @@ adds the plumbing to set that arg and the dependency the first plugin needs.
   upstream's, re-add `pdfjs-dist@4.10.38` with `npm install --save-exact`, and check
   `git diff` shows no unrelated lockfile changes.
 - **`cloudtak.webPlugins` in `cdk/cdk.json`** (TAK-NZ only, per environment). `dev-test`
-  lists the rubbersheet fork, `cloudtak-plugin-weather`, `cloudtak-plugin-sar` and `cloudtak-plugin-wasp`, and so does `prod`. The stack resolves the effective value
+  lists the rubbersheet fork, `cloudtak-plugin-weather`, `cloudtak-plugin-sar`, `cloudtak-plugin-wasp` and `cloudtak-plugin-floodhub`, and so does `prod`. The stack resolves the effective value
   as `--context WebPlugins` (or `webPlugins`), then the `WEB_PLUGINS` env var, then
   `cdk.json`, validates it (https GitHub URLs only) and adds it to the main
   `CloudTAKDockerAsset` build args only when non-empty, so images without plugins keep
@@ -1543,7 +1543,7 @@ stream, which did.
   `Feature.InputProperties` schemas have `extensions`, so request and response validation no longer strips it.
   `@tak-ps/node-cot` is `^14.64.0` in `api/` (the app and `tasks/events` do not use it).
 - What the fork still adds is policy and WASP specifics, in `detail-extensions.ts`:
-  - node-cot has no allow-list or size limit, and writes whatever a client sends. `EXTENSION_ELEMENTS` (only `wasp`) is
+  - node-cot has no allow-list or size limit, and writes whatever a client sends. `EXTENSION_ELEMENTS` (`wasp` and `floodhub`) is
     applied in both directions, and an element is carried only if it is a plain object, at most `EXTENSION_MAX_LENGTH`
     characters when serialized (128 KB, enough for a structure with several hundred victims; 16 KB dropped one with 30) and `EXTENSION_MAX_DEPTH` deep.
   - Three functions replace direct `CoTParser` calls: `cotToFeature` (live conversion in `ConnectionPool.encode`, so
@@ -1720,6 +1720,21 @@ Data Sync writes, `packages`, `attachments`, `icons` and `profile.creator`. It a
   place that reaches for the optional ones, and it checks that each exists before it uses it.
 - **Image build:** the plugin must pass the app's `eslint` and `vue-tsc` or the image build fails. It does, and
   `vite build` with the plugin linked in produces a bundle that contains it.
+## Flood Hub plugin (cloudtak-plugin-floodhub)
+`api/common/detail-extensions.ts`, `api/test/detail-extensions.test.ts`, `cdk/cdk.json`, `docs/DEPLOYMENT_GUIDE.md`
+The Flood tab on the marker page of a Google Flood Hub gauge is a plugin in its own repository,
+`TAK-NZ/cloudtak-plugin-floodhub` (AGPL-3.0), compiled into the web bundle through `webPlugins` like the WASP plugin. The
+markers come from `etl-floodhub`, which adds the forecast as a `<floodhub version="1">` detail element (thresholds and one
+`period` per forecast day). The plugin reads it from `properties.extensions.floodhub` and draws the chart, so it does not
+parse the remarks. The element is described in the plugin's README.
+- The fork's part is one word: `floodhub` in `EXTENSION_ELEMENTS`, so that the element is carried in both directions within the
+  size and depth limits (a gauge's element is about 2 KB). Without it the browser never receives the element, and the plugin has
+  no tab to show. `api/test/detail-extensions.test.ts` has a round trip of a gauge feature.
+- It uses the marker tabs (`cotTabs`) of the fork's plugin API and nothing else. It adds no dependency to `app/package.json`.
+- **On a sync:** keep `floodhub` in `EXTENSION_ELEMENTS`, and the URL in both `webPlugins` strings. If upstream carries every
+  element instead of a list (see the WASP merge notes above), the plugin keeps working.
+- **Image build:** the plugin must pass the app's `eslint` and `vue-tsc`, or the image build fails.
+---
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit
