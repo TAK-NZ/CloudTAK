@@ -12,6 +12,7 @@ import Auth, { AuthResourceAccess } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import MissionPackage, { resolveFeatures } from '../lib/mission-package.js';
 import { GenericMartiResponse, StandardResponse } from '../../common/types.js';
+import { missionFeatures } from '../../common/detail-extensions.js';
 import * as Default from '../lib/constants.js';
 import {
     MissionRole,
@@ -94,7 +95,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const { api, opts } = await missionControl.scoped(req, req.params.guid);
 
-            const feats = await api.Mission.latestFeats(req.params.guid, opts);
+            const feats = await missionFeatures(api, req.params.guid, opts);
 
             res.json({
                 type: 'FeatureCollection',
@@ -482,7 +483,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 const fc = {
                     type: 'FeatureCollection',
-                    features: (await api.Mission.latestFeats(req.params.guid, opts)).features,
+                    features: (await missionFeatures(api, req.params.guid, opts)).features,
                 };
 
                 if (req.query.format === 'geojson') {

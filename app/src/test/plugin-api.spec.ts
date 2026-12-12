@@ -6,20 +6,33 @@ const store = vi.hoisted(() => ({
             addAll: vi.fn(),
             remove: vi.fn(),
         },
+        profile: { creator: vi.fn(), loadChannels: vi.fn() },
     },
     refresh: vi.fn(),
+    mission: undefined as { guid: string } | undefined,
+    draw: { start: vi.fn(), stop: vi.fn(), placePointAt: vi.fn(), mode: 'static' },
 }));
 
 const feature = vi.hoisted(() => ({
     toArray: vi.fn(),
     filter: vi.fn(),
 }));
+const subscription = vi.hoisted(() => ({ toArray: vi.fn() }));
+const icon = vi.hoisted(() => ({ where: vi.fn(), get: vi.fn() }));
+const floatStore = vi.hoisted(() => ({ addAttachment: vi.fn() }));
+const stdMock = vi.hoisted(() => ({ std: vi.fn(), token: vi.fn() }));
 
 vi.mock('../stores/map.ts', () => ({ useMapStore: () => store }));
-vi.mock('../stores/float.ts', () => ({ useFloatStore: () => ({}) }));
-vi.mock('../database.ts', () => ({ db: { feature } }));
-vi.mock('../std.ts', () => ({ std: vi.fn(), stdurl: vi.fn() }));
+vi.mock('../stores/float.ts', () => ({ useFloatStore: () => floatStore }));
+vi.mock('../database.ts', () => ({ db: { feature, subscription, icon } }));
+vi.mock('../std.ts', () => ({
+    std: stdMock.std,
+    getRuntimeToken: stdMock.token,
+    stdurl: (path: string) => new URL(path, 'https://cloudtak.test'),
+}));
 vi.mock('maplibre-gl', () => ({}));
+// A live query needs IndexedDB. Running the query once is enough to see what it holds
+vi.mock('dexie', () => ({ liveQuery: (query: () => Promise<unknown>) => query() }));
 
 import { PluginAPI } from '../../plugin.ts';
 import type { InputFeature } from '../../plugin.ts';
@@ -101,6 +114,14 @@ describe('PluginAPI feature write side', () => {
             expect(store.worker.db.remove.mock.calls.map((c) => c[0])).toEqual(['a', 'b', 'c']);
         });
 
+        it('looks in the Data Syncs too when asked, as the radial menu does', async () => {
+            await api.feature.remove(['a'], { mission: true });
+            expect(store.worker.db.remove).toHaveBeenCalledWith('a', { mission: true });
+            store.worker.db.remove.mockClear();
+            await api.feature.remove(['b']);
+            expect(store.worker.db.remove).toHaveBeenCalledWith('b');
+        });
+
         it('tries every id and rejects with the first failure', async () => {
             store.worker.db.remove.mockImplementation(async (id: string) => {
                 if (id === 'b') throw new Error('first');
@@ -127,5 +148,194 @@ describe('PluginAPI feature write side', () => {
         it('stream is an observable', () => {
             expect(typeof api.feature.stream().subscribe).toBe('function');
         });
+    });
+});
+
+describe('PluginAPI missions', () => {
+    let api: PluginAPI;
+    beforeEach(() => {
+        vi.clearAllMocks();
+        store.mission = undefined;
+        api = new PluginAPI({} as never, {} as never, {} as never);
+    });
+
+    it('streams only the subscribed Data Syncs, by name, saying which can be written', async () => {
+        subscription.toArray.mockResolvedValue([
+            { guid: 'b', name: 'Zulu', subscribed: true, role: { permissions: ['MISSION_WRITE'] } },
+            { guid: 'c', name: 'Not mine', subscribed: false, role: { permissions: ['MISSION_WRITE'] } },
+            { guid: 'a', name: 'Alpha', subscribed: true, role: { permissions: [] } },
+            { guid: 'd', name: 'No role yet', subscribed: true },
+        ]);
+        const list = await new Promise((resolve) => {
+            const sub = api.missions.subscribed().subscribe((rows) => { resolve(rows); sub.unsubscribe(); });
+        });
+        expect(list).toEqual([
+            { guid: 'a', name: 'Alpha', writable: false },
+            { guid: 'd', name: 'No role yet', writable: false },
+            { guid: 'b', name: 'Zulu', writable: true },
+        ]);
+    });
+
+    it('reports the active Data Sync, or none', () => {
+        expect(api.missions.active()).toBeUndefined();
+        store.mission = { guid: 'g-1' };
+        expect(api.missions.active()).toBe('g-1');
+    });
+});
+
+describe('PluginAPI draw', () => {
+    let api: PluginAPI;
+    beforeEach(() => {
+        vi.clearAllMocks();
+        store.draw.mode = 'static';
+        api = new PluginAPI({} as never, {} as never, {} as never);
+    });
+
+    it('starts the point tool with the icon and the callback', async () => {
+        const build = vi.fn();
+        await api.draw.placePoint({ icon: 'set:path', build });
+        expect(store.draw.start).toHaveBeenCalledWith('point', { icon: 'set:path', build });
+    });
+
+    it('drops the point at a place without starting the tool', async () => {
+        const build = vi.fn();
+        await api.draw.placePoint({ icon: 'set:path', build, at: [174.7, -41.3] });
+        expect(store.draw.placePointAt).toHaveBeenCalledWith([174.7, -41.3], { icon: 'set:path', build });
+        expect(store.draw.start).not.toHaveBeenCalled();
+    });
+
+    it('stops only a point tool that is running', async () => {
+        await api.draw.cancel();
+        expect(store.draw.stop).not.toHaveBeenCalled();
+        store.draw.mode = 'point';
+        await api.draw.cancel();
+        expect(store.draw.stop).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('PluginAPI icons', () => {
+    let api: PluginAPI;
+    beforeEach(() => {
+        vi.clearAllMocks();
+        api = new PluginAPI({} as never, {} as never, {} as never);
+    });
+
+    it('lists the icons of an iconset by name and path, without their images', async () => {
+        const equals = vi.fn(() => ({ toArray: async () => [{ name: 's:a/b', path: 'a/b', iconset: 's', data: new Blob(['x']) }] }));
+        icon.where.mockReturnValue({ equals });
+        expect(await api.icons.list('s')).toEqual([{ name: 's:a/b', path: 'a/b' }]);
+        expect(icon.where).toHaveBeenCalledWith('iconset');
+        expect(equals).toHaveBeenCalledWith('s');
+    });
+
+    it('makes an address for an image once, and none for an icon that is not there', async () => {
+        const create = vi.fn(() => 'blob:one');
+        vi.stubGlobal('URL', { ...URL, createObjectURL: create });
+        icon.get.mockResolvedValueOnce({ name: 's:a', data: new Blob(['x']) }).mockResolvedValueOnce(undefined);
+        expect(await api.icons.url('s:a')).toBe('blob:one');
+        expect(await api.icons.url('s:a')).toBe('blob:one');
+        expect(create).toHaveBeenCalledTimes(1);
+        expect(icon.get).toHaveBeenCalledTimes(1);
+        expect(await api.icons.url('s:missing')).toBeUndefined();
+        vi.unstubAllGlobals();
+    });
+});
+describe('PluginAPI attachments', () => {
+    let api: PluginAPI;
+    beforeEach(() => {
+        vi.clearAllMocks();
+        api = new PluginAPI({} as never, {} as never, {} as never);
+    });
+    it('stores a file as a form, in a Data Sync when asked, and returns its listing', async () => {
+        stdMock.std
+            .mockResolvedValueOnce({ hash: 'h1' })
+            .mockResolvedValueOnce({ items: [{ hash: 'h1', ext: '.jpg', name: 'photo.jpg' }] });
+        const file = new File(['x'], 'photo.jpg', { type: 'image/jpeg' });
+        const out = await api.attachments.upload(file, { mission: 'm1' });
+        expect(out).toEqual({ hash: 'h1', ext: '.jpg', name: 'photo.jpg' });
+        const [url, opts] = stdMock.std.mock.calls[0];
+        expect(String(url)).toBe('https://cloudtak.test/api/attachment?mission=m1');
+        expect(opts.method).toBe('PUT');
+        expect(opts.body).toBeInstanceOf(FormData);
+        expect(String(stdMock.std.mock.calls[1][0])).toBe('https://cloudtak.test/api/attachment?hash=h1');
+    });
+    it('lists nothing for no hashes without asking the server', async () => {
+        expect(await api.attachments.list([])).toEqual([]);
+        expect(stdMock.std).not.toHaveBeenCalled();
+    });
+    it('gives an address that carries the token, and opens a file in a pane', async () => {
+        stdMock.token.mockResolvedValue('tok');
+        expect(await api.attachments.url('a/b')).toBe('https://cloudtak.test/api/attachment/a%2Fb?token=tok');
+        const file = { hash: 'h', ext: '.png', name: 'a.png' };
+        api.attachments.view(file as never);
+        expect(floatStore.addAttachment).toHaveBeenCalledWith(file);
+    });
+});
+describe('PluginAPI radial place items', () => {
+    it('adds an item to the menu of a place and takes it away by key', async () => {
+        const { radialPlaceItems } = await import('../stores/modules/radial.ts');
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        const onClick = vi.fn();
+        api.radial.addPlace({ key: 'p', label: 'P', icon: '<path />', onClick });
+        expect(radialPlaceItems.find('p')?.label).toBe('P');
+        api.radial.removePlace('p');
+        expect(radialPlaceItems.find('p')).toBeUndefined();
+    });
+});
+describe('PluginAPI packages', () => {
+    it('has the server make the package, then saves it under its name', async () => {
+        stdMock.std.mockReset();
+        stdMock.std.mockResolvedValueOnce({ Hash: 'abc' }).mockResolvedValueOnce(undefined);
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        const features = [{ id: 'a', properties: { callsign: 'A', extensions: { wasp: {} } }, geometry: { type: 'Point', coordinates: [1, 2] } }];
+        expect(await api.packages.download({ name: 'WASP-1', features })).toBe(1);
+        const [make, makeOpts] = stdMock.std.mock.calls[0];
+        expect(String(make)).toBe('https://cloudtak.test/api/marti/package');
+        expect(makeOpts.method).toBe('PUT');
+        expect(makeOpts.body).toMatchObject({ name: 'WASP-1', public: false, features: [{ id: 'a', type: 'Feature', properties: { callsign: 'A' } }] });
+        const [get, getOpts] = stdMock.std.mock.calls[1];
+        expect(String(get)).toBe('https://cloudtak.test/api/marti/api/files/abc?name=WASP-1.zip');
+        expect(getOpts).toEqual({ download: 'WASP-1.zip' });
+    });
+    it('lists the channels the user can publish to, active and writable only', async () => {
+        store.worker.profile.loadChannels.mockResolvedValue([
+            { name: 'Ops', active: true, direction: ['IN', 'OUT'] },
+            { name: 'ReadOnly', active: true, direction: ['OUT'] },
+            { name: 'Off', active: false, direction: ['IN'] },
+        ]);
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        expect(await api.packages.channels()).toEqual(['Ops']);
+    });
+    it('publishes a public package to the channels and returns where it is', async () => {
+        stdMock.std.mockReset();
+        stdMock.std.mockResolvedValueOnce({ UID: 'u1', Hash: 'h1' });
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        const features = [{ id: 'a', properties: { callsign: 'A' }, geometry: { type: 'Point', coordinates: [1, 2] } }];
+        expect(await api.packages.publish({ name: 'WASP-1', channels: ['Ops'], features })).toEqual({ uid: 'u1', hash: 'h1' });
+        const [url, opts] = stdMock.std.mock.calls[0];
+        expect(String(url)).toBe('https://cloudtak.test/api/marti/package');
+        expect(opts.method).toBe('PUT');
+        expect(opts.body).toMatchObject({ name: 'WASP-1', public: true, groups: ['Ops'], destinations: [], features: [{ id: 'a', type: 'Feature' }] });
+    });
+    it('does not publish without a channel or without markers', async () => {
+        stdMock.std.mockReset();
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        const features = [{ id: 'a', properties: {}, geometry: null }];
+        await expect(api.packages.publish({ name: 'x', channels: [], features })).rejects.toThrow('channel');
+        await expect(api.packages.publish({ name: 'x', channels: ['Ops'], features: [] })).rejects.toThrow('nothing');
+        expect(stdMock.std).not.toHaveBeenCalled();
+    });
+    it('does not ask the server for an empty package', async () => {
+        stdMock.std.mockReset();
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        await expect(api.packages.download({ name: 'x', features: [] })).rejects.toThrow('nothing');
+        expect(stdMock.std).not.toHaveBeenCalled();
+    });
+});
+describe('PluginAPI profile creator', () => {
+    it('says who the user is on the network, with the three values as text', async () => {
+        store.worker.profile.creator.mockResolvedValue({ uid: 'ANDROID-me', callsign: 'TEAM-A.User', type: 'a-f-G-E-V-C', time: 'now' });
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        expect(await api.profile.creator()).toEqual({ uid: 'ANDROID-me', callsign: 'TEAM-A.User', type: 'a-f-G-E-V-C' });
     });
 });

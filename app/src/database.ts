@@ -37,6 +37,8 @@ export interface DBFeature {
     deleted?: boolean;
     attempts?: number;
     error?: string;
+    /** GUID of the Data Sync the copy comes from, when it is filed in one. Set on what `PluginAPI.feature` reads */
+    mission?: string;
 }
 
 export interface DBBreadcrumb {

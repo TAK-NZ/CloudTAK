@@ -10,6 +10,7 @@ import { profileCallsign } from '../../common/control/takserver.js';
 import LegacyChatControl from '../../common/chat/legacy.js';
 import { sourceOf, toSecondary } from './location-arbiter.js';
 import { rawDataToString } from '../../common/stringify.js';
+import { featureToCot } from '../../common/detail-extensions.js';
 
 export class ConnectionWebSocket {
     ws: WebSocket;
@@ -111,7 +112,7 @@ export class ConnectionWebSocket {
                     } else {
                         const feat = msg.data as Static<typeof Feature.Feature>;
 
-                        const cot = await CoTParser.from_geojson(feat);
+                        const cot = await featureToCot(feat);
 
                         let relay = false;
                         const loose = feat as { id?: unknown; properties?: { id?: unknown; ce?: unknown }; geometry?: { coordinates?: unknown } };

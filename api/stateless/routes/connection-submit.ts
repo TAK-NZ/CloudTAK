@@ -3,13 +3,14 @@ import Schema from '@openaddresses/batch-schema';
 import { GenericListOrder } from '@openaddresses/batch-generic';
 import { eq, and } from 'drizzle-orm';
 import Err from '@openaddresses/batch-error';
-import { CoTParser, Feature } from '@tak-ps/node-cot';
+import { Feature } from '@tak-ps/node-cot';
 import { StaticCapabilities } from '@tak-ps/etl';
 import Auth, { AuthResourceAccess, hasScope } from '../../common/auth.js';
 import Mapping from '../../common/mapping.js';
 import type { MappingRow } from '../../common/mapping.js';
 import { LayerMapping } from '../../common/schema.js';
 import { LayerMapping_Destination } from '../../common/enums.js';
+import { featureToCot } from '../../common/detail-extensions.js';
 import SubmitControl from '../lib/control/submit.js';
 import ConnectionControl from '../../common/control/connection.js';
 import { connectionChannels, connectionMemberChannels } from '../../common/control/tak-channels.js';
@@ -181,7 +182,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     styled.properties.flow[`CloudTAK-Connection-${connection.id}`] = new Date().toISOString();
                     if (layer) styled.properties.flow[`CloudTAK-Layer-${layer.id}`] = new Date().toISOString();
 
-                    cots.push(await CoTParser.from_geojson(styled));
+                    cots.push(await featureToCot(styled));
                 } catch (err) {
                     errors.push({ error: err instanceof Error ? err.message : String(err), feature: styled });
                 }

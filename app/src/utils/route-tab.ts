@@ -7,8 +7,8 @@ export type RouteTabOptions = {
     base: () => string;
     /** Tab values the view currently offers - a param outside them falls back to the default */
     tabs: () => Array<string>;
-    /** Tab shown when the URL carries none */
-    fallback: string;
+    /** Tab shown when the URL carries none. A function is read each time, for a view whose default tab can change */
+    fallback: string | (() => string);
     /** When the view is rendered outside its route (a modal) the tab is held locally instead */
     embedded?: () => boolean;
 };
@@ -20,14 +20,15 @@ export type RouteTabOptions = {
 export function useRouteTab(options: RouteTabOptions): WritableComputedRef<string> {
     const route = useRoute();
     const router = useRouter();
-    const local = ref(options.fallback);
+    const fallback = (): string => typeof options.fallback === 'function' ? options.fallback() : options.fallback;
+    const local = ref(fallback());
 
     return computed({
         get: () => {
             if (options.embedded?.()) return local.value;
 
             const tab = String(route.params.tab || '');
-            return options.tabs().includes(tab) ? tab : options.fallback;
+            return options.tabs().includes(tab) ? tab : fallback();
         },
         set: (tab) => {
             if (options.embedded?.()) {
@@ -36,7 +37,7 @@ export function useRouteTab(options: RouteTabOptions): WritableComputedRef<strin
             }
 
             const base = options.base();
-            void router.replace(tab === options.fallback ? base : `${base}/${tab}`);
+            void router.replace(tab === fallback() ? base : `${base}/${tab}`);
         }
     });
 }

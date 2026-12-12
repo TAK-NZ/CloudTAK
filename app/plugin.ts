@@ -8,6 +8,10 @@ import { useFloatStore } from './src/stores/float.ts';
 import type { MenuItemConfig, MenuBadge, MenuItem } from './src/stores/modules/menu.ts';
 import type { BottomBarItemConfig } from './src/stores/modules/bottombar.ts';
 import type { ControlConfig, ControlBadge } from './src/stores/modules/controls.ts';
+import { radialItems, radialPlaceItems, type RadialItemConfig, type RadialFeature, type RadialPlaceItemConfig } from './src/stores/modules/radial.ts';
+import { cotTabs, type CoTTabConfig, type CoTTabFeature } from './src/stores/modules/cot-tabs.ts';
+import { drawTools, type DrawToolConfig } from './src/stores/modules/draw-tools.ts';
+import { DrawToolMode, type PointBuilder, type PointBuild, type PlacedPoint } from './src/stores/modules/draw.ts';
 import { db, type DBFeature, type DBFeatureHistory, FeatureHistorySource } from './src/database.ts';
 import FeatureHistory, { type FeatureHistory_ListOptions } from './src/base/feature-history.ts';
 import ProfileConfig from './src/base/profile.ts';
@@ -16,15 +20,36 @@ import type { HistoryPopupRenderer, HistoryPointStyler, HistoryPointStyle } from
 import { liveQuery } from 'dexie';
 import { from, type Observable } from 'rxjs';
 import * as mapgl from 'maplibre-gl';
-import { std, stdurl, server } from './src/std.ts';
-import type { InputFeature } from './src/types.ts';
+import { std, stdurl, server, getRuntimeToken } from './src/std.ts';
+import type { InputFeature, Attachment } from './src/types.ts';
 import { OriginMode } from './src/base/cot.ts';
+import { mergeFeatures } from './src/utils/plugin-features.ts';
 import { hasPath } from './src/router.ts';
 
 const FloatingGeneric = defineAsyncComponent(() => import('./src/components/CloudTAK/util/FloatingGeneric.vue'));
 
 export type { MenuItemConfig, MenuBadge, MenuItem };
 export type { BottomBarItemConfig };
+export type { RadialItemConfig, RadialFeature, RadialPlaceItemConfig };
+export type { DrawToolConfig };
+export type { PointBuilder, PointBuild, PlacedPoint };
+/** An icon of an iconset */
+export type PluginAttachment = Attachment;
+export type PluginIcon = {
+    /** `<iconset uid>:<path>` */
+    name: string;
+    path: string;
+};
+/** The addresses made for icon images, so each is made once */
+const iconUrls = new Map<string, string>();
+/** A Data Sync the user is subscribed to */
+export type PluginMission = {
+    guid: string;
+    name: string;
+    /** The user may add and change markers in it */
+    writable: boolean;
+};
+export type { CoTTabConfig, CoTTabFeature };
 export type { ControlConfig, ControlBadge };
 export type { DBFeature };
 export type { InputFeature };
@@ -218,6 +243,294 @@ export class PluginAPI {
     }
 
     /**
+     * Manage the tabs on the page of a marker, next to Details and Debug. The page is reached from the radial menu,
+     * a list, a search and a link, so a tab there is the one place a plugin can show its own view of a marker
+     */
+    get cotTabs() {
+        return {
+            /**
+             * Add a tab to the page of the markers it matches, replacing any tab with the same key
+             * @param tab The tab configuration
+             */
+            add: (tab: CoTTabConfig) => {
+                cotTabs.add(tab);
+            },
+            /**
+             * Remove a tab from the page of a marker
+             * @param key The key of the tab to remove
+             */
+            remove: (key: string) => {
+                cotTabs.remove(key);
+            }
+        }
+    }
+
+    /**
+     * Manage the tools in the Drawing Tools list, after the app's own. A tool runs an action of the plugin, such as
+     * opening a palette of the markers it can place
+     */
+    get drawTools() {
+        return {
+            /**
+             * Add a tool to the Drawing Tools list, replacing any tool with the same key
+             * @param tool The tool configuration
+             */
+            add: (tool: DrawToolConfig) => {
+                drawTools.add(tool);
+            },
+            /**
+             * Remove a tool from the Drawing Tools list
+             * @param key The key of the tool to remove
+             */
+            remove: (key: string) => {
+                drawTools.remove(key);
+            }
+        }
+    }
+    /**
+     * The Data Syncs the user is subscribed to, which a plugin needs to say where its markers are to be filed
+     */
+    get missions() {
+        return {
+            /**
+             * Stream the Data Syncs the user is subscribed to, re-emitting when a subscription is added, removed or its
+             * role changes. `writable` is whether the user may add to it, which is what a plugin that files markers needs
+             */
+            subscribed: (): Observable<PluginMission[]> => {
+                return from(liveQuery(async (): Promise<PluginMission[]> => {
+                    const rows = await db.subscription.toArray();
+                    return rows
+                        .filter((row) => row.subscribed)
+                        .map((row) => ({
+                            guid: row.guid,
+                            name: row.name,
+                            writable: !!row.role?.permissions?.includes('MISSION_WRITE'),
+                        }))
+                        .sort((a, b) => a.name.localeCompare(b.name));
+                })) as Observable<PluginMission[]>;
+            },
+            /**
+             * GUID of the Data Sync the user has made active, which the app files the markers it draws in. Undefined when none
+             */
+            active: (): string | undefined => {
+                const mapStore = useMapStore(this.pinia);
+                return mapStore.mission?.guid;
+            }
+        }
+    }
+    /**
+     * The icons of the iconsets the app holds on this device, for a plugin that shows them
+     */
+    get icons() {
+        return {
+            /**
+             * The icons of an iconset, as `{ name, path }`. `name` is `<iconset uid>:<path>`, which is what a marker's
+             * `icon` property and `draw.placePoint` take. Empty while the iconset has not been loaded on this device
+             * @param iconset The uid of the iconset
+             */
+            list: async (iconset: string): Promise<PluginIcon[]> => {
+                const rows = await db.icon.where('iconset').equals(iconset).toArray();
+                return rows.map((row) => ({ name: row.name, path: row.path }));
+            },
+            /**
+             * An address for the image of an icon, to use as the `src` of an `<img>`. It stays valid until the page is closed.
+             * Undefined when the icon is not on this device
+             * @param name The name of the icon, `<iconset uid>:<path>`
+             */
+            url: async (name: string): Promise<string | undefined> => {
+                const known = iconUrls.get(name);
+                if (known) return known;
+                const row = await db.icon.get(name);
+                if (!row) return undefined;
+                const url = URL.createObjectURL(row.data);
+                iconUrls.set(name, url);
+                return url;
+            }
+        }
+    }
+    /**
+     * Pictures and other files that a marker carries, as the app's own Attachments section does
+     */
+    get attachments() {
+        return {
+            /**
+             * Store a file. A marker holds it by listing the returned `hash` in its `attachments` property
+             * @param file The file to store
+             * @param opts `name` for a Blob that has none. `mission` is the GUID of a Data Sync to also add the file to, so that
+             *             everyone who has the Data Sync can fetch it
+             */
+            upload: async (file: Blob, opts: { name?: string; mission?: string } = {}): Promise<PluginAttachment> => {
+                const name = (file as File).name || opts.name || 'attachment';
+                const url = stdurl('/api/attachment');
+                if (opts.mission) url.searchParams.set('mission', opts.mission);
+                const body = new FormData();
+                body.append('file', file, name);
+                const res = await std(url, { method: 'PUT', body }) as { hash: string };
+                const found = await this.attachments.list([res.hash]);
+                if (!found.length) throw new Error('The file was stored but is not listed');
+                return found[0];
+            },
+            /**
+             * Name and type of the files behind some hashes. A hash that is not stored is left out
+             * @param hashes The `attachments` of a marker
+             */
+            list: async (hashes: string[]): Promise<PluginAttachment[]> => {
+                if (!hashes.length) return [];
+                const url = stdurl('/api/attachment');
+                for (const hash of hashes) url.searchParams.append('hash', hash);
+                const res = await std(url) as { items: PluginAttachment[] };
+                return res.items;
+            },
+            /**
+             * An address for the file, to use as the `src` of an `<img>` or a link. It carries the user's token
+             * @param hash The hash of the file
+             */
+            url: async (hash: string): Promise<string> => {
+                const url = stdurl(`/api/attachment/${encodeURIComponent(hash)}`);
+                const token = await getRuntimeToken();
+                if (token) url.searchParams.set('token', token);
+                return url.toString();
+            },
+            /**
+             * Open the file in a floating pane
+             * @param attachment A file from `list` or `upload`
+             */
+            view: (attachment: PluginAttachment): void => {
+                useFloatStore(this.pinia).addAttachment(attachment);
+            }
+        }
+    }
+    /**
+     * Data packages, the zip files that ATAK, WinTAK and iTAK import
+     */
+    get packages() {
+        return {
+            /**
+             * Make a data package of markers and save it to the device. The markers go into it as CoTs, with their detail
+             * elements and the files they list in `attachments`, as when the app shares markers
+             * @param opts.name     Name of the package, and of the file
+             * @param opts.features The markers, as `{ id, properties, geometry }`
+             * @returns the number of markers in the package
+             */
+            download: async (opts: { name: string, features: Array<{ id: string, properties: Record<string, unknown>, geometry: unknown }> }): Promise<number> => {
+                if (!opts.features.length) throw new Error('There is nothing to put in the package');
+                const content = await std(stdurl('/api/marti/package'), {
+                    method: 'PUT',
+                    body: {
+                        name: opts.name,
+                        public: false,
+                        features: opts.features.map((f) => ({ id: f.id, type: 'Feature', properties: f.properties, geometry: f.geometry })),
+                    },
+                }) as { Hash: string };
+                const url = stdurl(`/api/marti/api/files/${encodeURIComponent(content.Hash)}`);
+                url.searchParams.set('name', `${opts.name}.zip`);
+                await std(url, { download: `${opts.name}.zip` });
+                return opts.features.length;
+            },
+            /**
+             * The channels the user may publish a package to: the active ones the user can send into, the same list the app's
+             * Create Data Package dialog offers
+             */
+            channels: async (): Promise<string[]> => {
+                const channels = await useMapStore(this.pinia).worker.profile.loadChannels();
+                return channels.filter((channel) => channel.active && channel.direction.includes('IN')).map((channel) => channel.name);
+            },
+            /**
+             * Make a data package of markers and publish it to channels, as the app's Create Data Package dialog does. Members of
+             * the channels find it in their Data Packages list, and it is stored on the TAK Server
+             * @param opts.name     Name of the package
+             * @param opts.channels Names of the channels, from `channels()`. At least one
+             * @param opts.features The markers, as `{ id, properties, geometry }`
+             * @returns the package's `uid`, which the app's Data Packages page opens at `/menu/packages/<uid>`, and its `hash`
+             */
+            publish: async (opts: { name: string, channels: string[], features: Array<{ id: string, properties: Record<string, unknown>, geometry: unknown }> }): Promise<{ uid: string, hash: string }> => {
+                if (!opts.features.length) throw new Error('There is nothing to put in the package');
+                if (!opts.channels.length) throw new Error('Choose at least one channel');
+                const content = await std(stdurl('/api/marti/package'), {
+                    method: 'PUT',
+                    body: {
+                        type: 'FeatureCollection',
+                        name: opts.name,
+                        public: true,
+                        groups: opts.channels,
+                        keywords: [],
+                        assets: [],
+                        basemaps: [],
+                        destinations: [],
+                        features: opts.features.map((f) => ({ id: f.id, type: 'Feature', properties: f.properties, geometry: f.geometry })),
+                    },
+                }) as { UID: string, Hash: string };
+                return { uid: content.UID, hash: content.Hash };
+            }
+        }
+    }
+    /**
+     * Drop a marker the way the Draw Point tool does, and let the plugin complete it
+     */
+    get draw() {
+        return {
+            /**
+             * Start the point tool. The user taps the map, and `build` is called with where, before the marker is saved.
+             * It returns what to add to the marker, such as its type, callsign and `extensions`, and the Data Sync to file
+             * it in, or throws to drop nothing. The marker's page opens afterwards, as for any drawn point.
+             * @param opts.icon  An iconset icon as `<iconset uid>:<path>`, shown on the dropped marker
+             * @param opts.build Completes the marker
+             * @param opts.at    [longitude, latitude] to drop the marker at, without waiting for a tap, as for a place the
+             *                   user already chose on the map
+             */
+            placePoint: async (opts: { icon?: string, build: PointBuilder, at?: [number, number] }): Promise<void> => {
+                const mapStore = useMapStore(this.pinia);
+                if (opts.at) {
+                    await mapStore.draw.placePointAt(opts.at, { icon: opts.icon, build: opts.build });
+                    return;
+                }
+                await mapStore.draw.start(DrawToolMode.POINT, { icon: opts.icon, build: opts.build });
+            },
+            /** Stop dropping a point, without placing anything */
+            cancel: async (): Promise<void> => {
+                const mapStore = useMapStore(this.pinia);
+                if (mapStore.draw.mode === DrawToolMode.POINT) await mapStore.draw.stop();
+            }
+        }
+    }
+    /**
+     * Manage the items on the radial menu that opens when a marker is tapped
+     */
+    get radial() {
+        return {
+            /**
+             * Add an item to the radial menu of the markers it matches, replacing any item with the same key
+             * @param item The item configuration
+             */
+            add: (item: RadialItemConfig) => {
+                radialItems.add(item);
+            },
+            /**
+             * Remove an item from the radial menu
+             * @param key The key of the item to remove
+             */
+            remove: (key: string) => {
+                radialItems.remove(key);
+            },
+            /**
+             * Add an item to the menu that opens when the user long presses or right clicks a place on the map, next to
+             * the ones that look up the place and make a marker. Replaces any place item with the same key
+             * @param item The item configuration
+             */
+            addPlace: (item: RadialPlaceItemConfig) => {
+                radialPlaceItems.add(item);
+            },
+            /**
+             * Remove an item from the menu of a place
+             * @param key The key of the item to remove
+             */
+            removePlace: (key: string) => {
+                radialPlaceItems.remove(key);
+            }
+        }
+    }
+
+    /**
      * Manage Application Routes
      */
     get routes() {
@@ -256,15 +569,20 @@ export class PluginAPI {
         return {
             /**
              * List features from the local database
-             * @param opts Filter options
+             * @param opts.filter   Filter options
+             * @param opts.missions Also include the features of the Data Syncs the user is subscribed to. They are
+             *                      stored apart from the features received live. A feature held in both is returned once
              */
-            list: (opts: {
+            list: async (opts: {
                 filter?: (feature: DBFeature) => boolean;
+                missions?: boolean;
             } = {}): Promise<DBFeature[]> => {
-                if (opts.filter) {
-                    return db.feature.filter(opts.filter).toArray();
+                if (!opts.missions) {
+                    return opts.filter ? db.feature.filter(opts.filter).toArray() : db.feature.toArray();
                 }
-                return db.feature.toArray();
+
+                const all = mergeFeatures(await db.feature.toArray(), await db.subscription_feature.toArray());
+                return opts.filter ? all.filter(opts.filter) : all;
             },
 
             /**
@@ -272,26 +590,39 @@ export class PluginAPI {
              * row changes. Prefer this over `stream` with a filter whenever a
              * single feature is wanted - a filter scans the whole table on
              * every write anywhere in it.
-             * @param uid The CoT UID
+             * @param uid           The CoT UID
+             * @param opts.missions Also look in the Data Syncs the user is subscribed to. The copy reported most
+             *                      recently is returned when both hold the feature
              */
-            streamOne: (uid: string): Observable<DBFeature | undefined> => {
-                return from(liveQuery(() => db.feature.get(uid))) as Observable<DBFeature | undefined>;
+            streamOne: (uid: string, opts: { missions?: boolean } = {}): Observable<DBFeature | undefined> => {
+                return from(liveQuery(async () => {
+                    const live = await db.feature.get(uid);
+                    if (!opts.missions) return live;
+
+                    const row = await db.subscription_feature.get(uid);
+                    if (!row) return live;
+                    return mergeFeatures(live ? [live] : [], [row])[0];
+                })) as Observable<DBFeature | undefined>;
             },
 
             /**
              * Stream features from the local database. The filter runs over
              * the entire table and re-runs on every feature write, so keep
              * one stream per list rather than one per item.
-             * @param opts Filter options
+             * @param opts.filter   Filter options
+             * @param opts.missions Also include the features of the Data Syncs the user is subscribed to, see `list`
              */
             stream: (opts: {
                 filter?: (feature: DBFeature) => boolean;
+                missions?: boolean;
             } = {}): Observable<DBFeature[]> => {
-                return from(liveQuery(() => {
-                    if (opts.filter) {
-                        return db.feature.filter(opts.filter).toArray();
+                return from(liveQuery(async () => {
+                    if (!opts.missions) {
+                        return opts.filter ? db.feature.filter(opts.filter).toArray() : db.feature.toArray();
                     }
-                    return db.feature.toArray();
+
+                    const all = mergeFeatures(await db.feature.toArray(), await db.subscription_feature.toArray());
+                    return opts.filter ? all.filter(opts.filter) : all;
                 })) as Observable<DBFeature[]>;
             },
             /**
@@ -322,10 +653,14 @@ export class PluginAPI {
              * fails the first failure is thrown after all have been attempted.
              *
              * @param ids The ids of the features to remove
+             * @param opts.mission Also remove a feature that is filed in a Data Sync, which is then deleted from the Data Sync.
+             *                     Without it only features received live are found
              */
-            remove: async (ids: string[]): Promise<void> => {
+            remove: async (ids: string[], opts: { mission?: boolean } = {}): Promise<void> => {
                 const mapStore = useMapStore(this.pinia);
-                const results = await Promise.allSettled(ids.map((id) => mapStore.worker.db.remove(id)));
+                const results = await Promise.allSettled(ids.map((id) => opts.mission
+                    ? mapStore.worker.db.remove(id, { mission: true })
+                    : mapStore.worker.db.remove(id)));
                 const failed = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
                 if (failed) throw failed.reason;
             }
@@ -648,6 +983,14 @@ export class PluginAPI {
                     const entry = await db.profile.get(key);
                     return entry ? entry.value as Profile[K] : undefined;
                 })) as Observable<Profile[K] | undefined>;
+            },
+            /**
+             * Who the signed-in user is on the TAK network: the uid and callsign the app records as the author of a marker it
+             * saves, and the user's CoT type. For a plugin whose data names its author
+             */
+            creator: async (): Promise<{ uid: string, callsign: string, type: string }> => {
+                const creator = await useMapStore(this.pinia).worker.profile.creator();
+                return { uid: String(creator.uid ?? ''), callsign: String(creator.callsign ?? ''), type: String(creator.type ?? '') };
             },
             /**
              * Every profile setting currently synced

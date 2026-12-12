@@ -565,6 +565,13 @@
                         :model-value='JSON.stringify(cot.as_feature(), null, 4)'
                     />
                 </div>
+                <div v-else-if='activePluginTab'>
+                    <component
+                        :is='activePluginTab.component'
+                        :key='`${cot.id}-${activePluginTab.key}`'
+                        :feature='{ id: cot.id, properties: cot.properties }'
+                    />
+                </div>
             </div>
 
             <PropertyTimes
@@ -682,6 +689,8 @@ import OverlayManager from '../../base/overlay.ts';
 import { entityLink, entityLabel, entityRoute, entityRouteName } from '../../utils/core-entity.ts';
 import type { CoreEntityRef } from '../../utils/core-entity.ts';
 import { useRouteTab } from '../../utils/route-tab.ts';
+import { cotTabs } from '../../stores/modules/cot-tabs.ts';
+import type { CoTTabConfig } from '../../stores/modules/cot-tabs.ts';
 import { setCircleRadius } from '../../base/cot/ellipse.ts';
 
 const mapStore = useMapStore();
@@ -712,18 +721,27 @@ const units = ref({
 
 const username = ref<string | undefined>();
 const type = ref<DBTaxonomy | undefined>();
+// Tabs that plugins add for this marker, such as the report of a plugin that understands its data
+const pluginTabs = computed(() => {
+    if (!cot.value) return [];
+    return cotTabs.forFeature({ id: cot.value.id, properties: cot.value.properties });
+});
 const modeOptions = computed<Array<PropertyTab>>(() => {
-    const opts: Array<PropertyTab> = [{ value: 'details', label: 'Details', icon: IconListDetails }];
+    const tab = (t: CoTTabConfig): PropertyTab => ({ value: t.key, label: t.label, icon: t.icon });
+    const opts: Array<PropertyTab> = pluginTabs.value.filter((t) => t.position === 'first').map(tab);
+    opts.push({ value: 'details', label: 'Details', icon: IconListDetails });
     if (cot.value?.is_skittle) opts.push({ value: 'channels', label: 'Channels', icon: IconAffiliate });
     opts.push({ value: 'debug', label: 'Debug', icon: IconBug });
+    opts.push(...pluginTabs.value.filter((t) => t.position !== 'first').map(tab));
     return opts;
 });
 
 const mode = useRouteTab({
     base: () => `/cot/${String(route.params.uid)}`,
     tabs: () => modeOptions.value.map((t) => t.value),
-    fallback: 'details',
+    fallback: () => pluginTabs.value.find((t) => t.default)?.key ?? 'details',
 });
+const activePluginTab = computed(() => pluginTabs.value.find((t) => t.key === mode.value));
 const breadcrumbLive = ref(false);
 // Confirming the clear of this CoT's trail, kept here because the dropdown that asks closes with the click
 const trailClearing = ref(false);

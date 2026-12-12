@@ -389,7 +389,7 @@ adds the plumbing to set that arg and the dependency the first plugin needs.
   upstream's, re-add `pdfjs-dist@4.10.38` with `npm install --save-exact`, and check
   `git diff` shows no unrelated lockfile changes.
 - **`cloudtak.webPlugins` in `cdk/cdk.json`** (TAK-NZ only, per environment). `dev-test`
-  lists the rubbersheet fork, `cloudtak-plugin-weather` and `cloudtak-plugin-sar`; `prod` is `""`. The stack resolves the effective value
+  lists the rubbersheet fork, `cloudtak-plugin-weather`, `cloudtak-plugin-sar` and `cloudtak-plugin-wasp`, and so does `prod`. The stack resolves the effective value
   as `--context WebPlugins` (or `webPlugins`), then the `WEB_PLUGINS` env var, then
   `cdk.json`, validates it (https GitHub URLs only) and adds it to the main
   `CloudTAKDockerAsset` build args only when non-empty, so images without plugins keep
@@ -561,8 +561,10 @@ adds:
   the store rejects), calls `mapStore.worker.db.addAll(copies, {authored: true})`, then
   `mapStore.refresh()`. `authored` is what the draw tool uses: the features are saved to the
   profile and, in a Data Sync, pushed to the TAK Server.
-- `remove(ids)`: `mapStore.worker.db.remove(id)` for every id; if any fails, the first failure is
-  thrown after all were tried.
+- `remove(ids, { mission? })`: `mapStore.worker.db.remove(id)` for every id; if any fails, the first failure is
+  thrown after all were tried. `mission: true` passes the option the radial menu's delete uses, so a feature
+  filed in a Data Sync is found and deleted from it. Without it `db.remove` looks only at features received live,
+  finds nothing for a Data Sync feature, and returns without error.
 - **Rejected alternative.** Importing `useMapStore` by relative path from the plugin, as Rubber
   Sheet imports host files. It needs no host change, but the plugin would depend on the shape of
   the Comlink worker and on an initialised Pinia, and every plugin test would have to mock both.
@@ -1527,6 +1529,194 @@ stream, which did.
 - On a sync: if upstream changes `mission-package.ts` or the two routes, keep the stream write. Drop
   this entry when the TAK Server adds Mission Package CoTs to the Data Sync again.
 
+## Detail extensions (WASP)
+`api/common/detail-extensions.ts`, `api/common/wasp-icons.ts`, `api/stateful/lib/connection-pool.ts`,
+`api/stateful/lib/connection-web.ts`, `api/stateless/routes/profile-features.ts`,
+`api/stateless/routes/marti-mission.ts`, `api/stateless/routes/connection-layer-cot.ts`,
+`api/stateless/routes/connection-submit.ts`, `api/stateless/lib/mission-package.ts`,
+`api/test/detail-extensions.test.ts`
+- node-cot 14.64.0 ([node-cot#144](https://github.com/dfpc-coe/node-cot/issues/144), PR #149) carries `<detail>`
+  elements it has no handler for through GeoJSON as `properties.extensions`, in the compact shape of
+  `cot.raw.event.detail` (`_attributes`, child elements, `_text`; `true` and `false` are booleans, the rest strings).
+  `to_geojson(cot, { extensions: [names] })` reads them. `from_geojson` writes them back with no option, rejects a
+  malformed element with a 400 and never replaces an element node-cot models itself. Its `Feature.Properties` and
+  `Feature.InputProperties` schemas have `extensions`, so request and response validation no longer strips it.
+  `@tak-ps/node-cot` is `^14.64.0` in `api/` (the app and `tasks/events` do not use it).
+- What the fork still adds is policy and WASP specifics, in `detail-extensions.ts`:
+  - node-cot has no allow-list or size limit, and writes whatever a client sends. `EXTENSION_ELEMENTS` (only `wasp`) is
+    applied in both directions, and an element is carried only if it is a plain object, at most `EXTENSION_MAX_LENGTH`
+    characters when serialized (128 KB, enough for a structure with several hundred victims; 16 KB dropped one with 30) and `EXTENSION_MAX_DEPTH` deep.
+  - Three functions replace direct `CoTParser` calls: `cotToFeature` (live conversion in `ConnectionPool.encode`, so
+    once per CoT), `featureToCot` (the browser WebSocket path, saving a profile feature, submitting features to a Data
+    Sync or through an ETL layer or connection) and `missionFeatures` (a copy of node-tak's `Mission.latestFeats`, which
+    converts without options so it cannot pass `extensions`; the test compares the two, so a change in node-tak shows up).
+    A call that bypasses `featureToCot` and passes client features to `CoTParser.from_geojson` skips the allow-list. The
+    callers that do so now (`connection-config.ts` for Cesium entities, `profile-location.ts`) build the feature on the
+    server.
+  - The live conversion (`normalize2525`) replaces the CoT type with a 2525 symbol, so a feature sent
+    back has type `a-f-G` and ATAK's WASP importer, which selects objects by type, ignores it (seen on
+    Test: `a-f-G-wasp-struct` became `10031000000000000000`). `featureToCot` rebuilds the type from the
+    `<wasp>` child (`structure` is `a-f-G-wasp-struct`, `other` is `a-f-G-wasp-other-<yamlCotType>`, and
+    so on, in `COT_TYPES` and `WASP_TYPES`). An element it does not recognise leaves the type alone.
+  - ATAK's WASP plugin draws the icon of an `other` marker itself and writes no icon path for it, and CloudTAK finds an icon
+    only through that path (it does not use an iconset's `type2525b`). `cotToFeature` gives such a marker the icon of its
+    `yamlCotType` in the WASP iconset (`WASP_OTHER_ICONS` in `wasp-icons.ts`, 133 types, named `<folder>/<icon>` as the
+    iconset import names them). The icons have to be in the iconset imported on the server. `featureToCot` does not send that
+    icon back, so ATAK's own choice is not changed.
+  - `featureToCot` converts a copy of a feature that carries extensions, so the icon removal does not change the caller's.
+- Before 14.64.0 the fork did the carrying itself and added `FeatureWithExtensions` and `InputFeatureWithExtensions` to
+  `common/types.ts` so Ajv (`removeAdditional: 'all'`) kept the property. Both are gone, and `marti-mission.ts` and
+  `FeatureResponse` use `Feature.Feature` and `Feature.InputFeature` again, as upstream does.
+- Routes that return `Feature.Feature` now return `extensions` where a stored feature has it.
+- Not covered: features archived from an ETL connection (`archiveCots`), ETL layers' own conversions (`etl-events.ts`)
+  and exports to KML or other formats.
+- `api/derived-types.d.ts` was not regenerated for the new optional `extensions` property.
+- **On a sync: upstream [#2143](https://github.com/dfpc-coe/CloudTAK/pull/2143) (14.16.0, from [#2142](https://github.com/dfpc-coe/CloudTAK/issues/2142)).**
+  Upstream took the simplest route: `@tak-ps/node-cot` `^14.64.0` and `{ extensions: true }`, with no element list and no
+  size or depth limit, in three places. It says safeguards can follow if they are needed. Where it meets the fork:
+  - `stateful/lib/connection-pool.ts` (live conversion): conflicts, because the fork calls `cotToFeature`. Keep `cotToFeature`
+    and drop upstream's added line. Whether `cotToFeature` then carries every element, as upstream does, instead of the
+    `EXTENSION_ELEMENTS` list is a decision for the sync. The size and depth limits should stay either way.
+  - `common/etl-events.ts` and `stateless/lib/control/feature.ts` (`archiveCots`): take upstream's `extensions: true`. This
+    closes two of the gaps under "Not covered" above, for every element and without limits. Update that bullet then.
+  - Data Sync reads are not covered upstream. `marti-mission.ts` still returns `api.Mission.latestFeats`, which converts
+    without `extensions`, so `missionFeatures` stays. It can go only when node-tak's `latestFeats` takes the option.
+  - Writes are not covered upstream. `from_geojson` still writes whatever a client puts in `properties.extensions`, so the
+    allow-list, `EXTENSION_MAX_LENGTH` and `EXTENSION_MAX_DEPTH` in `featureToCot` stay: they are the only guard.
+  - Not changed upstream and still fork-only: the CoT type rebuild in `featureToCot` and the icon of an `other` marker in
+    `cotToFeature`.
+  - `@tak-ps/node-cot` is already `^14.64.0` in the fork, so that line should merge without a conflict. Check the lockfile.
+---
+## Plugin API: Data Sync features
+`app/plugin.ts`, `app/src/utils/plugin-features.ts`
+- The features of the Data Syncs the user is subscribed to are stored in `db.subscription_feature`, apart from
+  the features received live in `db.feature`, and `PluginAPI.feature` read only the second table. A marker that
+  ATAK's Data Sync plugin files in a Data Sync therefore left a plugin's list the moment it was updated.
+- `feature.list`, `feature.stream` and `feature.streamOne` take `missions: true` to read both. It is opt-in so other
+  plugins keep their behaviour. A feature held in both appears once, as the copy reported most recently (the CoT's
+  own `time`), and the Data Sync copy on a tie. Deleted Data Sync rows are left out. Merge logic is in
+  `plugin-features.ts`.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types the option itself. A host without it ignores it.
+
+## Plugin API: radial menu items
+`app/plugin.ts`, `app/src/stores/modules/radial.ts`, `app/src/components/CloudTAK/RadialMenu/RadialMenu.vue`,
+`app/src/components/CloudTAK/Map.vue`
+- The radial menu that opens when a marker is tapped is built from a fixed list, so a plugin had no way to put a
+  button on it. `PluginAPI.radial.add({ key, label, icon, match, onClick })` adds an item for the markers `match` accepts
+  (all markers without it) and `radial.remove(key)` takes it away. `icon` is SVG paths for a 24x24 canvas, drawn in the
+  same white rounded stroke as the built-in items.
+- The items sit before the built-in "view" item. `RadialMenu.vue` draws each icon as a sprite symbol (`v-html`, which is
+  safe enough here: a plugin already runs with full access), and `Map.vue` handles the `cot:plugin:<key>` event by
+  calling the item's `onClick`. A plugin whose `match` or `onClick` throws is logged and ignored.
+- `radial.add` items are only on the radial menu of a marker (mode `cot`). The menus of a line and a trail do not have them.
+- A place on the map has its own menu (mode `context`, opened by a long press or a right click): the pen with a plus makes a
+  marker, the clipboard pastes and the question mark looks the place up. `PluginAPI.radial.addPlace({ key, label, icon,
+  onClick })` adds an item after the pen with a plus, and `radial.removePlace(key)` takes it away. `onClick({ lngLat })` gets
+  the place as `[longitude, latitude]`. `Map.vue` handles the `context:plugin:<key>` event. Keys of marker items and place
+  items share the sprite ids, so a plugin gives them different keys. A place item that throws is logged and ignored.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.radial`.
+## Plugin API: marker tabs
+`app/plugin.ts`, `app/src/stores/modules/cot-tabs.ts`, `app/src/components/CloudTAK/CoTView.vue`,
+`app/src/utils/route-tab.ts`
+- The page of a marker (`/cot/:uid/:tab?`) is reached from the radial menu, a list, a search and a link, and had a fixed
+  Details and Debug tab, so a plugin that understands a marker's data had no place to show it from all of them.
+  `PluginAPI.cotTabs.add({ key, label, icon, component, match, position, default })` adds a tab to the markers `match`
+  accepts (all without it) and `cotTabs.remove(key)` takes it away.
+- `position: 'first'` puts the tab in front of Details, otherwise it goes after Debug. `default: true` opens it when the
+  marker is opened without a tab in the URL, otherwise Details opens. The tab has its own URL, `/cot/<uid>/<key>`.
+- The tab component is drawn in the page's content area and receives `feature`, `{ id, properties }`. A key must be lower
+  case letters, digits and `-`, and `details`, `channels`, `debug` and `appearance` are refused. A plugin whose `match`
+  throws is logged and left out.
+- `useRouteTab` accepts a function for `fallback` so the default tab can depend on the marker. Other callers still pass a string.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.cotTabs`.
+## Plugin API: drawing tools
+`app/plugin.ts`, `app/src/stores/modules/draw-tools.ts`, `app/src/components/CloudTAK/DrawTools.vue`
+- The Drawing Tools list is a fixed array in `DrawTools.vue`, so a plugin that places its own kind of marker had no entry
+  point next to Draw Point. `PluginAPI.drawTools.add({ key, label, icon, action })` adds a tool after the app's own and
+  `drawTools.remove(key)` takes it away. The search box filters plugin tools by label like the others.
+- `action` runs when the tool is tapped, and one that throws is logged and breaks nothing else. A key is lower case letters,
+  digits, `-` and `_`, and the keys of the app's own tools are refused.
+- `DrawTools.vue` keeps the upstream array untouched and joins the plugin tools to it in a computed, so a sync that adds or
+  reorders upstream tools still merges.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.drawTools`.
+## Plugin API: placing a point
+`app/plugin.ts`, `app/src/stores/modules/draw.ts`, `app/src/stores/modules/draw-point-build.spec.ts`
+- The Draw Point tool saves a plain marker, so a plugin whose markers carry data of their own (a type, a callsign and
+  detail elements) could not use the app's own tap-to-place flow. `PluginAPI.draw.placePoint({ icon, build })` starts the
+  point tool, and when the user taps the map `build({ position, properties })` is called before the marker is saved.
+  `creator` is who is placing it, `{ uid, callsign, type }`, as the app records the author of a marker it saves, for a plugin whose
+  data names its author. What it returns, `{ properties, mission }`, is merged over the marker's properties, and `mission` is the GUID of a Data
+  Sync to file it in (the marker's `origin`). `draw.cancel()` stops the tool without placing anything.
+- A `build` that throws drops the point: it is taken off the map, nothing is saved and the tool stops. The page of the new
+  marker opens afterwards, as for any drawn point.
+- `DrawTool.start(mode, { icon, build })` takes the callback, and both ways a point is finished (the map's own finish
+  event and the finish button) call `applyPointBuild` after `applyPointIcon`. The callback is cleared by every `start`.
+  Dropping several points in a row is not offered while a callback is set (the toggle is hidden and `keepDropping` ignores it), because each marker needs its own answer.
+- `placePoint({ at: [longitude, latitude], icon, build })` drops the point at a place the user already chose, such as the
+  spot of a long press, without waiting for a tap. `DrawTool.placePointAt` builds the marker as the tap does, calls `build`,
+  saves it and opens its page, and leaves nothing behind when `build` refuses.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.draw`.
+## Plugin API: Data Syncs
+`app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
+- A plugin that files markers in a Data Sync had no way to know which ones the user has. `PluginAPI.missions.subscribed()`
+  streams the Data Syncs the user is subscribed to as `{ guid, name, writable }`, sorted by name, and re-emits when a
+  subscription is added or removed or its role changes. `writable` is `MISSION_WRITE` in the user's role.
+  `missions.active()` is the GUID of the Data Sync the user made active, or undefined.
+- Read only: a plugin cannot subscribe, unsubscribe or change the active Data Sync, and it still files markers with
+  `feature.add(..., { mission })` or `draw.placePoint`.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.missions`.
+## Plugin API: icons
+`app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
+- The images of an iconset are held in IndexedDB (`db.icon`) and drawn on the map from a sprite, so a plugin that shows
+  the icons itself, in a palette, had no way to get one. `PluginAPI.icons.list(iconset)` returns the icons of an iconset
+  as `{ name, path }` and `icons.url(name)` an object URL for the image, made once per icon and valid until the page is
+  closed. `name` is `<iconset uid>:<path>`, the form a marker's `icon` property and `draw.placePoint` take.
+- Read only, and only what is already on the device: an iconset that the map has not loaded gives an empty list.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.icons`.
+## Plugin API: attachments
+`app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
+- A marker's pictures are files held by the server and listed by hash in `properties.attachments`, which the Attachments
+  section of the marker page manages. A plugin that shows or adds pictures in its own page had no way to do the same.
+  `PluginAPI.attachments.upload(file, { mission })` stores a file (`PUT /api/attachment`, and in a Data Sync when `mission` is
+  given) and returns its `{ hash, ext, name }`. `list(hashes)` gives that for hashes, `url(hash)` an address with the user's
+  token for an `<img>`, and `view(attachment)` opens the file in a floating pane.
+- The plugin then adds the hash to the marker's `attachments` with `feature.add`.
+- A feature that `PluginAPI.feature` reads from a Data Sync carries `mission`, the GUID of that Data Sync, so a plugin can store
+  a file in the Data Sync the marker is in. A feature received live has no `mission`.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.attachments`.
+## Plugin API: data packages
+`app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
+- The app shares markers as a data package (`PUT /api/marti/package`), which a plugin could not ask for. `PluginAPI.packages.download({
+  name, features })` has the server make a private package of the markers, as CoTs with their detail elements and the files in
+  their `attachments`, and saves it to the device as `<name>.zip` the way the app saves any download. It resolves with the number
+  of markers.
+- `packages.publish({ name, channels, features })` makes the same package and publishes it to channels, as the app's Create Data
+  Package dialog does (`public: true` with `groups`): members of the channels find it in their Data Packages list. It resolves
+  with the package's `uid`, which the app's Data Packages page opens at `/menu/packages/<uid>`. `packages.channels()` lists the
+  channels to choose from, the active ones the user can send into, as that dialog does.
+- A downloaded package is also stored on the TAK Server, as when the app shares one, and is not offered to anyone. It needs the server's
+  connection to the TAK Server, so it does not work offline.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.packages`.
+## Plugin API: who the user is
+`app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
+- A plugin whose data names its author had the callsign (`profile.get('tak_callsign')`) but not the uid, which the app records
+  as the creator of the markers it saves. `PluginAPI.profile.creator()` gives `{ uid, callsign, type }`, the same values as
+  `draw.placePoint`'s `creator`, for a plugin that adds to an existing marker rather than placing a new one.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `profile.creator`.
+---
+## WASP plugin (cloudtak-plugin-wasp)
+`cdk/cdk.json`, `docs/DEPLOYMENT_GUIDE.md`
+The WASP reports are a plugin in their own repository, `TAK-NZ/cloudtak-plugin-wasp` (AGPL-3.0), compiled into the
+web bundle through `webPlugins` like the rubbersheet, weather and SAR plugins. It was first delivered as a runtime
+plugin bundle uploaded under Admin -> Plugins, which is not used any more. The repo holds the plugin only: no artwork, and
+no change to the app. Everything it needs from CloudTAK is in this fork, in the sections above: the detail
+extensions, and the plugin API for Data Sync features, radial and place menus, marker tabs, drawing tools, `placePoint`,
+Data Sync writes, `packages`, `attachments`, `icons` and `profile.creator`. It adds no dependency to `app/package.json`:
+`vue`, `vue-router`, `@tak-ps/vue-tabler`, `@tabler/icons-vue` and `maplibre-gl` are in it already.
+- **On a sync:** keep the URL in both `webPlugins` strings. If a hook above changes, the plugin's `lib/host.ts` is the only
+  place that reaches for the optional ones, and it checks that each exists before it uses it.
+- **Image build:** the plugin must pass the app's `eslint` and `vue-tsc` or the image build fails. It does, and
+  `vite build` with the plugin linked in produces a bundle that contains it.
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit

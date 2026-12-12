@@ -269,6 +269,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import RadialMenu from './RadialMenu/RadialMenu.vue';
 import { zoomToTrail } from '../../base/trail.ts';
 import { useMapStore } from '../../stores/map.ts';
+import { radialItems, radialPlaceItems } from '../../stores/modules/radial.ts';
 import { useNavigationStore } from '../../plugins/routes/navigation.ts';
 import { useDeviceStore } from '../../stores/device.ts';
 import { useAppStore } from '../../stores/app.ts';
@@ -756,6 +757,19 @@ async function handleRadial(event: string): Promise<void> {
     if (event === 'cot:view') {
         router.push(`/cot/${mapStore.radial.cot.properties.id}`);
         closeRadial()
+    } else if (event.startsWith('cot:plugin:')) {
+        // An item a plugin added to the marker's radial menu
+        const item = radialItems.find(event.slice('cot:plugin:'.length));
+        const id = String(mapStore.radial.cot.properties.id);
+        const properties = mapStore.radial.cot.properties as Record<string, unknown>;
+        closeRadial()
+        if (item) {
+            try {
+                await item.onClick({ id, properties });
+            } catch (err) {
+                console.error(`Radial item '${item.key}' failed`, err);
+            }
+        }
     } else if (event === 'cot:play') {
         await floatStore.addCOT(mapStore.radial.cot.properties.id);
         closeRadial()
@@ -806,6 +820,18 @@ async function handleRadial(event: string): Promise<void> {
     } else if (event === 'feat:cut') {
         await cutOverlayFeature(mapStore, mapStore.radial.cot as MapGeoJSONFeature);
         closeRadial()
+    } else if (event.startsWith('context:plugin:')) {
+        // An item a plugin added to the menu of a place
+        const item = radialPlaceItems.find(event.slice('context:plugin:'.length));
+        const lngLat = mapStore.radial.lngLat;
+        closeRadial()
+        if (item && lngLat) {
+            try {
+                await item.onClick({ lngLat: [lngLat.lng, lngLat.lat] });
+            } catch (err) {
+                console.error(`Radial item '${item.key}' failed`, err);
+            }
+        }
     } else if (event === 'context:new') {
         const feat = toRaw(mapStore.radial.cot as Feature) as Feature;
 

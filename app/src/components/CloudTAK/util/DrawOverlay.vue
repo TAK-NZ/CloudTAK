@@ -86,6 +86,7 @@
                     :compact='true'
                 />
                 <TablerIconButton
+                    v-if='!mapStore.draw.point.build'
                     :title='mapStore.draw.point.drop === "multiple" ? "Dropping Multiple Points" : "Drop Multiple Points"'
                     :bordered='true'
                     :active='mapStore.draw.point.drop === "multiple"'

@@ -11,6 +11,7 @@ import { HistoryOptions } from '@tak-ps/node-tak/lib/api/query';
 import CoT, { CoTParser, Feature } from '@tak-ps/node-cot';
 import { MissionLayerType } from '@tak-ps/node-tak/lib/api/mission-layer';
 import { StandardLayerResponse, LayerError } from '../../common/types.js';
+import { featureToCot } from '../../common/detail-extensions.js';
 import TAKServerControl from '../../common/control/takserver.js';
 
 /**
@@ -122,7 +123,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             let cots = [];
             for (const feat of req.body.features) {
                 try {
-                    const cot = await CoTParser.from_geojson(feat);
+                    const cot = await featureToCot(feat);
                     applyMartiArchiveWorkaround(cot, feat);
                     cots.push(cot);
                 } catch (err) {
@@ -256,7 +257,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     for (const cot of cots) {
                         const exist = existMap.get(cot.uid());
                         if (exist && data.mission_diff) {
-                            const b = await CoTParser.from_geojson(exist);
+                            const b = await featureToCot(exist);
                             // TODO: Check for path change
                             if (!(await CoTParser.isDiff(cot, b))) continue;
                         }

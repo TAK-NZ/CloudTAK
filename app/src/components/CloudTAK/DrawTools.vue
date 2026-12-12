@@ -75,6 +75,7 @@
 import { ref, computed } from 'vue';
 import type { Component } from 'vue';
 import { DrawToolMode } from '../../stores/modules/draw.ts';
+import { drawTools as pluginDrawTools } from '../../stores/modules/draw-tools.ts';
 import CoordInput from './Inputs/CoordInput.vue';
 import RangeRingsInput from './Inputs/RangeRingsInput.vue';
 import RangeInput from './Inputs/RangeInput.vue';
@@ -145,10 +146,12 @@ const drawTools: DrawToolItem[] = [
     return override ? { ...tool, icon: override } : tool;
 });
 
+// The app's tools, then the ones plugins added
+const allDrawTools = computed<DrawToolItem[]>(() => [...drawTools, ...pluginDrawTools.tools.value]);
 const filteredDrawTools = computed<DrawToolItem[]>(() => {
     const query = search.value.trim().toLowerCase();
-    if (!query) return drawTools;
-    return drawTools.filter((tool) => tool.label.toLowerCase().includes(query));
+    if (!query) return allDrawTools.value;
+    return allDrawTools.value.filter((tool) => tool.label.toLowerCase().includes(query));
 });
 
 function openPane(uid: string, name: string, component: Component, height: number, width = 400): void {

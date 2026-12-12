@@ -53,6 +53,33 @@ export function isDegenerate(geometry: { type: string }): boolean {
     return geometry.type === 'Polygon' && area(geometry as Polygon) < MIN_POLYGON_AREA;
 }
 
+/** Where a point was dropped and what the app made of it, for a plugin that completes the marker */
+export type PlacedPoint = {
+    /** [longitude, latitude] */
+    position: [number, number];
+    /** The properties the app built, which the result is merged over */
+    properties: Record<string, unknown>;
+    /**
+     * Who is placing it, as the app records the author of a marker it saves: the user's own uid and callsign. A plugin whose
+     * markers name their author in their own data needs it to match
+     */
+    creator: { uid: string; callsign: string; type: string };
+};
+
+/** What a plugin adds to the marker the app made */
+export type PointBuild = {
+    /** Merged over the properties of the marker, so it can set the type, the callsign and the `extensions` */
+    properties?: Record<string, unknown>;
+    /** GUID of a Data Sync to file the marker in. Without it the marker is the user's own, as for any drawn point */
+    mission?: string;
+};
+
+/**
+ * Called with the dropped point, before it is saved. It can add to the marker, or throw to drop nothing at all, in which
+ * case the point is taken off the map and nothing is saved
+ */
+export type PointBuilder = (placed: PlacedPoint) => Promise<PointBuild | void> | PointBuild | void;
+
 export default class DrawTool {
     private draw: terraDraw.TerraDraw;
 
@@ -103,6 +130,8 @@ export default class DrawTool {
         /** Iconset icon as `<iconset uid>:<path>`, empty to use the type symbol */
         icon: string,
         drop: 'single' | 'multiple',
+        /** Set by a plugin to complete the marker, and cleared by the next `start` */
+        build?: PointBuilder,
     };
 
     public lasso: {
@@ -535,12 +564,19 @@ export default class DrawTool {
                         }
 
                         this.applyPointIcon(feat);
+
+                        if (!(await this.applyPointBuild(feat))) {
+                            this.removeFeature(id);
+                            this.draw.clearUndoRedoHistory();
+                            await this.stop();
+                            return;
+                        }
                     }
 
                     this.removeFeature(id);
                     this.draw.clearUndoRedoHistory();
 
-                    const keepDropping = this.mode === DrawToolMode.POINT && this.point.drop === 'multiple';
+                    const keepDropping = this.mode === DrawToolMode.POINT && this.point.drop === 'multiple' && !this.point.build;
                     if (!keepDropping) await this.stop();
 
                     await this.mapStore.worker.db.add(feat, {
@@ -781,13 +817,14 @@ export default class DrawTool {
     }
 
 
-    async start(mode: DrawToolMode, opts: { icon?: string } = {}): Promise<void> {
+    async start(mode: DrawToolMode, opts: { icon?: string, build?: PointBuilder } = {}): Promise<void> {
         if (mode !== DrawToolMode.SNAPPING) {
             await this.removeNetwork();
         }
 
         this.point.type = this.mapStore.defaultPointType;
         this.point.icon = opts.icon ?? '';
+        this.point.build = opts.build;
         this.point.drop = 'single';
 
         if (mode === DrawToolMode.LINESTRING && this.route.layer !== 'No Snapping') {
@@ -898,6 +935,12 @@ export default class DrawTool {
                     feat.properties["marker-opacity"] = 1;
                     feat.properties["marker-color"] = this.point.type === 'u-d-p' ? '#00FF00' : '#FFFFFF';
                     this.applyPointIcon(feat);
+
+                    if (!(await this.applyPointBuild(feat))) {
+                        this.removeFeature(drawn.id as string);
+                        await this.stop();
+                        return;
+                    }
                 }
 
                 this.removeFeature(drawn.id as string);
@@ -908,6 +951,80 @@ export default class DrawTool {
             } else {
                 await this.stop();
             }
+        }
+    }
+
+    /**
+     * Drop a point where the user already is pointing, such as the place of a long press, and let a plugin complete it. The
+     * same as tapping the point tool on that spot: the marker is built, saved and its page opens. A plugin that refuses
+     * leaves nothing behind
+     */
+    async placePointAt(position: [number, number], opts: { icon?: string, build?: PointBuilder } = {}): Promise<void> {
+        const id = randomUUID();
+        const now = new Date();
+        const feat: Feature = {
+            id,
+            type: 'Feature',
+            path: '/',
+            properties: {
+                id,
+                type: this.mapStore.defaultPointType,
+                how: 'h-g-i-g-o',
+                archived: true,
+                callsign: 'New Feature',
+                time: now.toISOString(),
+                start: now.toISOString(),
+                stale: new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+                center: [position[0], position[1]],
+                'marker-opacity': 1,
+            },
+            geometry: { type: 'Point', coordinates: [position[0], position[1]] },
+        };
+        this.point.icon = opts.icon ?? '';
+        this.point.build = opts.build;
+        try {
+            if (feat.properties.type === 'u-d-p') feat.properties['marker-color'] = '#00FF00';
+            this.applyPointIcon(feat);
+            if (!(await this.applyPointBuild(feat))) return;
+        } finally {
+            this.point.icon = '';
+            this.point.build = undefined;
+        }
+        await this.mapStore.worker.db.add(feat, {
+            authored: true,
+            // Newly made - its id cannot already be in a Mission
+            skipMissionLookup: true,
+        });
+        await this.mapStore.refresh();
+        router.push(`/cot/${feat.properties.id}`);
+    }
+    /**
+     * Let a plugin complete the dropped point. False means it refused, and the point is to be dropped without saving
+     */
+    private async applyPointBuild(feat: Feature): Promise<boolean> {
+        const build = this.point.build;
+        if (!build) return true;
+        const geometry = feat.geometry;
+        if (geometry.type !== 'Point') return true;
+        try {
+            const creator = await this.mapStore.worker.profile.creator();
+            const result = await build({
+                position: [Number(geometry.coordinates[0]), Number(geometry.coordinates[1])],
+                properties: feat.properties,
+                creator: { uid: String(creator.uid ?? ''), callsign: String(creator.callsign ?? ''), type: String(creator.type ?? '') },
+            });
+            if (!result) return true;
+            if (result.properties) Object.assign(feat.properties, result.properties);
+            if (result.mission) {
+                (feat as Feature & { origin?: { mode: OriginMode, mode_id: string } }).origin = {
+                    mode: OriginMode.MISSION,
+                    mode_id: result.mission,
+                };
+            }
+            return true;
+        } catch (err) {
+            console.warn('A plugin refused to place the point', err);
+            return false;
         }
     }
 

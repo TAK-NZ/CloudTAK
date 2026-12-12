@@ -62,8 +62,8 @@ CloudTAK plugins are cloned into `app/plugins/` while the Docker image is built,
 the `WEB_PLUGINS` build arg. This repo sets it from CDK config.
 
 - **Config:** `cloudtak.webPlugins` in `cdk/cdk.json`, per environment. Comma and/or
-  whitespace separated `https://github.com/<owner>/<repo>.git` URLs. `dev-test` installs
-  the rubbersheet and weather plugins; `prod` is empty. Other URL forms (ssh, credentials, `#ref`,
+  whitespace separated `https://github.com/<owner>/<repo>.git` URLs. `dev-test` and `prod`
+  install the rubbersheet, weather, SAR and WASP plugins. Other URL forms (ssh, credentials, `#ref`,
   `file:`) are rejected at synth time.
 - **Overrides:** `--context WebPlugins="<urls>"` (use `""` for none), then the
   `WEB_PLUGINS` environment variable, then `cdk.json`.
@@ -234,6 +234,24 @@ through an API relay (`/api/sar`), so browsers never see the engine URL or key.
   `https://github.com/TAK-NZ/cloudtak-plugin-sar.git`. The image build clones the default branch of
   that repo, so merge the plugin to `main` of `TAK-NZ/cloudtak-plugin-sar` **before** building the
   image. Then rebuild the image and have users use Settings -> Refresh App.
+### **WASP plugin (cloudtak-plugin-wasp)**
+Adds the WASP (Wide Area Search) reports: a list in the side menu, a WASP tab on the page of every
+WASP marker, a palette to place WASP markers, and an export. It needs no environment variable and no
+relay. It reads and writes the `<wasp>` detail of a CoT, which the API carries as
+`properties.extensions.wasp`, and it files markers in a Data Sync through the fork's
+`PUT /api/marti/missions/:guid/cot`.
+- **Needs the fork's plugin API:** marker tabs, the radial and place menus, drawing tools and
+  `placePoint`, Data Sync features, `feature.add` and `feature.remove`, `packages`, `attachments` and
+  `profile.creator`. They are listed in the plugin's README. Without one, the feature that needs it is
+  left out.
+- **Needs the WASP iconset on the TAK Server** (iconset uid `771ba1a6-e1b6-475a-ba75-fea523d96e23`),
+  the one ATAK's WASP uses. The plugin contains no artwork.
+- **Plugin install:** `cdk/cdk.json` `dev-test` and `prod` `webPlugins` list
+  `https://github.com/TAK-NZ/cloudtak-plugin-wasp.git`. The image build clones the default branch of
+  that repo, so merge a plugin change to `main` of `TAK-NZ/cloudtak-plugin-wasp` **before** building the
+  image. Then rebuild the image and have users use Settings -> Refresh App.
+- **An uploaded copy:** an earlier version of the plugin was uploaded under Admin -> Plugins. Remove
+  it when this one is compiled in, or the two register the same routes and menu entries.
 ---
 
 ## **📁 Channel folder separator (CHANNEL_FOLDER_SEPARATOR)**

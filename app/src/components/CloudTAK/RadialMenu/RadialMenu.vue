@@ -238,6 +238,23 @@
             r='9'
             stroke-dasharray='2 2'
         /></symbol>
+        <!-- Items that plugins add. The markup is a plugin's own, which already runs with full access to the app -->
+        <!-- eslint-disable vue/no-v-html -->
+        <symbol
+            v-for='item in [...pluginItems, ...pluginPlaceItems]'
+            :id='radialSymbolId(item.key)'
+            :key='item.key'
+            viewBox='0 0 24 24'
+            fill='none'
+            width='24'
+            height='24'
+            stroke='#fff'
+            stroke-width='2'
+            stroke-linejoin='round'
+            stroke-linecap='round'
+            v-html='item.icon'
+        />
+        <!-- eslint-enable vue/no-v-html -->
     </svg>
 </template>
 
@@ -252,6 +269,7 @@ import { useMapStore } from '../../../stores/map.ts';
 import * as mapgl from 'maplibre-gl';
 import { canCutOverlayFeature } from '../util/featureCut.ts';
 import { clipboardReadAccess, readFeatureFromClipboard } from '../../../stores/device/clipboard.ts';
+import { radialItems, radialPlaceItems, radialSymbolId } from '../../../stores/modules/radial.ts';
 
 interface RadialMenuItem {
     id: string;
@@ -260,6 +278,8 @@ interface RadialMenuItem {
 }
 
 const mapStore = useMapStore();
+const pluginItems = radialItems.items;
+const pluginPlaceItems = radialPlaceItems.items;
 
 const props = defineProps({
     size: {
@@ -423,6 +443,11 @@ async function genMenuItems(
             });
         }
 
+        if (cot.value) {
+            for (const item of radialItems.forFeature({ id: cot.value.id, properties: cot.value.properties })) {
+                menuItems.value.push({ id: `plugin:${item.key}`, icon: `#${radialSymbolId(item.key)}` });
+            }
+        }
         menuItems.value.push({ id: 'view', icon: '#radial-view' })
     } else if (mode === 'feat') {
         if (canCutOverlayFeature(radialCot)) {
@@ -441,6 +466,9 @@ async function genMenuItems(
         menuItems.value.push({ id: 'clear', icon: '#radial-trash' })
     } else if (mode === 'context') {
         menuItems.value.push({ id: 'new', icon: '#radial-pencil-plus' })
+        for (const item of radialPlaceItems.items.value) {
+            menuItems.value.push({ id: `plugin:${item.key}`, icon: `#${radialSymbolId(item.key)}` });
+        }
 
         // Only inspect the clipboard when it can be read silently - with 'prompt'
         // access the read itself fires browser UI (Firefox's paste popup) over the
