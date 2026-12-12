@@ -1568,10 +1568,11 @@ stream, which did.
   `common/types.ts` so Ajv (`removeAdditional: 'all'`) kept the property. Both are gone, and `marti-mission.ts` and
   `FeatureResponse` use `Feature.Feature` and `Feature.InputFeature` again, as upstream does.
 - Routes that return `Feature.Feature` now return `extensions` where a stored feature has it.
-- Not covered: features archived from an ETL connection (`archiveCots`), ETL layers' own conversions (`etl-events.ts`)
-  and exports to KML or other formats.
+- Features archived from an ETL connection (`archiveCots`) and ETL layers' own conversions (`etl-events.ts`) carry every
+  element, through upstream's `extensions: true` (merged at v14.16.0), without the size and depth limits.
+- Not covered: exports to KML or other formats.
 - `api/derived-types.d.ts` was not regenerated for the new optional `extensions` property.
-- **On a sync: upstream [#2143](https://github.com/dfpc-coe/CloudTAK/pull/2143) (14.16.0, from [#2142](https://github.com/dfpc-coe/CloudTAK/issues/2142)).**
+- **Merged at v14.16.0: upstream [#2143](https://github.com/dfpc-coe/CloudTAK/pull/2143) (14.16.0, from [#2142](https://github.com/dfpc-coe/CloudTAK/issues/2142)).**
   Upstream took the simplest route: `@tak-ps/node-cot` `^14.64.0` and `{ extensions: true }`, with no element list and no
   size or depth limit, in three places. It says safeguards can follow if they are needed. Where it meets the fork:
   - `stateful/lib/connection-pool.ts` (live conversion): conflicts, because the fork calls `cotToFeature`. Keep `cotToFeature`
@@ -1586,6 +1587,8 @@ stream, which did.
   - Not changed upstream and still fork-only: the CoT type rebuild in `featureToCot` and the icon of an `other` marker in
     `cotToFeature`.
   - `@tak-ps/node-cot` is already `^14.64.0` in the fork, so that line should merge without a conflict. Check the lockfile.
+  - At the merge `connection-pool.ts` took upstream's `extensions: true` into the `cotToFeature` call without a conflict. It was
+    removed, since `cotToFeature` sets the element list itself.
 ---
 ## Plugin API: Data Sync features
 `app/plugin.ts`, `app/src/utils/plugin-features.ts`
