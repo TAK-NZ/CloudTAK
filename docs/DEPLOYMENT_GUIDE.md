@@ -274,6 +274,23 @@ with the aspects they affect, the confidence and the conditions. It needs no env
   `https://github.com/TAK-NZ/cloudtak-plugin-avalanche.git`. The image build clones the default branch of that repo, so merge a
   plugin change to `main` of `TAK-NZ/cloudtak-plugin-avalanche` **before** building the image. Then rebuild the image and have
   users use Settings -> Refresh App.
+### **CAP-NZ plugin (cloudtak-plugin-capnz)**
+Adds an Alert tab to the page of a CAP-NZ alert (MetService, NEMA's Emergency Mobile Alerts, CDEM Groups, GeoNet and any other
+publisher): who issued it, how serious it is, when it applies, what to do, what is happening, where, and whether the alert is as
+it was issued. It needs no environment variable.
+- **Needs `etl-capnz` v1.5.0 or later with the `<cap>` detail element.** The ETL adds the alert to the centre point of each
+  polygon, and CloudTAK carries it to the browser as `properties.extensions.cap`. An alert from an older ETL has no tab until
+  the next run replaces it.
+- **Signatures:** nothing to set up. The ETL checks the digital signature of an alert and the tab says whether it matches, in a line
+  at the foot. A signature that does not match is an amber notice above the alert, and the alert is always shown. A match says the
+  alert is as it was signed, not who signed it. When a signing certificate has expired, or will within 30 days, the ETL logs it
+  (`the signing certificate of ... expires on ...`), which is the cue to tell the publisher. MetService let its certificate lapse
+  for more than six months in 2022.
+- **Needs the fork's marker tabs** (`cotTabs`) and `cap` in `EXTENSION_ELEMENTS` in `api/common/detail-extensions.ts`.
+- **Plugin install:** `cdk/cdk.json` `dev-test` and `prod` `webPlugins` list
+  `https://github.com/TAK-NZ/cloudtak-plugin-capnz.git`. The image build clones the default branch of that repo, so merge a
+  plugin change to `main` of `TAK-NZ/cloudtak-plugin-capnz` **before** building the image. Then rebuild the image and have
+  users use Settings -> Refresh App.
 ---
 
 ## **📁 Channel folder separator (CHANNEL_FOLDER_SEPARATOR)**
