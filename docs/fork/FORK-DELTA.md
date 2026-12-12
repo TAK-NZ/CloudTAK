@@ -389,7 +389,7 @@ adds the plumbing to set that arg and the dependency the first plugin needs.
   upstream's, re-add `pdfjs-dist@4.10.38` with `npm install --save-exact`, and check
   `git diff` shows no unrelated lockfile changes.
 - **`cloudtak.webPlugins` in `cdk/cdk.json`** (TAK-NZ only, per environment). `dev-test`
-  lists the rubbersheet fork, `cloudtak-plugin-weather` and `cloudtak-plugin-sar`; `prod` is `""`. The stack resolves the effective value
+  lists the rubbersheet fork, `cloudtak-plugin-weather`, `cloudtak-plugin-sar` and `cloudtak-plugin-wasp`, and so does `prod`. The stack resolves the effective value
   as `--context WebPlugins` (or `webPlugins`), then the `WEB_PLUGINS` env var, then
   `cdk.json`, validates it (https GitHub URLs only) and adds it to the main
   `CloudTAKDockerAsset` build args only when non-empty, so images without plugins keep
@@ -1689,6 +1689,19 @@ stream, which did.
   `draw.placePoint`'s `creator`, for a plugin that adds to an existing marker rather than placing a new one.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `profile.creator`.
 ---
+## WASP plugin (cloudtak-plugin-wasp)
+`cdk/cdk.json`, `docs/DEPLOYMENT_GUIDE.md`
+The WASP reports are a plugin in their own repository, `TAK-NZ/cloudtak-plugin-wasp` (AGPL-3.0), compiled into the
+web bundle through `webPlugins` like the rubbersheet, weather and SAR plugins. It was first delivered as a runtime
+plugin bundle uploaded under Admin -> Plugins, which is not used any more. The repo holds the plugin only: no artwork, and
+no change to the app. Everything it needs from CloudTAK is in this fork, in the sections above: the detail
+extensions, and the plugin API for Data Sync features, radial and place menus, marker tabs, drawing tools, `placePoint`,
+Data Sync writes, `packages`, `attachments`, `icons` and `profile.creator`. It adds no dependency to `app/package.json`:
+`vue`, `vue-router`, `@tak-ps/vue-tabler`, `@tabler/icons-vue` and `maplibre-gl` are in it already.
+- **On a sync:** keep the URL in both `webPlugins` strings. If a hook above changes, the plugin's `lib/host.ts` is the only
+  place that reaches for the optional ones, and it checks that each exists before it uses it.
+- **Image build:** the plugin must pass the app's `eslint` and `vue-tsc` or the image build fails. It does, and
+  `vite build` with the plugin linked in produces a bundle that contains it.
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit
