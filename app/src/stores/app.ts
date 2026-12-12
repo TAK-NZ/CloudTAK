@@ -47,6 +47,9 @@ let displayStyleSub: Subscription | undefined;
 let brandingSub: Subscription | undefined;
 let stopStatusBarWatch: (() => void) | undefined;
 let stopKeyboardWatch: (() => void) | undefined;
+// Bumped by teardown() so a bootstrap still awaiting the native insets does not
+// register watchers that nothing would ever remove
+let nativeInsetsGeneration = 0;
 
 const BRANDING_CONFIG_KEYS = [
     'login::name',
@@ -395,12 +398,22 @@ export const useAppStore = defineStore('cloudtak-app', {
                     // so publish the native height as a fallback for --status-bar-height
                     // and keep it current as the phone rotates (the bar is shorter or hidden
                     // in landscape). iOS relies on env() alone.
-                    await syncStatusBarHeight();
-                    stopStatusBarWatch?.();
-                    stopStatusBarWatch = watchStatusBarHeight();
+                    const generation = ++nativeInsetsGeneration;
+                    const superseded = (): boolean => generation !== nativeInsetsGeneration;
+                    // A failed first read must not stop the watchers from being set up
+                    await syncStatusBarHeight().catch((err: unknown) => {
+                        console.warn('Failed to read the status bar height', err);
+                    });
+                    if (!superseded()) {
+                        stopStatusBarWatch?.();
+                        stopStatusBarWatch = watchStatusBarHeight();
+                    }
                     // The keyboard does not resize the webview, so landscape layouts need its height
                     stopKeyboardWatch?.();
-                    stopKeyboardWatch = await watchKeyboardHeight();
+                    stopKeyboardWatch = undefined;
+                    const stopKeyboard = await watchKeyboardHeight();
+                    if (superseded()) stopKeyboard();
+                    else stopKeyboardWatch = stopKeyboard;
                 } catch (err) {
                     console.warn('Failed to configure native status bar overlay', err);
                 }
@@ -461,6 +474,7 @@ export const useAppStore = defineStore('cloudtak-app', {
         },
 
         teardown(): void {
+            nativeInsetsGeneration++;
             stopStatusBarWatch?.();
             stopStatusBarWatch = undefined;
             stopKeyboardWatch?.();

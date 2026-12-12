@@ -1,5 +1,5 @@
-import { mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { mount, type VueWrapper } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h, ref } from 'vue';
 import ControlManager from '../../stores/modules/controls.ts';
 
@@ -41,13 +41,24 @@ describe('MapControls', () => {
         expect(onClick).toHaveBeenCalledTimes(2);
     });
 
+    // Restored here rather than at the end of the test so a failed assertion cannot leak the stubs into other tests
+    let mounted: VueWrapper | undefined;
+    const stubbed: string[] = [];
+    afterEach(() => {
+        mounted?.unmount();
+        mounted = undefined;
+        for (const key of stubbed.splice(0)) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key];
+    });
+
     it('shows a cue while the column is cut off by a short screen, and hides it at the end', async () => {
         const scrolled = { scrollTop: 0, clientHeight: 144, scrollHeight: 173 };
         for (const key of Object.keys(scrolled)) {
+            stubbed.push(key);
             Object.defineProperty(HTMLElement.prototype, key, { configurable: true, get: () => scrolled[key as keyof typeof scrolled], set: (v: number) => { scrolled[key as keyof typeof scrolled] = v; } });
         }
 
         const wrapper = mount(MapControls, { attachTo: document.body });
+        mounted = wrapper;
         await wrapper.vm.$nextTick();
         await wrapper.vm.$nextTick();
         expect(wrapper.find('.cloudtak-ctrl-more').exists()).toBe(true);
@@ -55,8 +66,5 @@ describe('MapControls', () => {
         scrolled.scrollTop = 29;
         await wrapper.find('.cloudtak-left-controls').trigger('scroll');
         expect(wrapper.find('.cloudtak-ctrl-more').exists()).toBe(false);
-
-        wrapper.unmount();
-        for (const key of Object.keys(scrolled)) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key];
     });
 });

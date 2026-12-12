@@ -75,12 +75,23 @@ export async function watchKeyboardHeight(): Promise<() => void> {
         else delete document.documentElement.dataset.keyboard;
     };
 
-    const show = await Keyboard.addListener('keyboardWillShow', ({ keyboardHeight }) => set(keyboardHeight));
-    const hide = await Keyboard.addListener('keyboardWillHide', () => set(0));
+    const [show, hide] = await Promise.allSettled([
+        Keyboard.addListener('keyboardWillShow', ({ keyboardHeight }) => set(keyboardHeight)),
+        Keyboard.addListener('keyboardWillHide', () => set(0)),
+    ]);
+
+    // One registration failing must not leave the other listening with nothing able to remove it
+    if (show.status === 'rejected' || hide.status === 'rejected') {
+        for (const result of [show, hide]) {
+            if (result.status === 'fulfilled') void result.value.remove();
+        }
+
+        throw (show.status === 'rejected' ? show.reason : (hide as PromiseRejectedResult).reason);
+    }
 
     return () => {
-        void show.remove();
-        void hide.remove();
+        void show.value.remove();
+        void hide.value.remove();
         set(0);
     };
 }

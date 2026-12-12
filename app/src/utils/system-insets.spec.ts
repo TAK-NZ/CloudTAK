@@ -88,6 +88,16 @@ describe('system insets', () => {
         expect(root().getPropertyValue('--keyboard-height-native')).toBe('0px');
     });
 
+    it('removes the first keyboard listener when the second cannot be registered', async () => {
+        const remove = vi.fn();
+        keyboard.addListener
+            .mockResolvedValueOnce({ remove })
+            .mockRejectedValueOnce(new Error('no keyboard'));
+
+        await expect(watchKeyboardHeight()).rejects.toThrow('no keyboard');
+        expect(remove).toHaveBeenCalledTimes(1);
+    });
+
     it('does not touch the keyboard plugin on the web', async () => {
         platform.native = false;
         await watchKeyboardHeight();
