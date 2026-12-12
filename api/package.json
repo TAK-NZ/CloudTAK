@@ -1,7 +1,7 @@
 {
     "name": "@tak-ps/CloudTAK.api",
     "type": "module",
-    "version": "14.14.0",
+    "version": "14.16.0",
     "description": "Facilitate ETL operations to bring non-TAK sources into a TAK Server",
     "main": "index.js",
     "scripts": {
@@ -53,7 +53,7 @@
         "@simplewebauthn/server": "^14.0.1",
         "@sinclair/typebox": "^0.34.52",
         "@tak-ps/etl": "^11.3.0",
-        "@tak-ps/node-cot": "^14.61.0",
+        "@tak-ps/node-cot": "^14.64.0",
         "@tak-ps/node-safeurl": "^1.10.0",
         "@tak-ps/node-tak": "^12.39.1",
         "@turf/bbox": "^7.1.0",
