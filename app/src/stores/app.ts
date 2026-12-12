@@ -404,16 +404,17 @@ export const useAppStore = defineStore('cloudtak-app', {
                     await syncStatusBarHeight().catch((err: unknown) => {
                         console.warn('Failed to read the status bar height', err);
                     });
+                    // A teardown or a newer bootstrap owns the watchers from here on - leave theirs alone
                     if (!superseded()) {
                         stopStatusBarWatch?.();
                         stopStatusBarWatch = watchStatusBarHeight();
+                        // The keyboard does not resize the webview, so landscape layouts need its height
+                        stopKeyboardWatch?.();
+                        stopKeyboardWatch = undefined;
+                        const stopKeyboard = await watchKeyboardHeight();
+                        if (superseded()) stopKeyboard();
+                        else stopKeyboardWatch = stopKeyboard;
                     }
-                    // The keyboard does not resize the webview, so landscape layouts need its height
-                    stopKeyboardWatch?.();
-                    stopKeyboardWatch = undefined;
-                    const stopKeyboard = await watchKeyboardHeight();
-                    if (superseded()) stopKeyboard();
-                    else stopKeyboardWatch = stopKeyboard;
                 } catch (err) {
                     console.warn('Failed to configure native status bar overlay', err);
                 }
