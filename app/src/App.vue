@@ -266,7 +266,7 @@ onMounted(async () => {
     }
 
     removeBackButton = await addBackButtonListener(() => {
-        const back = router.options.history.state.back;
+        const back = window.history.state?.back;
         if (route.name === 'login' || !back || String(back).startsWith('/login')) {
             void minimizeApp();
         } else {

@@ -115,7 +115,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         group: 'Login',
         body: Type.Object({
             username: Type.String({
-                description: 'Case-Sensitive username, if an email, the client MUST lowercase',
+                description: 'Case-Insensitive username',
             }),
             password: Type.String(),
         }),
