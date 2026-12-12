@@ -389,7 +389,7 @@ adds the plumbing to set that arg and the dependency the first plugin needs.
   upstream's, re-add `pdfjs-dist@4.10.38` with `npm install --save-exact`, and check
   `git diff` shows no unrelated lockfile changes.
 - **`cloudtak.webPlugins` in `cdk/cdk.json`** (TAK-NZ only, per environment). `dev-test`
-  lists the rubbersheet fork, `cloudtak-plugin-weather`, `cloudtak-plugin-sar`, `cloudtak-plugin-wasp`, `cloudtak-plugin-floodhub` and `cloudtak-plugin-avalanche`, and so does `prod`. The stack resolves the effective value
+  lists the rubbersheet fork, `cloudtak-plugin-weather`, `cloudtak-plugin-sar`, `cloudtak-plugin-wasp`, `cloudtak-plugin-floodhub`, `cloudtak-plugin-avalanche` and `cloudtak-plugin-capnz`, and so does `prod`. The stack resolves the effective value
   as `--context WebPlugins` (or `webPlugins`), then the `WEB_PLUGINS` env var, then
   `cdk.json`, validates it (https GitHub URLs only) and adds it to the main
   `CloudTAKDockerAsset` build args only when non-empty, so images without plugins keep
@@ -1543,7 +1543,7 @@ stream, which did.
   `Feature.InputProperties` schemas have `extensions`, so request and response validation no longer strips it.
   `@tak-ps/node-cot` is `^14.64.0` in `api/` (the app and `tasks/events` do not use it).
 - What the fork still adds is policy and WASP specifics, in `detail-extensions.ts`:
-  - node-cot has no allow-list or size limit, and writes whatever a client sends. `EXTENSION_ELEMENTS` (`wasp`, `floodhub` and `avalanche`) is
+  - node-cot has no allow-list or size limit, and writes whatever a client sends. `EXTENSION_ELEMENTS` (`wasp`, `floodhub`, `avalanche` and `cap`) is
     applied in both directions, and an element is carried only if it is a plain object, at most `EXTENSION_MAX_LENGTH`
     characters when serialized (128 KB, enough for a structure with several hundred victims; 16 KB dropped one with 30) and `EXTENSION_MAX_DEPTH` deep.
   - Three functions replace direct `CoTParser` calls: `cotToFeature` (live conversion in `ConnectionPool.encode`, so
@@ -1748,6 +1748,28 @@ README.
   holds text, and `api/test/detail-extensions.test.ts` has a round trip with line breaks, quotes, `<`, `&` and a macron.
 - It uses the marker tabs (`cotTabs`) of the fork's plugin API and nothing else. It adds no dependency to `app/package.json`.
 - **On a sync:** keep `avalanche` in `EXTENSION_ELEMENTS`, and the URL in both `webPlugins` strings.
+- **Image build:** the plugin must pass the app's `eslint` and `vue-tsc`, or the image build fails.
+---
+## CAP-NZ plugin (cloudtak-plugin-capnz)
+`api/common/detail-extensions.ts`, `api/test/detail-extensions.test.ts`, `cdk/cdk.json`, `docs/DEPLOYMENT_GUIDE.md`
+The Alert tab on the marker page of a CAP-NZ alert is a plugin in its own repository, `TAK-NZ/cloudtak-plugin-capnz` (AGPL-3.0),
+compiled into the web bundle through `webPlugins` like the WASP, Flood Hub and Avalanche plugins. The markers come from
+`etl-capnz`, which adds the alert as a `<cap version="1">` detail element to the centre point of each polygon: every `<info>`
+block of the alert (so every language, or part of an event) with its texts as the publisher wrote them, the times, urgency,
+severity and certainty, the colour, the area names, what the alert replaces, whether it is high priority under CAP-NZ, and whether
+its signature matches. The plugin reads it from `properties.extensions.cap`. The element is described in the
+plugin's README.
+- The fork's part is one word: `cap` in `EXTENSION_ELEMENTS`, so that the element is carried in both directions within the size
+  and depth limits (an element is 1 to 3 KB for the alerts that were measured, and the ETL limits each text to 20000
+  characters). `api/test/detail-extensions.test.ts` has a round trip of an alert with two languages, line breaks, quotes, `<`,
+  `&` and a macron.
+- The signature of an alert is checked in the ETL, which has the alert as it arrived (the browser never has it), and the tab says
+  the result in a line: it matches, it matches but the certificate was out of date when the alert was sent, or it could not be
+  checked. An alert that is not signed has no line. A signature that does not match is an amber notice above the alert, and the
+  alert is still shown. Nothing is trusted by key: MetService's certificate is self-signed with no published way to check it, and
+  it let it lapse for more than six months in 2022, so a match says the alert is as it was signed and not who signed it.
+- It uses the marker tabs (`cotTabs`) of the fork's plugin API and nothing else. It adds no dependency to `app/package.json`.
+- **On a sync:** keep `cap` in `EXTENSION_ELEMENTS`, and the URL in both `webPlugins` strings.
 - **Image build:** the plugin must pass the app's `eslint` and `vue-tsc`, or the image build fails.
 ---
 ## Notes for future syncs

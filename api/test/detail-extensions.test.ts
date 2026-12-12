@@ -294,6 +294,79 @@ test('avalanche - a region at the largest text the ETL sends is carried', async 
     assert.equal(detail(cot).avalanche.info.length, 4);
     assert.ok(JSON.stringify(el).length < EXTENSION_MAX_LENGTH);
 });
+// What etl-capnz submits for an alert: several `info` blocks (one for each language), texts with line breaks and every kind of
+// character, and the names of areas and not their polygons (values are placeholders)
+function capFeature() {
+    return {
+        id: 'synthetic.1-center',
+        type: 'Feature',
+        properties: {
+            callsign: 'Flooding expected',
+            type: 'a-f-X-i',
+            time: '2026-12-09T20:00:00.000Z',
+            start: '2026-12-09T20:00:00.000Z',
+            stale: '2026-12-10T20:00:00.000Z',
+            extensions: {
+                cap: {
+                    _attributes: { version: '1', identifier: 'synthetic.1', sender: 'alerts@example.invalid', msgType: 'Update', status: 'Actual', sent: '2026-12-09T19:00:00.000Z', highPriority: false, signature: 'valid', certificateExpires: '2026-10-20T22:45:56.000Z', rights: 'Licensed under CC BY 4.0' },
+                    reference: [{ _attributes: { sender: 'alerts@example.invalid', identifier: 'synthetic.0', sent: '2026-12-09T09:00:00.000Z' } }],
+                    info: [
+                        {
+                            _attributes: { language: 'en-NZ', category: 'Met,Safety', event: 'Flood', urgency: 'Expected', severity: 'Severe', certainty: 'Likely', colour: '#FF181E', onset: '2026-12-09T21:00:00.000Z', expires: '2026-12-10T20:00:00.000Z' },
+                            headline: { _text: 'Flooding expected: "rivers" <rise> & roads close' },
+                            description: { _text: 'Rivers will rise.\n\nThe road to the coast may be cut. 80-110 mm & more.' },
+                            instruction: { _text: 'Action: move to higher ground.' },
+                            area: [{ _attributes: { description: 'Northern valley; Southern coast', polygons: 2, circles: 0 } }, { _attributes: { description: 'Coast', polygons: 1, circles: 0 } }],
+                        },
+                        {
+                            _attributes: { language: 'mi-NZ', event: 'Waipuke', urgency: 'Expected', severity: 'Severe', certainty: 'Likely' },
+                            headline: { _text: 'Te waipuke e tūmanakohia ana' },
+                            description: { _text: 'Ka piki ngā awa.' },
+                        },
+                    ],
+                },
+            },
+        },
+        geometry: { type: 'Point', coordinates: [174.5, -39.5] },
+    };
+}
+test('cap - an alert with several info blocks, with its text, is written to the CoT and read back from it', async () => {
+    const cot = await featureToCot(capFeature() as never);
+    const xml = CoTParser.to_xml(cot);
+    assert.match(xml, /<cap version="1" identifier="synthetic.1"/);
+    const back = await cotToFeature(CoTParser.from_xml(xml));
+    const cap = (props(back).extensions as Obj).cap;
+    assert.equal(cap._attributes.signature, 'valid');
+    assert.equal(cap._attributes.certificateExpires, '2026-10-20T22:45:56.000Z');
+    assert.equal(cap._attributes.highPriority, false);
+    assert.equal(cap.reference._attributes.identifier, 'synthetic.0', 'a single reference is an object, not a list');
+    assert.equal(cap.info.length, 2);
+    assert.equal(cap.info[0].headline._text, 'Flooding expected: "rivers" <rise> & roads close');
+    assert.equal(cap.info[0].description._text, 'Rivers will rise.\n\nThe road to the coast may be cut. 80-110 mm & more.');
+    assert.equal(cap.info[0].area.length, 2);
+    assert.equal(cap.info[0].area[0]._attributes.description, 'Northern valley; Southern coast');
+    assert.equal(cap.info[0].area[0]._attributes.polygons, '2');
+    assert.equal(cap.info[1]._attributes.language, 'mi-NZ');
+    assert.equal(cap.info[1].headline._text, 'Te waipuke e tūmanakohia ana');
+    assert.equal(cap.info[1].instruction, undefined);
+});
+test('cap - an alert with one info block comes back as an object, not a list', async () => {
+    const feat = capFeature();
+    feat.properties.extensions.cap.info = [feat.properties.extensions.cap.info[0]];
+    delete (feat.properties.extensions.cap as { reference?: unknown }).reference;
+    const back = await cotToFeature(CoTParser.from_xml(CoTParser.to_xml(await featureToCot(feat as never))));
+    const cap = (props(back).extensions as Obj).cap;
+    assert.equal(Array.isArray(cap.info), false);
+    assert.equal(cap.info._attributes.language, 'en-NZ');
+    assert.equal(cap.reference, undefined);
+});
+test('cap - the longest text the ETL sends, in several info blocks, is carried', async () => {
+    const feat = capFeature();
+    const el = feat.properties.extensions.cap;
+    el.info = Array.from({ length: 3 }, (_, i) => ({ _attributes: { language: `l${i}`, event: 'x' }, description: { _text: 'x'.repeat(20000) }, instruction: { _text: 'y'.repeat(20000) } })) as never;
+    assert.ok(JSON.stringify(el).length < EXTENSION_MAX_LENGTH, `${JSON.stringify(el).length} characters`);
+    assert.equal(detail(await featureToCot(feat as never)).cap.info.length, 3);
+});
 test('missionFeatures - matches TAKAPI.Mission.latestFeats and adds the detail', async () => {
     const doc = `<events>${WASP}${PLAIN}</events>`;
     const api = { Mission: { latestCots: async () => doc } } as unknown as TAKAPI;
