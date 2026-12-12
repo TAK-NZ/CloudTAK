@@ -308,7 +308,7 @@ function capFeature() {
             stale: '2026-12-10T20:00:00.000Z',
             extensions: {
                 cap: {
-                    _attributes: { version: '1', identifier: 'synthetic.1', sender: 'alerts@example.invalid', msgType: 'Update', status: 'Actual', sent: '2026-12-09T19:00:00.000Z', highPriority: false, signature: 'untrusted', rights: 'Licensed under CC BY 4.0' },
+                    _attributes: { version: '1', identifier: 'synthetic.1', sender: 'alerts@example.invalid', msgType: 'Update', status: 'Actual', sent: '2026-12-09T19:00:00.000Z', highPriority: false, signature: 'valid', certificateExpires: '2026-10-20T22:45:56.000Z', rights: 'Licensed under CC BY 4.0' },
                     reference: [{ _attributes: { sender: 'alerts@example.invalid', identifier: 'synthetic.0', sent: '2026-12-09T09:00:00.000Z' } }],
                     info: [
                         {
@@ -336,7 +336,8 @@ test('cap - an alert with several info blocks, with its text, is written to the 
     assert.match(xml, /<cap version="1" identifier="synthetic.1"/);
     const back = await cotToFeature(CoTParser.from_xml(xml));
     const cap = (props(back).extensions as Obj).cap;
-    assert.equal(cap._attributes.signature, 'untrusted');
+    assert.equal(cap._attributes.signature, 'valid');
+    assert.equal(cap._attributes.certificateExpires, '2026-10-20T22:45:56.000Z');
     assert.equal(cap._attributes.highPriority, false);
     assert.equal(cap.reference._attributes.identifier, 'synthetic.0', 'a single reference is an object, not a list');
     assert.equal(cap.info.length, 2);

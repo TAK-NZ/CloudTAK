@@ -1756,15 +1756,18 @@ The Alert tab on the marker page of a CAP-NZ alert is a plugin in its own reposi
 compiled into the web bundle through `webPlugins` like the WASP, Flood Hub and Avalanche plugins. The markers come from
 `etl-capnz`, which adds the alert as a `<cap version="1">` detail element to the centre point of each polygon: every `<info>`
 block of the alert (so every language, or part of an event) with its texts as the publisher wrote them, the times, urgency,
-severity and certainty, the colour, the area names, what the alert replaces, whether it is high priority under CAP-NZ, and what
-is known of its digital signature. The plugin reads it from `properties.extensions.cap`. The element is described in the
+severity and certainty, the colour, the area names, what the alert replaces, whether it is high priority under CAP-NZ, and whether
+its signature matches. The plugin reads it from `properties.extensions.cap`. The element is described in the
 plugin's README.
 - The fork's part is one word: `cap` in `EXTENSION_ELEMENTS`, so that the element is carried in both directions within the size
   and depth limits (an element is 1 to 3 KB for the alerts that were measured, and the ETL limits each text to 20000
   characters). `api/test/detail-extensions.test.ts` has a round trip of an alert with two languages, line breaks, quotes, `<`,
   `&` and a macron.
-- The signature of an alert is checked in the ETL, which has the alert as it arrived, and the tab says the result. The browser
-  never has the signed alert.
+- The signature of an alert is checked in the ETL, which has the alert as it arrived (the browser never has it), and the tab says
+  the result in a line: it matches, it matches but the certificate was out of date when the alert was sent, or it could not be
+  checked. An alert that is not signed has no line. A signature that does not match is an amber notice above the alert, and the
+  alert is still shown. Nothing is trusted by key: MetService's certificate is self-signed with no published way to check it, and
+  it let it lapse for more than six months in 2022, so a match says the alert is as it was signed and not who signed it.
 - It uses the marker tabs (`cotTabs`) of the fork's plugin API and nothing else. It adds no dependency to `app/package.json`.
 - **On a sync:** keep `cap` in `EXTENSION_ELEMENTS`, and the URL in both `webPlugins` strings.
 - **Image build:** the plugin must pass the app's `eslint` and `vue-tsc`, or the image build fails.
