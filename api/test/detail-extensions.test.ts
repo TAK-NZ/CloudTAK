@@ -232,6 +232,68 @@ test('floodhub - the gauge marker keeps what it has without the element', async 
     assert.equal(detail(cot).contact._attributes.callsign, 'Flood Gauge - SEVERE (FALL) [High confidence]');
     assert.equal(detail(cot).wasp, undefined);
 });
+// What etl-avalanche submits for a region: text as well as attributes, so special characters and line breaks are tried (values are placeholders)
+function avalancheFeature() {
+    return {
+        id: 'avalanche-7-center',
+        type: 'Feature',
+        properties: {
+            callsign: 'Avalanche Risk: Aoraki/Mt Cook - High (4)',
+            type: 'a-f-X-i-g-a',
+            time: '2026-12-09T20:00:00.000Z',
+            start: '2026-12-09T20:00:00.000Z',
+            stale: '2026-12-10T20:00:00.000Z',
+            extensions: {
+                avalanche: {
+                    _attributes: { version: '1', regionId: 7, region: 'Aoraki/Mt Cook', level: 4, issued: '2026-12-11T05:16:36.000Z', expired: false, validHours: 48, confidence: 'Low' },
+                    summary: { _text: 'Heavy snow & wind: "storm" slab <hazard>.\nNot a time for travel.' },
+                    band: [
+                        { _attributes: { name: 'High Alpine', rating: 4, min: 2000, description: 'Very dangerous avalanche conditions.' } },
+                        { _attributes: { name: 'Alpine', rating: 3, min: 1500, max: 2000, description: 'Dangerous avalanche conditions.' } },
+                        { _attributes: { name: 'Sub Alpine', rating: -2, max: 1500 } },
+                    ],
+                    problem: [
+                        { _attributes: { priority: 'Primary', character: 'Storm Slab', trend: 'Increasing', likelihood: 4, size: 2, allDay: true, aspectsAlpine: 'n,ne,e,se,s' }, _text: '200cm of new snow.\n\nExpect storm shears.' },
+                        { _attributes: { priority: 'Secondary', character: 'Loose Wet', likelihood: 3, size: 2, allDay: false, start: '11:00', end: '16:00' } },
+                    ],
+                    reason: [{ _text: 'We are uncertain due to a limited number of field observations.' }, { _text: 'Second reason, with a tāngata macron.' }],
+                    info: [{ _attributes: { title: 'Mountain Weather' }, _text: 'Westerly gale 70 km/h.' }],
+                },
+            },
+        },
+        geometry: { type: 'Point', coordinates: [170.13, -43.59] },
+    };
+}
+test('avalanche - the forecast element, with its text, is written to the CoT and read back from it', async () => {
+    const cot = await featureToCot(avalancheFeature() as never);
+    const xml = CoTParser.to_xml(cot);
+    assert.match(xml, /<avalanche version="1" regionId="7"/);
+    const back = await cotToFeature(CoTParser.from_xml(xml));
+    const avalanche = (props(back).extensions as Obj).avalanche;
+    assert.equal(avalanche._attributes.level, '4');
+    assert.equal(avalanche._attributes.expired, false);
+    assert.equal(avalanche.summary._text, 'Heavy snow & wind: "storm" slab <hazard>.\nNot a time for travel.');
+    assert.equal(avalanche.band.length, 3);
+    assert.equal(avalanche.band[2]._attributes.max, '1500');
+    assert.equal(avalanche.problem.length, 2);
+    assert.equal(avalanche.problem[0]._text, '200cm of new snow.\n\nExpect storm shears.');
+    assert.equal(avalanche.problem[0]._attributes.allDay, true);
+    assert.equal(avalanche.problem[1]._text, undefined);
+    assert.equal(avalanche.reason.length, 2);
+    assert.equal(avalanche.reason[1]._text, 'Second reason, with a tāngata macron.');
+    // A single section is an object and not a list, as with any detail element
+    assert.equal(Array.isArray(avalanche.info), false);
+    assert.equal(avalanche.info._text, 'Westerly gale 70 km/h.');
+});
+test('avalanche - a region at the largest text the ETL sends is carried', async () => {
+    const feat = avalancheFeature();
+    const el = feat.properties.extensions.avalanche;
+    el.info = Array.from({ length: 4 }, (_, i) => ({ _attributes: { title: `Section ${i}` }, _text: 'x'.repeat(4000) }));
+    el.problem[0]._text = 'y'.repeat(4000);
+    const cot = await featureToCot(feat as never);
+    assert.equal(detail(cot).avalanche.info.length, 4);
+    assert.ok(JSON.stringify(el).length < EXTENSION_MAX_LENGTH);
+});
 test('missionFeatures - matches TAKAPI.Mission.latestFeats and adds the detail', async () => {
     const doc = `<events>${WASP}${PLAIN}</events>`;
     const api = { Mission: { latestCots: async () => doc } } as unknown as TAKAPI;
