@@ -973,7 +973,7 @@ async function handleRadial(event: string): Promise<void> {
  */
 @media (max-width: 767.98px) {
     .cloudtak-left-controls--nav {
-        top: calc(134px + var(--status-bar-height, 0px)) !important;
+        top: calc(var(--cloudtak-top-bar-height) + 74px + var(--status-bar-height, 0px)) !important;
     }
 }
 

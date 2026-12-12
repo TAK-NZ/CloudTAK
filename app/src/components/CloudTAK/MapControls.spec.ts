@@ -40,4 +40,23 @@ describe('MapControls', () => {
         await status.trigger('keydown', { key: 'Enter' });
         expect(onClick).toHaveBeenCalledTimes(2);
     });
+
+    it('shows a cue while the column is cut off by a short screen, and hides it at the end', async () => {
+        const scrolled = { scrollTop: 0, clientHeight: 144, scrollHeight: 173 };
+        for (const key of Object.keys(scrolled)) {
+            Object.defineProperty(HTMLElement.prototype, key, { configurable: true, get: () => scrolled[key as keyof typeof scrolled], set: (v: number) => { scrolled[key as keyof typeof scrolled] = v; } });
+        }
+
+        const wrapper = mount(MapControls, { attachTo: document.body });
+        await wrapper.vm.$nextTick();
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find('.cloudtak-ctrl-more').exists()).toBe(true);
+
+        scrolled.scrollTop = 29;
+        await wrapper.find('.cloudtak-left-controls').trigger('scroll');
+        expect(wrapper.find('.cloudtak-ctrl-more').exists()).toBe(false);
+
+        wrapper.unmount();
+        for (const key of Object.keys(scrolled)) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key];
+    });
 });

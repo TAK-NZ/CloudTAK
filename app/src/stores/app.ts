@@ -9,7 +9,8 @@ import { clearPluginFiles } from '../utils/plugin-store.ts';
 import Config from '../base/config.ts';
 import ServerManager from '../base/server.ts';
 import router from '../router.ts';
-import { isBundledPlatform, isNativePlatform, isAndroidPlatform } from '../utils/capacitor.ts';
+import { isBundledPlatform, isNativePlatform } from '../utils/capacitor.ts';
+import { syncStatusBarHeight, watchStatusBarHeight, watchKeyboardHeight } from '../utils/system-insets.ts';
 import { ssoLogoutRedirect } from '../utils/native-sso.ts';
 import { GeolocationPermission } from './device.ts';
 import { server, setSessionRefresher } from '../std.ts';
@@ -44,6 +45,8 @@ const TEARDOWN_TIMEOUT_MS = 10000;
 // Kept outside Pinia state so Vue does not attempt to proxy them.
 let displayStyleSub: Subscription | undefined;
 let brandingSub: Subscription | undefined;
+let stopStatusBarWatch: (() => void) | undefined;
+let stopKeyboardWatch: (() => void) | undefined;
 
 const BRANDING_CONFIG_KEYS = [
     'login::name',
@@ -389,15 +392,15 @@ export const useAppStore = defineStore('cloudtak-app', {
                     await StatusBar.setStyle({ style: Style.Dark });
 
                     // Android WebViews don't reliably report env(safe-area-inset-top),
-                    // so publish the native height as a fallback for --status-bar-height.
-                    // iOS relies on env() alone - this measurement would go stale
-                    // when its status bar hides in landscape.
-                    if (isAndroidPlatform()) {
-                        const { height } = await StatusBar.getInfo();
-                        if (height > 0) {
-                            document.documentElement.style.setProperty('--status-bar-native-height', `${height}px`);
-                        }
-                    }
+                    // so publish the native height as a fallback for --status-bar-height
+                    // and keep it current as the phone rotates (the bar is shorter or hidden
+                    // in landscape). iOS relies on env() alone.
+                    await syncStatusBarHeight();
+                    stopStatusBarWatch?.();
+                    stopStatusBarWatch = watchStatusBarHeight();
+                    // The keyboard does not resize the webview, so landscape layouts need its height
+                    stopKeyboardWatch?.();
+                    stopKeyboardWatch = await watchKeyboardHeight();
                 } catch (err) {
                     console.warn('Failed to configure native status bar overlay', err);
                 }
@@ -458,6 +461,11 @@ export const useAppStore = defineStore('cloudtak-app', {
         },
 
         teardown(): void {
+            stopStatusBarWatch?.();
+            stopStatusBarWatch = undefined;
+            stopKeyboardWatch?.();
+            stopKeyboardWatch = undefined;
+
             systemThemeQuery?.removeEventListener('change', handleSystemThemeChange);
 
             if (displayStyleSub) {
