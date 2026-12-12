@@ -10,7 +10,7 @@ import Config from '../base/config.ts';
 import ServerManager from '../base/server.ts';
 import router from '../router.ts';
 import { isBundledPlatform, isNativePlatform } from '../utils/capacitor.ts';
-import { syncStatusBarHeight, watchStatusBarHeight, watchKeyboardHeight } from '../utils/system-insets.ts';
+import { publishPlatform, syncStatusBarHeight, watchStatusBarHeight, watchKeyboardHeight } from '../utils/system-insets.ts';
 import { ssoLogoutRedirect } from '../utils/native-sso.ts';
 import { GeolocationPermission } from './device.ts';
 import { server, setSessionRefresher } from '../std.ts';
@@ -386,6 +386,7 @@ export const useAppStore = defineStore('cloudtak-app', {
             }
 
             this.loadingStage = 'Setting up styles…';
+            publishPlatform();
 
             if (isNativePlatform()) {
                 try {

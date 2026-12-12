@@ -10,6 +10,7 @@
  *   webview (Keyboard.resize is 'none'). Only landscape phones act on it - see
  *   `--keyboard-height` in style.scss.
  */
+import { Capacitor } from '@capacitor/core';
 import { StatusBar } from '@capacitor/status-bar';
 import { Keyboard } from '@capacitor/keyboard';
 import { isAndroidPlatform, isNativePlatform } from './capacitor.ts';
@@ -20,6 +21,21 @@ const LATE_SETTLE_MS = 600;
 
 function setPx(name: string, px: number): void {
     document.documentElement.style.setProperty(name, `${Math.max(Math.round(px), 0)}px`);
+}
+
+/**
+ * Publish the platform on `<html data-platform>` so CSS can tell iOS (whose side insets
+ * are only ever the camera cutout and rounded corners) from Android (where a navigation
+ * bar can also appear on a side). The web build gets it from the user agent.
+ */
+export function publishPlatform(): void {
+    const platform = Capacitor.getPlatform();
+    const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+    const detected = platform !== 'web'
+        ? platform
+        : /iPhone|iPad|iPod/.test(agent) ? 'ios' : /Android/.test(agent) ? 'android' : 'web';
+
+    document.documentElement.dataset.platform = detected;
 }
 
 /** Publish the Android status bar height for the current orientation (0 while it is hidden) */

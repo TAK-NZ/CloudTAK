@@ -251,11 +251,11 @@ async function requestOrientation(): Promise<void> {
 <style scoped>
 .gps-panel {
     z-index: 5;
-    left: calc(8px + env(safe-area-inset-left, 0px));
-    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    left: calc(8px + var(--cloudtak-edge-left));
+    bottom: calc(8px + var(--cloudtak-edge-bottom));
     height: var(--map-gps-panel-size, 84px);
     width: 220px;
-    max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    max-width: calc(100vw - 16px - var(--cloudtak-edge-left) - var(--cloudtak-edge-right));
     padding: 0.25rem 0.75rem;
     overflow: visible;
 }
@@ -293,7 +293,7 @@ async function requestOrientation(): Promise<void> {
 
 @media (max-width: 600px) {
     .gps-panel {
-        max-width: calc(100vw - 70px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+        max-width: calc(100vw - 70px - var(--cloudtak-edge-left) - var(--cloudtak-edge-right));
     }
 }
 </style>
