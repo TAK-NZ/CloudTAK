@@ -1,5 +1,6 @@
 <template>
     <div
+        ref='bar'
         class='position-absolute d-flex align-items-center cloudtak-top-bar'
         :class='compact ? "cloudtak-panel px-2" : "cloudtak-top-bar--split"'
     >
@@ -11,7 +12,15 @@
             <ActiveMission :compact='compact' />
         </div>
 
+        <!-- A phone held sideways has no height for the control column, so the controls
+             sit here, between the mission and the notifications -->
+        <MapControlsInline
+            v-if='inlineControls'
+            :room='controlsRoom'
+        />
+
         <div
+            ref='actions'
             class='d-flex align-items-center flex-shrink-0 cloudtak-top-bar-section'
             :class='{ "cloudtak-panel px-2": !compact }'
         >
@@ -90,7 +99,7 @@
 </template>
 
 <script setup lang='ts'>
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 import { from } from 'rxjs';
 import { liveQuery } from '../../database.ts';
@@ -103,10 +112,12 @@ import {
     IconX,
 } from '@tabler/icons-vue';
 import ActiveMission from './ActiveMission.vue';
+import MapControlsInline from './MapControlsInline.vue';
 import Notifications from './Notifications.vue';
 import DrawTools from './DrawTools.vue';
 import TAKNotification, { NotificationType } from '../../base/notification.ts';
 import { useAppStore } from '../../stores/app.ts';
+import { useLandscapePhone } from '../../utils/landscape-phone.ts';
 
 defineProps<{
     menuShown: boolean;
@@ -116,6 +127,38 @@ const router = useRouter();
 const appStore = useAppStore();
 
 const compact = computed(() => appStore.isMobileDetected);
+const landscapePhone = useLandscapePhone();
+const inlineControls = computed(() => compact.value && landscapePhone.value);
+
+// What the controls may take of the bar: all of it, less the padding (px-2), the buttons
+// on the right, the margin around the controls and enough of the mission to stay readable
+const MISSION_MIN = 150;
+const BAR_PADDING = 16;
+const CONTROLS_MARGIN = 8;
+const bar = useTemplateRef<HTMLElement>('bar');
+const actions = useTemplateRef<HTMLElement>('actions');
+const barWidth = ref(0);
+const actionsWidth = ref(0);
+let observer: ResizeObserver | undefined;
+
+function measure(): void {
+    barWidth.value = bar.value?.clientWidth ?? 0;
+    actionsWidth.value = actions.value?.offsetWidth ?? 0;
+}
+
+const controlsRoom = computed(() => {
+    return Math.max(barWidth.value - BAR_PADDING - actionsWidth.value - MISSION_MIN - CONTROLS_MARGIN, 0);
+});
+
+onMounted(() => {
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    observer = new ResizeObserver(measure);
+    if (bar.value) observer.observe(bar.value);
+    if (actions.value) observer.observe(actions.value);
+});
+
+onBeforeUnmount(() => observer?.disconnect());
 
 const notifications = useObservable<number>(
     from(liveQuery(async () => {
@@ -139,8 +182,8 @@ const alertNotifications = useObservable<number>(
 .cloudtak-top-bar {
     z-index: 5;
     top: calc(8px + var(--status-bar-height, 0px));
-    left: calc(8px + env(safe-area-inset-left, 0px));
-    right: calc(8px + env(safe-area-inset-right, 0px));
+    left: calc(8px + var(--cloudtak-edge-left));
+    right: calc(8px + var(--cloudtak-edge-right));
     height: var(--cloudtak-top-bar-height);
 }
 

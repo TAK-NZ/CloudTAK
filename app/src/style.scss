@@ -28,6 +28,11 @@ $cloudtak-blue: #07556d;
     /* Height of the floating top bar on the map; everything hung below it (left
      * controls, panes, the menu) offsets from this plus an 8px gutter. */
     --cloudtak-top-bar-height: 60px;
+    /* How far the map chrome (top bar, GPS panel, scale bar, ...) keeps clear of the
+     * screen edges, on top of its own 8px gutter. Normally the device's safe area. */
+    --cloudtak-edge-left: env(safe-area-inset-left, 0px);
+    --cloudtak-edge-right: env(safe-area-inset-right, 0px);
+    --cloudtak-edge-bottom: env(safe-area-inset-bottom, 0px);
     /* Total vertical margin kept around a near-fullscreen modal */
     --cloudtak-modal-margin: 2rem;
     /* On-screen keyboard height on native (published as --keyboard-height-native by
@@ -51,10 +56,27 @@ $cloudtak-blue: #07556d;
     :root {
         --cloudtak-top-bar-height: 48px;
         --cloudtak-modal-margin: 1rem;
+        /* The camera cutout sits halfway along a short edge, clear of the bar at the
+         * top and the locator at the bottom, so the chrome may reach toward it: the
+         * same small gap left and right, and as much room below as above. Where only
+         * one side reports an inset (a one-sided cutout, or a navigation bar) the smaller
+         * one is used, so both sides always match. */
+        --cloudtak-edge-left: min(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+        --cloudtak-edge-right: min(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+        --cloudtak-edge-bottom: 0px;
         /* Only landscape acts on the keyboard: it covers half of a short screen,
          * while portrait has always had room above it. */
         --keyboard-height: var(--keyboard-height-native, 0px);
         --cloudtak-modal-bottom-inset: max(env(safe-area-inset-bottom, 0px), var(--keyboard-height-native, 0px));
+    }
+}
+
+/* iOS has no system bars on its sides, so its insets are the cutout and the rounded
+ * corners alone and are reported on both sides: no need to keep clear of either. */
+@media (orientation: landscape) and (max-height: 500px) {
+    html[data-platform='ios'] {
+        --cloudtak-edge-left: 0px;
+        --cloudtak-edge-right: 0px;
     }
 }
 

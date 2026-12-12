@@ -105,7 +105,7 @@
             <div
                 v-if='mapStore.selected.size'
                 class='position-absolute selected-features-anchor'
-                style='left: calc(8px + env(safe-area-inset-left, 0px));'
+                style='left: calc(8px + var(--cloudtak-edge-left));'
             >
                 <SelectFeats :selected='mapStore.selected' />
             </div>
@@ -122,7 +122,7 @@
                 <Navigating />
             </div>
             <MapControls
-                v-if='mode === "Default"'
+                v-if='mode === "Default" && !landscapePhone'
                 :class='{ "cloudtak-left-controls--nav": navigation.active }'
             />
 
@@ -273,6 +273,7 @@ import { radialItems, radialPlaceItems } from '../../stores/modules/radial.ts';
 import { useNavigationStore } from '../../plugins/routes/navigation.ts';
 import { useDeviceStore } from '../../stores/device.ts';
 import { useAppStore } from '../../stores/app.ts';
+import { useLandscapePhone } from '../../utils/landscape-phone.ts';
 import { DrawToolMode } from '../../stores/modules/draw.ts';
 import { useFloatStore } from '../../stores/float.ts';
 import Upload from '../util/Upload.vue';
@@ -289,6 +290,7 @@ const mapStore = useMapStore();
 const navigation = useNavigationStore();
 const deviceStore = useDeviceStore();
 const appStore = useAppStore();
+const landscapePhone = useLandscapePhone();
 const floatStore = useFloatStore();
 
 const router = useRouter();
@@ -1031,7 +1033,7 @@ html[data-bs-theme='light'] .cloudtak-ctrl-btn:focus-within {
  */
 .map-shell {
     --map-gps-panel-size: 84px;
-    --map-bottom-inset: env(safe-area-inset-bottom, 0px);
+    --map-bottom-inset: var(--cloudtak-edge-bottom);
     /*
      * Room for what is drawn above the GPS panel but takes no space of its own, so that nothing
      * anchored above the panel covers it. Both are 0 until the thing is shown (see the
@@ -1046,7 +1048,7 @@ html[data-bs-theme='light'] .cloudtak-ctrl-btn:focus-within {
      * the two can't drift apart) - used below to cap the attribution/scale
      * stack's width so expanded attribution text can never stretch over it.
      */
-    --map-gps-panel-right: min(228px + env(safe-area-inset-left, 0px), 100vw - 8px - env(safe-area-inset-right, 0px));
+    --map-gps-panel-right: min(228px + var(--cloudtak-edge-left), 100vw - 8px - var(--cloudtak-edge-right));
     /*
      * Extra breathing room between the GPS panel's right edge and the
      * attribution/scale stack's left edge, on top of the 8px each already
@@ -1076,7 +1078,7 @@ html[data-bs-theme='light'] .cloudtak-ctrl-btn:focus-within {
 }
 @media (max-width: 600px) {
     .map-shell {
-        --map-gps-panel-right: min(228px + env(safe-area-inset-left, 0px), 100vw - 62px - env(safe-area-inset-right, 0px));
+        --map-gps-panel-right: min(228px + var(--cloudtak-edge-left), 100vw - 62px - var(--cloudtak-edge-right));
         /* Half of the 8px inset each box keeps from its own side of the viewport. */
         --map-attrib-gps-gap: 4px;
     }
@@ -1089,7 +1091,7 @@ html[data-bs-theme='light'] .cloudtak-ctrl-btn:focus-within {
 .maplibregl-ctrl-bottom-left {
     bottom: calc(var(--map-gps-panel-size, 84px) + var(--map-gps-chip-size, 0px) + 12px + var(--map-bottom-inset, 0px));
     transition: bottom 0.15s ease;
-    left: calc(8px + env(safe-area-inset-left, 0px));
+    left: calc(8px + var(--cloudtak-edge-left));
     right: auto;
     margin: 0;
     z-index: 3 !important;
@@ -1102,14 +1104,14 @@ html[data-bs-theme='light'] .cloudtak-ctrl-btn:focus-within {
  */
 .maplibregl-ctrl-bottom-right {
     bottom: calc(8px + var(--map-bottom-inset, 0px));
-    right: calc(var(--map-side-offset, 0px) + 8px + env(safe-area-inset-right, 0px));
+    right: calc(var(--map-side-offset, 0px) + 8px + var(--cloudtak-edge-right));
     left: auto;
     z-index: 3 !important;
     color: black !important;
     /* Caps the box so expanded attribution text can't stretch left over the
        GPS/callsign panel, leaving --map-attrib-gps-gap of clear space
        between the two when the box is at its widest. */
-    max-width: calc(100vw - var(--map-gps-panel-right) - 8px - var(--map-side-offset, 0px) - var(--map-attrib-gps-gap, 0px) - env(safe-area-inset-right, 0px));
+    max-width: calc(100vw - var(--map-gps-panel-right) - 8px - var(--map-side-offset, 0px) - var(--map-attrib-gps-gap, 0px) - var(--cloudtak-edge-right));
 }
 
 /*
@@ -1169,7 +1171,7 @@ html[data-bs-theme='light'] .use-gps-btn {
 
 @media (max-width: 600px) {
     .maplibregl-ctrl-bottom-left {
-        left: calc(4px + env(safe-area-inset-left, 0px));
+        left: calc(4px + var(--cloudtak-edge-left));
     }
 }
 
@@ -1193,7 +1195,7 @@ html[data-bs-theme='light'] .use-gps-btn {
  */
 .server-status-wrap {
     bottom: calc(8px + var(--map-ctrl-stack-height, 76px) + 8px + var(--map-bottom-inset, 0px)) !important;
-    right: calc(8px + env(safe-area-inset-right, 0px)) !important;
+    right: calc(8px + var(--cloudtak-edge-right)) !important;
     transition: bottom 0.15s ease;
 }
 </style>
