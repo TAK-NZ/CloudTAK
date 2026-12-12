@@ -192,7 +192,16 @@ export class CloudTakStack extends cdk.Stack {
           'branding/**',
           'data/**',
           'docs/**',
-          'tasks/**',
+          // tasks/ is excluded except for the one file the Dockerfile's build
+          // stage copies (`COPY tasks/pmtiles/derived-types.d.ts`, added by
+          // upstream v14.16.0 so api/ type-checks). It is listed per directory
+          // because a negation cannot re-include a file under an excluded
+          // directory: CDK skips an ignored directory without looking inside it.
+          'tasks/events/**',
+          'tasks/retention/**',
+          'tasks/pmtiles/*',
+          'tasks/pmtiles/*/**',
+          '!tasks/pmtiles/derived-types.d.ts',
           'config/**',
           'scripts/**',
           // Local-only operator certificates (untracked) must never reach a build context.

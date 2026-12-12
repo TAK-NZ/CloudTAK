@@ -49,6 +49,26 @@
         "query": true,
         "res": true
     },
+    "GET /basemap/sprite/:name.json": {
+        "body": false,
+        "query": true,
+        "res": true
+    },
+    "GET /basemap/sprite/:name.png": {
+        "body": false,
+        "query": true,
+        "res": false
+    },
+    "GET /basemap/:basemapid/sprite{:size}.json": {
+        "body": false,
+        "query": true,
+        "res": true
+    },
+    "GET /basemap/:basemapid/sprite{:size}.png": {
+        "body": false,
+        "query": true,
+        "res": false
+    },
     "POST /basemap/:basemapid/feature": {
         "body": true,
         "query": false,
@@ -130,6 +150,11 @@
         "res": true
     },
     "GET /config/display": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "GET /config/coordinate-systems": {
         "body": false,
         "query": false,
         "res": true
@@ -500,6 +525,16 @@
         "res": false
     },
     "POST /connection/:connectionid/refresh": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "POST /connection/:connectionid/cert/renew": {
+        "body": false,
+        "query": true,
+        "res": true
+    },
+    "GET /layer/:layerid/health": {
         "body": false,
         "query": false,
         "res": true
@@ -1033,6 +1068,26 @@
         "body": false,
         "query": false,
         "res": true
+    },
+    "GET /login/oidc": {
+        "body": false,
+        "query": true,
+        "res": false
+    },
+    "GET /login/oidc/callback": {
+        "body": false,
+        "query": true,
+        "res": false
+    },
+    "POST /login/oidc/exchange": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "GET /logout": {
+        "body": false,
+        "query": false,
+        "res": false
     },
     "POST /marti/export": {
         "body": true,
@@ -1714,6 +1769,21 @@
         "query": true,
         "res": false
     },
+    "GET /sar/status": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "POST /sar/travel-time": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "POST /sar/tarr": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
     "GET /scim/v2/ServiceProviderConfig": {
         "body": false,
         "query": false,
@@ -1827,6 +1897,11 @@
     "GET /server/video": {
         "body": false,
         "query": true,
+        "res": true
+    },
+    "GET /server/oidc": {
+        "body": false,
+        "query": false,
         "res": true
     },
     "GET /server": {
@@ -1949,21 +2024,6 @@
         "query": true,
         "res": false
     },
-    "GET /sar/status": {
-        "body": false,
-        "query": false,
-        "res": true
-    },
-    "POST /sar/travel-time": {
-        "body": true,
-        "query": false,
-        "res": true
-    },
-    "POST /sar/tarr": {
-        "body": true,
-        "query": false,
-        "res": true
-    },
     "POST /retention": {
         "body": true,
         "query": false,
@@ -1987,66 +2047,6 @@
     "GET /type/cot/:type": {
         "body": false,
         "query": false,
-        "res": true
-    },
-    "GET /manifest.webmanifest": {
-        "body": false,
-        "query": false,
-        "res": true
-    },
-    "GET /manifest.webmanifest/logos/:size": {
-        "body": false,
-        "query": false,
-        "res": false
-    },
-    "GET /search": {
-        "body": false,
-        "query": false,
-        "res": true
-    },
-    "GET /search/reverse/:longitude/:latitude/sun": {
-        "body": false,
-        "query": true,
-        "res": true
-    },
-    "GET /search/reverse/:longitude/:latitude/magnetic": {
-        "body": false,
-        "query": false,
-        "res": true
-    },
-    "GET /search/reverse/:longitude/:latitude/weather": {
-        "body": false,
-        "query": false,
-        "res": true
-    },
-    "GET /search/reverse/:longitude/:latitude/reverse": {
-        "body": false,
-        "query": true,
-        "res": true
-    },
-    "GET /search/reverse/:longitude/:latitude/elevation": {
-        "body": false,
-        "query": true,
-        "res": true
-    },
-    "GET /search/reverse/:longitude/:latitude/tides": {
-        "body": false,
-        "query": true,
-        "res": true
-    },
-    "GET /search/route": {
-        "body": false,
-        "query": true,
-        "res": true
-    },
-    "GET /search/forward": {
-        "body": false,
-        "query": true,
-        "res": true
-    },
-    "GET /search/suggest": {
-        "body": false,
-        "query": true,
         "res": true
     },
     "GET /iconset": {
@@ -2113,5 +2113,65 @@
         "body": false,
         "query": true,
         "res": false
+    },
+    "GET /manifest.webmanifest": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "GET /manifest.webmanifest/logos/:size": {
+        "body": false,
+        "query": false,
+        "res": false
+    },
+    "GET /search": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "GET /search/reverse/:longitude/:latitude/sun": {
+        "body": false,
+        "query": true,
+        "res": true
+    },
+    "GET /search/reverse/:longitude/:latitude/magnetic": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "GET /search/reverse/:longitude/:latitude/weather": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "GET /search/reverse/:longitude/:latitude/reverse": {
+        "body": false,
+        "query": true,
+        "res": true
+    },
+    "GET /search/reverse/:longitude/:latitude/elevation": {
+        "body": false,
+        "query": true,
+        "res": true
+    },
+    "GET /search/reverse/:longitude/:latitude/tides": {
+        "body": false,
+        "query": true,
+        "res": true
+    },
+    "GET /search/route": {
+        "body": false,
+        "query": true,
+        "res": true
+    },
+    "GET /search/forward": {
+        "body": false,
+        "query": true,
+        "res": true
+    },
+    "GET /search/suggest": {
+        "body": false,
+        "query": true,
+        "res": true
     }
 }

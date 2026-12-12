@@ -9,6 +9,7 @@ import type {
     MissionLayer,
     MissionLog,
     ContactRecord,
+    Plugin,
     Server,
     ProfileFile,
     ProfileOverlayList
@@ -372,7 +373,8 @@ export type DatabaseType = Dexie & {
     config: EntityTable<DBConfig, 'key'>,
     cache: EntityTable<DBCache, 'key'>,
     contact: EntityTable<ContactRecord, 'uid'>,
-    taxonomy: EntityTable<DBTaxonomy, 'type'>
+    taxonomy: EntityTable<DBTaxonomy, 'type'>,
+    plugin: EntityTable<Plugin, 'id'>
 };
 
 // Dexie's default result cache deep-clones every live query delivery on the
@@ -462,6 +464,10 @@ db.version(8).stores({
 }).upgrade(async (tx) => {
     await tx.table('chatroom').clear();
     await tx.table('chatroom_chats').clear();
+});
+
+db.version(9).stores({
+    plugin: 'id',
 });
 
 let reopenPromise: Promise<void> | null = null;
