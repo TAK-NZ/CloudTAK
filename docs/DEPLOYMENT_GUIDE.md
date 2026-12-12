@@ -263,6 +263,17 @@ table with the confidence of each day, and the gauge information. It needs no en
   `https://github.com/TAK-NZ/cloudtak-plugin-floodhub.git`. The image build clones the default branch of that repo, so merge a
   plugin change to `main` of `TAK-NZ/cloudtak-plugin-floodhub` **before** building the image. Then rebuild the image and have
   users use Settings -> Refresh App.
+### **Avalanche plugin (cloudtak-plugin-avalanche)**
+Adds an Avalanche tab to the page of a region of the NZ Avalanche Advisory: the danger by elevation band, the avalanche problems
+with the aspects they affect, the confidence and the conditions. It needs no environment variable.
+- **Needs `etl-avalanche` with the `<avalanche>` detail element** (v1.4.0 or later). The ETL adds the forecast to the icon point of
+  each region, and CloudTAK carries it to the browser as `properties.extensions.avalanche`. A region from an older ETL has no tab
+  until the next run replaces it.
+- **Needs the fork's marker tabs** (`cotTabs`) and `avalanche` in `EXTENSION_ELEMENTS` in `api/common/detail-extensions.ts`.
+- **Plugin install:** `cdk/cdk.json` `dev-test` and `prod` `webPlugins` list
+  `https://github.com/TAK-NZ/cloudtak-plugin-avalanche.git`. The image build clones the default branch of that repo, so merge a
+  plugin change to `main` of `TAK-NZ/cloudtak-plugin-avalanche` **before** building the image. Then rebuild the image and have
+  users use Settings -> Refresh App.
 ---
 
 ## **📁 Channel folder separator (CHANNEL_FOLDER_SEPARATOR)**

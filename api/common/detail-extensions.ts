@@ -20,8 +20,9 @@ import { waspOtherIcon } from './wasp-icons.js';
  *
  * - `wasp`: the WASP report of ATAK's WASP plugin
  * - `floodhub`: the forecast of a Flood Hub gauge, which etl-floodhub adds for the marker's tab in cloudtak-plugin-floodhub
+ * - `avalanche`: the forecast of an avalanche region, which etl-avalanche adds for the marker's tab in cloudtak-plugin-avalanche
  */
-export const EXTENSION_ELEMENTS: readonly string[] = ['wasp', 'floodhub'];
+export const EXTENSION_ELEMENTS: readonly string[] = ['wasp', 'floodhub', 'avalanche'];
 
 /**
  * Largest serialized size of one element, in characters. A larger one is skipped rather than truncated. A WASP structure
