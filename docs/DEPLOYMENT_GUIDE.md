@@ -252,6 +252,17 @@ relay. It reads and writes the `<wasp>` detail of a CoT, which the API carries a
   image. Then rebuild the image and have users use Settings -> Refresh App.
 - **An uploaded copy:** an earlier version of the plugin was uploaded under Admin -> Plugins. Remove
   it when this one is compiled in, or the two register the same routes and menu entries.
+### **Flood Hub plugin (cloudtak-plugin-floodhub)**
+Adds a Flood tab to the page of a Google Flood Hub gauge marker: the forecast chart with the three thresholds, the forecast
+table with the confidence of each day, and the gauge information. It needs no environment variable.
+- **Needs `etl-floodhub` with the `<floodhub>` detail element** (the release after v1.2.1). The ETL adds the forecast to each
+  gauge, and CloudTAK carries it to the browser as `properties.extensions.floodhub`. A gauge from an older ETL has no tab until
+  the next run replaces it.
+- **Needs the fork's marker tabs** (`cotTabs`) and `floodhub` in `EXTENSION_ELEMENTS` in `api/common/detail-extensions.ts`.
+- **Plugin install:** `cdk/cdk.json` `dev-test` and `prod` `webPlugins` list
+  `https://github.com/TAK-NZ/cloudtak-plugin-floodhub.git`. The image build clones the default branch of that repo, so merge a
+  plugin change to `main` of `TAK-NZ/cloudtak-plugin-floodhub` **before** building the image. Then rebuild the image and have
+  users use Settings -> Refresh App.
 ---
 
 ## **📁 Channel folder separator (CHANNEL_FOLDER_SEPARATOR)**

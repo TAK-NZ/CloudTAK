@@ -15,8 +15,13 @@ import type CoT from '@tak-ps/node-cot';
 import type { TAKAPI } from '@tak-ps/node-tak';
 import { waspOtherIcon } from './wasp-icons.js';
 
-/** Detail element names that are carried. Anything not listed is ignored in both directions */
-export const EXTENSION_ELEMENTS: readonly string[] = ['wasp'];
+/**
+ * Detail element names that are carried. Anything not listed is ignored in both directions
+ *
+ * - `wasp`: the WASP report of ATAK's WASP plugin
+ * - `floodhub`: the forecast of a Flood Hub gauge, which etl-floodhub adds for the marker's tab in cloudtak-plugin-floodhub
+ */
+export const EXTENSION_ELEMENTS: readonly string[] = ['wasp', 'floodhub'];
 
 /**
  * Largest serialized size of one element, in characters. A larger one is skipped rather than truncated. A WASP structure

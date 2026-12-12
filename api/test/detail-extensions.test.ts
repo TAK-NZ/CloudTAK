@@ -176,6 +176,62 @@ test('a structure with many victims is carried and sent back whole', async () =>
     assert.equal(wasp(back).structure.victims.victim.length, 80);
     assert.ok(xml.includes('CV.FRD.79'));
 });
+// What etl-floodhub submits for a gauge: the forecast of the gauge as one element (values are placeholders)
+function floodhubFeature() {
+    return {
+        id: 'floodhub-subhybas_0000000000',
+        type: 'Feature',
+        properties: {
+            callsign: 'Flood Gauge - SEVERE (FALL) [High confidence]',
+            type: '13034000001702020000',
+            time: '2026-12-09T20:00:00.000Z',
+            start: '2026-12-09T20:00:00.000Z',
+            stale: '2026-12-10T20:00:00.000Z',
+            extensions: {
+                floodhub: {
+                    _attributes: {
+                        version: '1', gaugeId: 'subhybas_0000000000', source: 'HYBAS', qualityVerified: true, severity: 'SEVERE',
+                        googleSeverity: 'SEVERE', trend: 'FALL', unit: 'm³/s', issued: '2026-12-09T01:33:36.082Z', inundationMap: false,
+                    },
+                    thresholds: { _attributes: { aboveNormal: 1650.4, severe: 2123.9, extreme: 2791.5 } },
+                    period: [
+                        { _attributes: { start: '2026-12-08T00:00:00Z', end: '2026-12-09T00:00:00Z', value: 1775, severity: 'ABOVE_NORMAL', lead: 0, confidence: 'High' } },
+                        { _attributes: { start: '2026-12-09T00:00:00Z', end: '2026-12-10T00:00:00Z', value: 2170.2, severity: 'SEVERE', lead: 0, confidence: 'High' } },
+                        { _attributes: { start: '2026-12-10T00:00:00Z', end: '2026-12-11T00:00:00Z', value: 1518.3, lead: 1, confidence: 'Medium' } },
+                    ],
+                },
+            },
+        },
+        geometry: { type: 'Point', coordinates: [169.635417, -46.16875] },
+    };
+}
+test('floodhub - the forecast element is written to the CoT and read back from it', async () => {
+    const cot = await featureToCot(floodhubFeature() as never);
+    const element = detail(cot).floodhub;
+    assert.equal(element._attributes.gaugeId, 'subhybas_0000000000');
+    assert.equal(element.period.length, 3);
+    assert.match(CoTParser.to_xml(cot), /<floodhub version="1" gaugeId="subhybas_0000000000"/);
+    const back = await cotToFeature(CoTParser.from_xml(CoTParser.to_xml(cot)));
+    const floodhub = (props(back).extensions as Obj).floodhub;
+    assert.equal(floodhub._attributes.severity, 'SEVERE');
+    assert.equal(floodhub.thresholds._attributes.severe, '2123.9');
+    assert.equal(floodhub.period.length, 3);
+    assert.equal(floodhub.period[2]._attributes.confidence, 'Medium');
+});
+test('floodhub - a gauge with one forecast period comes back as an object, not a list', async () => {
+    const feat = floodhubFeature();
+    feat.properties.extensions.floodhub.period = [feat.properties.extensions.floodhub.period[0]];
+    const back = await cotToFeature(CoTParser.from_xml(CoTParser.to_xml(await featureToCot(feat as never))));
+    const period = (props(back).extensions as Obj).floodhub.period;
+    assert.equal(Array.isArray(period), false);
+    assert.equal(period._attributes.value, '1775');
+});
+test('floodhub - the gauge marker keeps what it has without the element', async () => {
+    const feat = floodhubFeature() as { properties: Obj };
+    const cot = await featureToCot(feat as never);
+    assert.equal(detail(cot).contact._attributes.callsign, 'Flood Gauge - SEVERE (FALL) [High confidence]');
+    assert.equal(detail(cot).wasp, undefined);
+});
 test('missionFeatures - matches TAKAPI.Mission.latestFeats and adds the detail', async () => {
     const doc = `<events>${WASP}${PLAIN}</events>`;
     const api = { Mission: { latestCots: async () => doc } } as unknown as TAKAPI;
