@@ -1,65 +1,68 @@
 <template>
     <StandardItem
-        class='core-row w-100 d-flex flex-row gap-3 align-items-center px-2 py-2'
+        class='core-row w-100 d-flex flex-column px-2 py-2'
         @click='$emit("click")'
     >
-        <span
-            v-if='icon'
-            class='position-relative flex-shrink-0 d-inline-flex'
-            :title='event.type'
-        >
-            <img
-                v-if='typeIcon'
-                :src='typeIcon'
-                alt='Event Type'
-                style='width: 36px; height: 36px; object-fit: contain;'
-            >
+        <div class='d-flex flex-row gap-3 align-items-center w-100'>
             <span
-                v-else
-                class='avatar avatar-sm rounded-circle core-row__icon'
+                v-if='icon'
+                class='position-relative flex-shrink-0 d-inline-flex'
+                :title='event.type'
             >
-                <IconCalendarEvent
-                    :size='20'
-                    stroke='1.5'
-                    :class='priorityClass'
-                />
-            </span>
-            <span
-                class='core-row__status position-absolute rounded-circle'
-                :class='event.active ? "bg-green" : "bg-dark"'
-                :title='event.active ? "Active" : "Ended"'
-            />
-        </span>
-
-        <div
-            class='flex-grow-1 d-flex flex-column'
-            style='min-width: 0;'
-        >
-            <span class='d-flex align-items-center gap-2'>
-                <StatusDot
-                    v-if='!icon'
-                    :status='event.active ? "Success" : "Unknown"'
+                <img
+                    v-if='typeIcon'
+                    :src='typeIcon'
+                    alt='Event Type'
+                    style='width: 36px; height: 36px; object-fit: contain;'
+                >
+                <span
+                    v-else
+                    class='avatar avatar-sm rounded-circle core-row__icon'
+                >
+                    <IconCalendarEvent
+                        :size='20'
+                        stroke='1.5'
+                        :class='priorityClass'
+                    />
+                </span>
+                <span
+                    class='core-row__status position-absolute rounded-circle'
+                    :class='event.active ? "bg-green" : "bg-dark"'
                     :title='event.active ? "Active" : "Ended"'
                 />
-                <span
-                    class='fw-semibold text-truncate'
-                    v-text='event.name'
-                />
             </span>
+
+            <div
+                class='flex-grow-1 d-flex flex-column'
+                style='min-width: 0;'
+            >
+                <span class='d-flex align-items-center gap-2'>
+                    <StatusDot
+                        v-if='!icon'
+                        :status='event.active ? "Success" : "Unknown"'
+                        :title='event.active ? "Active" : "Ended"'
+                    />
+                    <span
+                        class='fw-semibold text-truncate'
+                        v-text='event.name'
+                    />
+                </span>
+                <span
+                    class='text-secondary small text-truncate'
+                    v-text='subtitle'
+                />
+            </div>
+
             <span
-                class='text-secondary small text-truncate'
-                v-text='subtitle'
+                v-if='event.priority !== "none"'
+                class='badge flex-shrink-0 text-uppercase'
+                :class='priorityBadgeClass'
+                v-text='event.priority'
             />
+
+            <slot name='actions' />
         </div>
-
-        <span
-            v-if='event.priority !== "none"'
-            class='badge flex-shrink-0 text-uppercase'
-            :class='priorityBadgeClass'
-            v-text='event.priority'
-        />
-
-        <slot name='actions' />
+        <slot name='footer' />
     </StandardItem>
 </template>
 

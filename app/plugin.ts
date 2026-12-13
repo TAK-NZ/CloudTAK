@@ -11,6 +11,8 @@ import type { ControlConfig, ControlBadge } from './src/stores/modules/controls.
 import { radialItems, radialPlaceItems, type RadialItemConfig, type RadialFeature, type RadialPlaceItemConfig } from './src/stores/modules/radial.ts';
 import { cotTabs, type CoTTabConfig, type CoTTabFeature } from './src/stores/modules/cot-tabs.ts';
 import { missionTabs, type MissionTabConfig, type MissionTabMission } from './src/stores/modules/mission-tabs.ts';
+import { eventTabs, type EventTabConfig, type EventTabEvent, type EventExtensionEvent } from './src/stores/modules/event-tabs.ts';
+import { eventCardRows, type EventCardRowConfig } from './src/stores/modules/event-card-rows.ts';
 import { drawTools, type DrawToolConfig } from './src/stores/modules/draw-tools.ts';
 import { DrawToolMode, type PointBuilder, type PointBuild, type PlacedPoint } from './src/stores/modules/draw.ts';
 import { db, type DBFeature, type DBFeatureHistory, FeatureHistorySource } from './src/database.ts';
@@ -61,6 +63,7 @@ export type PluginMissionChange = {
 };
 export type { CoTTabConfig, CoTTabFeature };
 export type { MissionTabConfig, MissionTabMission };
+export type { EventTabConfig, EventTabEvent, EventExtensionEvent, EventCardRowConfig };
 export type { ControlConfig, ControlBadge };
 export type { DBFeature };
 export type { InputFeature };
@@ -317,6 +320,52 @@ export class PluginAPI {
              */
             remove: (key: string) => {
                 missionTabs.remove(key);
+            }
+        }
+    }
+
+    /**
+     * Tabs on the page of an Event, after the tabs of the app
+     */
+    get eventTabs() {
+        return {
+            /**
+             * Add a tab to the page of the Events it matches, replacing any tab with the same key. The tab is drawn with
+             * an `event` prop: `{ id, name, active, metadata, editable }`, where `editable` is whether the user may change the Event
+             * @param tab The tab configuration
+             */
+            add: (tab: EventTabConfig) => {
+                eventTabs.add(tab);
+            },
+            /**
+             * Remove a tab from the page of an Event
+             * @param key The key of the tab to remove
+             */
+            remove: (key: string) => {
+                eventTabs.remove(key);
+            }
+        }
+    }
+
+    /**
+     * Rows on the cards of the Event Board, below the line of the Event
+     */
+    get eventCardRows() {
+        return {
+            /**
+             * Add a row to the cards of the Events it matches, replacing any row with the same key. The row is drawn
+             * with an `event` prop: `{ id, name, active, metadata }`
+             * @param row The row configuration
+             */
+            add: (row: EventCardRowConfig) => {
+                eventCardRows.add(row);
+            },
+            /**
+             * Remove a row from the cards
+             * @param key The key of the row to remove
+             */
+            remove: (key: string) => {
+                eventCardRows.remove(key);
             }
         }
     }

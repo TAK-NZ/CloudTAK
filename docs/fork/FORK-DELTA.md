@@ -1750,6 +1750,20 @@ stream, which did.
   tab labels collapse to icons by the number of tabs including these.
 - The pills only show for a Data Sync the user is subscribed to, as before.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.missionTabs`.
+## Plugin API: tabs on the page of an Event, and rows on the cards of the Event Board
+`app/plugin.ts`, `app/src/stores/modules/{event-tabs,event-card-rows}.ts` and their spec,
+`app/src/components/CloudTAK/CoreEntityView.vue`, `app/src/components/CloudTAK/util/StandardCoreEntity.vue` (and its spec),
+`app/src/components/EventBoard/ViewBoard.vue`
+- `PluginAPI.eventTabs.add({ key, label, icon, component, match })` adds a tab after the app's own tabs (Details, Timeline,
+  Channels, Assignments, Forms) on the page of an Event, in the board's modal too. It follows `cotTabs`: a key that is the name of
+  a tab of the app or not safe in a URL is refused and a `match` that throws leaves the tab out. The component is drawn with an
+  `event` prop `{ id, name, active, metadata, editable }`, where `editable` is whether the user may change the Event. The URL is
+  `/event/<id>/<key>`.
+- `PluginAPI.eventCardRows.add({ key, component, match })` adds a row below the line of an Event on its card on the Event Board.
+  The component gets an `event` prop `{ id, name, active, metadata }`. `StandardCoreEntity` has a new `footer` slot for it, drawn
+  inside the card, and its line of icon, name and badges is now inside its own `div` (the markup of the other users of the
+  component is unchanged). The list view of the board does not draw the rows.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself.
 ## Plugin API: icons
 `app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
 - The images of an iconset are held in IndexedDB (`db.icon`) and drawn on the map from a sprite, so a plugin that shows

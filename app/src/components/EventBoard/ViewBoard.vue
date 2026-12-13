@@ -169,6 +169,14 @@
                                     @delete='removeEvent(column, placement)'
                                 />
                             </template>
+                            <template #footer>
+                                <component
+                                    :is='row.component'
+                                    v-for='row in cardRows(placement)'
+                                    :key='row.key'
+                                    :event='cardEvent(placement)'
+                                />
+                            </template>
                         </StandardCoreEntity>
                     </div>
                 </template>
@@ -266,6 +274,7 @@ import { server } from '../../std.ts';
 import type { CoreForm, CoreEntityBoardEvent } from '../../types.ts';
 import type { BoardColumn } from './types.ts';
 import { missingRequiredForms } from '../../utils/column-forms.ts';
+import { eventCardRows } from '../../stores/modules/event-card-rows.ts';
 import StandardCoreEntity from '../CloudTAK/util/StandardCoreEntity.vue';
 import FormWizard from '../CloudTAK/util/FormWizard.vue';
 import EditColumnModal from './EditColumnModal.vue';
@@ -361,6 +370,17 @@ onUnmounted(() => {
     cleanupTouch();
     window.removeEventListener('resize', measureDescs);
 });
+
+/** The Event of a card as the plugins that add rows to it get it */
+function cardEvent(placement: CoreEntityBoardEvent): { id: string; name: string; active: boolean; metadata: Record<string, unknown> } {
+    const event = placement.event;
+    return { id: event.id, name: event.name, active: event.active, metadata: event.metadata };
+}
+
+/** The rows that plugins add to the card of an Event */
+function cardRows(placement: CoreEntityBoardEvent) {
+    return eventCardRows.forEvent(cardEvent(placement));
+}
 
 function fail(err: unknown): void {
     emit('error', err instanceof Error ? err : new Error(String(err)));
