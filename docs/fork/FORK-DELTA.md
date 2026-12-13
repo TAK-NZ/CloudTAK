@@ -1828,6 +1828,17 @@ stream, which did.
   **The rule is only made by this app:** ATAK, WinTAK, other clients and the API are not stopped by it, unlike required Forms, which the
   server enforces.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself.
+## Plugin API: a section in the Details of an Event, a count on a tab, and `refresh`
+`app/plugin.ts`, `app/src/stores/modules/{event-sections,event-tabs}.ts` and their specs, `app/src/components/CloudTAK/CoreEntityView.vue`
+- `PluginAPI.eventSections.add({ key, component, match })` adds a section to the Details tab of an Event, after the Data Syncs and
+  before the External IDs, so a plugin's part is in the first thing seen on an Event and not only in a tab at the end of the row.
+  The component is drawn with the same `event` prop as a tab (`{ id, name, active, metadata, editable }`). The host has a
+  `PropertySection` (`util/PropertySection.vue`) that a plugin can use for the heading, the count and the buttons in the same style.
+- `eventTabs.add({ ..., count })`: `count(event)` gives a number that the tab shows as a badge after its label, as the Timeline tab does.
+  Nothing is shown for 0, and a `count` that throws leaves the badge out.
+- Tabs and sections are also given a `refresh` function prop that makes the page read the Event again (`refreshEvent`). A plugin that
+  changes the Event, such as its metadata, calls it so that the counts and the card of the board show the change at once.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself.
 ## Plugin API: the Event Board page runs plugins that have a board entry
 `app/src/plugin-board.ts` and its spec, `app/src/pages/board/main.ts`, `app/plugin.ts` (`packages.channels`)
 - The Event Board is its own page (`board.html`) with no map and no atlas worker, and it never started plugins, so the tabs, card

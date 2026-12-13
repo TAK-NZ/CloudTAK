@@ -21,10 +21,12 @@ export type EventTabConfig = {
     label: string;
     /** Icon component shown before the label, and alone when the row is too narrow for labels */
     icon?: Component;
-    /** Drawn as the tab's content. It receives the Event as an `event` prop: `{ id, name, active, metadata, editable }` */
+    /** Drawn as the tab's content. It receives the Event as an `event` prop: `{ id, name, active, metadata, editable }`, and a `refresh` function prop that reads the Event again, to call after the plugin changed it so the page shows the change */
     component: Component;
     /** Decide whether the tab is offered for an Event. Without it every Event gets the tab */
     match?: (event: EventExtensionEvent) => boolean;
+    /** A number shown as a badge after the label, such as how many things the tab holds for the Event. Nothing is shown for 0 or when it throws */
+    count?: (event: EventExtensionEvent) => number;
 };
 
 /** Tabs the app has itself, which a plugin cannot take over */

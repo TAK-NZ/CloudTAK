@@ -13,6 +13,7 @@ import { cotTabs, type CoTTabConfig, type CoTTabFeature } from './src/stores/mod
 import { missionTabs, type MissionTabConfig, type MissionTabMission } from './src/stores/modules/mission-tabs.ts';
 import { eventTabs, type EventTabConfig, type EventTabEvent, type EventExtensionEvent } from './src/stores/modules/event-tabs.ts';
 import { eventCardRows, type EventCardRowConfig } from './src/stores/modules/event-card-rows.ts';
+import { eventSections, type EventSectionConfig } from './src/stores/modules/event-sections.ts';
 import { boardColumnRules, type ColumnRuleConfig, type ColumnRuleBlock, type ColumnRuleContext } from './src/stores/modules/board-column-rules.ts';
 import { drawTools, type DrawToolConfig } from './src/stores/modules/draw-tools.ts';
 import { DrawToolMode, type PointBuilder, type PointBuild, type PlacedPoint } from './src/stores/modules/draw.ts';
@@ -65,7 +66,7 @@ export type PluginMissionChange = {
 };
 export type { CoTTabConfig, CoTTabFeature };
 export type { MissionTabConfig, MissionTabMission };
-export type { EventTabConfig, EventTabEvent, EventExtensionEvent, EventCardRowConfig };
+export type { EventTabConfig, EventTabEvent, EventExtensionEvent, EventCardRowConfig, EventSectionConfig };
 export type { ColumnRuleConfig, ColumnRuleBlock, ColumnRuleContext };
 export type { ControlConfig, ControlBadge };
 export type { DBFeature };
@@ -350,6 +351,28 @@ export class PluginAPI {
         }
     }
 
+    /**
+     * Sections in the Details tab of the page of an Event, after the Data Syncs
+     */
+    get eventSections() {
+        return {
+            /**
+             * Add a section to the Details tab of the Events it matches, replacing any section with the same key. The section is
+             * drawn with an `event` prop: `{ id, name, active, metadata, editable }`, where `editable` is whether the user may change the Event
+             * @param section The section configuration
+             */
+            add: (section: EventSectionConfig) => {
+                eventSections.add(section);
+            },
+            /**
+             * Remove a section from the page of an Event
+             * @param key The key of the section to remove
+             */
+            remove: (key: string) => {
+                eventSections.remove(key);
+            }
+        }
+    }
     /**
      * Rows on the cards of the Event Board, below the line of the Event
      */
