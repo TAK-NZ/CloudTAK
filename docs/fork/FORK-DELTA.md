@@ -1962,8 +1962,8 @@ into the web bundle through `webPlugins`. Tracked in TAK-NZ/CloudTAK#319. It tal
 same ones. It adds no dependency to `app/package.json`.
 - **What it has:** a Checklists menu entry with the active checklists (progress, overdue) and the templates; a checklist to work
   through (tick, reopen, notes, editable columns, filters, phase headings, due times with a countdown, a time after the start
-  read from RelativeTime columns); start from a template, optionally in a Data Sync; link and unlink a Data Sync; save a checklist
-  as a template; a template editor; upload a template as CSV; download a record or a template as CSV; stop a checklist (it offers
+  read from RelativeTime columns); start from a template, optionally in a Data Sync; link and unlink a Data Sync; a template editor
+  (a large window with tabs and a task grid on a desktop, a page on a phone); upload a template as CSV; download a record or a template as CSV; stop a checklist (it offers
   the record first). A task cannot be added to a running checklist: the TAK Server stores it without linking it, so it is never
   listed.
 - **Updates:** the app tells the plugin when the TAK Server announces a change in a checklist (`api.missions.changes('ExCheck')`), and
