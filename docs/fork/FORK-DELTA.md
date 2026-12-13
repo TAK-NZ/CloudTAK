@@ -1731,6 +1731,12 @@ stream, which did.
   `missions.active()` is the GUID of the Data Sync the user made active, or undefined.
 - Read only: a plugin cannot subscribe, unsubscribe or change the active Data Sync, and it still files markers with
   `feature.add(..., { mission })` or `draw.placePoint`.
+- `missions.changes(tool)` streams `{ guid, name, tool }` each time the TAK Server announces that the content of a Mission
+  with that tool changed (`t-x-m-c*`), for a plugin that shows such Missions. For `ExCheck` the `name` is the UID of the
+  checklist. The worker (`atlas-connection.ts`) used to drop these announcements; it now posts `Mission_Change_Tool` on
+  the `cloudtak` BroadcastChannel, and still shows no notification and stores nothing. Only Missions the user is
+  subscribed to are announced and a missed announcement is not repeated, so a plugin keeps a timer as well. The change
+  itself is not in the announcement.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.missions`.
 ## Plugin API: icons
 `app/plugin.ts`, `app/src/test/plugin-api.spec.ts`

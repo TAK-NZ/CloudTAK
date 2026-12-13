@@ -198,4 +198,19 @@ describe('AtlasConnection mission changes', () => {
         expect(notify).not.toHaveBeenCalled();
         expect(atlas.db.subChange).not.toHaveBeenCalled();
     });
+    it('hands a change of an ExCheck checklist to the plugin that shows it', async () => {
+        const { atlas, conn } = makeConnection(false);
+        conn.connect('alice');
+        await FakeWebSocket.instances[0].emit('message', { data: JSON.stringify(change('ExCheck')) });
+        expect(atlas.postMessage).toHaveBeenCalledWith({
+            type: 'mission:change:tool',
+            body: { guid: 'guid-1', name: 'Mission one', tool: 'ExCheck' },
+        });
+    });
+    it('does not hand on a change of a Data Sync', async () => {
+        const { atlas, conn } = makeConnection(false);
+        conn.connect('alice');
+        await FakeWebSocket.instances[0].emit('message', { data: JSON.stringify(change('public')) });
+        expect(atlas.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'mission:change:tool' }));
+    });
 });

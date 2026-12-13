@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store = vi.hoisted(() => ({
     worker: {
@@ -176,6 +176,37 @@ describe('PluginAPI missions', () => {
         ]);
     });
 
+    describe('changes', () => {
+        class FakeChannel {
+            static all: FakeChannel[] = [];
+            onmessage: ((event: { data: unknown }) => void) | null = null;
+            closed = false;
+            constructor() { FakeChannel.all.push(this); }
+            close() { this.closed = true; }
+        }
+        beforeEach(() => {
+            FakeChannel.all = [];
+            vi.stubGlobal('BroadcastChannel', FakeChannel);
+        });
+        afterEach(() => vi.unstubAllGlobals());
+        const announce = (body: unknown, type = 'mission:change:tool') => FakeChannel.all[0].onmessage?.({ data: { type, body } });
+        it('streams the announcements of the tool asked for and nothing else', () => {
+            const seen: unknown[] = [];
+            api.missions.changes('ExCheck').subscribe((change) => seen.push(change));
+            announce({ guid: 'g1', name: 'checklist-1', tool: 'ExCheck' });
+            announce({ guid: 'g2', name: 'other', tool: 'public' });
+            announce({ guid: 'g3', name: '', tool: 'ExCheck' });
+            announce({ guid: 'g4', name: 'checklist-4', tool: 'ExCheck' }, 'mission:change:property');
+            announce(undefined);
+            expect(seen).toEqual([{ guid: 'g1', name: 'checklist-1', tool: 'ExCheck' }]);
+        });
+        it('closes the channel when the plugin stops listening', () => {
+            const sub = api.missions.changes('ExCheck').subscribe();
+            expect(FakeChannel.all[0].closed).toBe(false);
+            sub.unsubscribe();
+            expect(FakeChannel.all[0].closed).toBe(true);
+        });
+    });
     it('reports the active Data Sync, or none', () => {
         expect(api.missions.active()).toBeUndefined();
         store.mission = { guid: 'g-1' };

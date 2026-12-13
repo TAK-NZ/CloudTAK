@@ -18,13 +18,15 @@ import ProfileConfig from './src/base/profile.ts';
 import type { Profile, PluginSettingList } from './src/types.ts';
 import type { HistoryPopupRenderer, HistoryPointStyler, HistoryPointStyle } from './src/stores/modules/history.ts';
 import { liveQuery } from 'dexie';
-import { from, type Observable } from 'rxjs';
+import { from, Observable } from 'rxjs';
 import * as mapgl from 'maplibre-gl';
 import { std, stdurl, server, getRuntimeToken } from './src/std.ts';
 import type { InputFeature, Attachment } from './src/types.ts';
 import { OriginMode } from './src/base/cot.ts';
 import { mergeFeatures } from './src/utils/plugin-features.ts';
 import { hasPath } from './src/router.ts';
+import { WorkerMessageType } from './src/utils/events.ts';
+import type { MissionChangeToolBody, WorkerMessage } from './src/utils/events.ts';
 
 const FloatingGeneric = defineAsyncComponent(() => import('./src/components/CloudTAK/util/FloatingGeneric.vue'));
 
@@ -48,6 +50,13 @@ export type PluginMission = {
     name: string;
     /** The user may add and change markers in it */
     writable: boolean;
+};
+/** The TAK Server says a Mission with a tool of its own changed */
+export type PluginMissionChange = {
+    guid: string;
+    /** For an ExCheck checklist this is the UID of the checklist */
+    name: string;
+    tool: string;
 };
 export type { CoTTabConfig, CoTTabFeature };
 export type { ControlConfig, ControlBadge };
@@ -308,6 +317,25 @@ export class PluginAPI {
                         }))
                         .sort((a, b) => a.name.localeCompare(b.name));
                 })) as Observable<PluginMission[]>;
+            },
+            /**
+             * Stream the announcements of the TAK Server that the content of a Mission with the given tool changed,
+             * for a plugin that shows one: `ExCheck` is a checklist, and `name` is its UID. Only a Mission the user is
+             * subscribed to is announced, and a missed announcement is not repeated, so a plugin still reads on a timer
+             * and uses this to read at once. The change itself is not in the announcement, and the app stores and shows
+             * nothing for these Missions
+             */
+            changes: (tool: string): Observable<PluginMissionChange> => {
+                return new Observable<PluginMissionChange>((subscriber) => {
+                    const channel = new BroadcastChannel('cloudtak');
+                    channel.onmessage = (event: MessageEvent<WorkerMessage>) => {
+                        if (event.data?.type !== WorkerMessageType.Mission_Change_Tool) return;
+                        const body = event.data.body as MissionChangeToolBody | undefined;
+                        if (!body || body.tool !== tool || !body.name) return;
+                        subscriber.next({ guid: body.guid, name: body.name, tool: body.tool });
+                    };
+                    return () => channel.close();
+                });
             },
             /**
              * GUID of the Data Sync the user has made active, which the app files the markers it draws in. Undefined when none
