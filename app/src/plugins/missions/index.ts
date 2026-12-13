@@ -53,6 +53,11 @@ export default {
                 path: 'chats',
                 name: 'home-menu-mission-chats',
                 component: () => import('./MissionChats.vue')
+            },{
+                // The tabs that plugins add, by the key of the tab
+                path: 'ext/:tab',
+                name: 'home-menu-mission-plugin',
+                component: () => import('./MissionPluginTab.vue')
             }]
         }, 'home-menu');
 

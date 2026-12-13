@@ -10,6 +10,7 @@ import type { BottomBarItemConfig } from './src/stores/modules/bottombar.ts';
 import type { ControlConfig, ControlBadge } from './src/stores/modules/controls.ts';
 import { radialItems, radialPlaceItems, type RadialItemConfig, type RadialFeature, type RadialPlaceItemConfig } from './src/stores/modules/radial.ts';
 import { cotTabs, type CoTTabConfig, type CoTTabFeature } from './src/stores/modules/cot-tabs.ts';
+import { missionTabs, type MissionTabConfig, type MissionTabMission } from './src/stores/modules/mission-tabs.ts';
 import { drawTools, type DrawToolConfig } from './src/stores/modules/draw-tools.ts';
 import { DrawToolMode, type PointBuilder, type PointBuild, type PlacedPoint } from './src/stores/modules/draw.ts';
 import { db, type DBFeature, type DBFeatureHistory, FeatureHistorySource } from './src/database.ts';
@@ -59,6 +60,7 @@ export type PluginMissionChange = {
     tool: string;
 };
 export type { CoTTabConfig, CoTTabFeature };
+export type { MissionTabConfig, MissionTabMission };
 export type { ControlConfig, ControlBadge };
 export type { DBFeature };
 export type { InputFeature };
@@ -296,6 +298,29 @@ export class PluginAPI {
             }
         }
     }
+    /**
+     * Tabs on the page of a Data Sync, after the tabs of the app
+     */
+    get missionTabs() {
+        return {
+            /**
+             * Add a tab to the page of the Data Syncs it matches, replacing any tab with the same key. The tab is drawn
+             * with a `mission` prop: `{ guid, name, tool }`
+             * @param tab The tab configuration
+             */
+            add: (tab: MissionTabConfig) => {
+                missionTabs.add(tab);
+            },
+            /**
+             * Remove a tab from the page of a Data Sync
+             * @param key The key of the tab to remove
+             */
+            remove: (key: string) => {
+                missionTabs.remove(key);
+            }
+        }
+    }
+
     /**
      * The Data Syncs the user is subscribed to, which a plugin needs to say where its markers are to be filed
      */

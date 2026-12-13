@@ -35,6 +35,7 @@ vi.mock('maplibre-gl', () => ({}));
 vi.mock('dexie', () => ({ liveQuery: (query: () => Promise<unknown>) => query() }));
 
 import { PluginAPI } from '../../plugin.ts';
+import { missionTabs } from '../stores/modules/mission-tabs.ts';
 import type { InputFeature } from '../../plugin.ts';
 
 function polygon(id: string): InputFeature {
@@ -148,6 +149,17 @@ describe('PluginAPI feature write side', () => {
         it('stream is an observable', () => {
             expect(typeof api.feature.stream().subscribe).toBe('function');
         });
+    });
+});
+
+describe('PluginAPI missionTabs', () => {
+    it('adds a tab to the page of a Data Sync and removes it again', () => {
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        const mission = { guid: 'g1', name: 'Op Kauri', tool: 'public' };
+        api.missionTabs.add({ key: 'checklists', label: 'Checklists', component: { render: () => null } });
+        expect(missionTabs.forMission(mission).map((t) => t.label)).toEqual(['Checklists']);
+        api.missionTabs.remove('checklists');
+        expect(missionTabs.forMission(mission)).toEqual([]);
     });
 });
 

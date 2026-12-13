@@ -112,8 +112,8 @@
                     ref='tabs'
                 >
                     <TablerPillGroup
-                        :model-value='String(route.name)'
-                        :options='missionTabs'
+                        :model-value='activeTab'
+                        :options='allTabs'
                         @update:model-value='navigateMissionTab'
                     >
                         <template #option='{ option }'>
@@ -122,7 +122,7 @@
                                 :title='option.label'
                             >
                                 <component
-                                    :is='missionTabIcons[option.value]'
+                                    :is='tabIcons[option.value]'
                                     :size='32'
                                     stroke='1'
                                 />
@@ -193,6 +193,7 @@ import ShareToPackage from '../../components/CloudTAK/util/ShareToPackage.vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useMapStore } from '../../stores/map.ts';
 import OverlayManager from '../../base/overlay.ts';
+import { missionTabs as pluginTabs } from '../../stores/modules/mission-tabs.ts';
 
 const mapStore = useMapStore();
 const route = useRoute();
@@ -218,13 +219,47 @@ const missionTabIcons: Record<string, Component> = {
     'home-menu-mission-chats': IconMessage,
 };
 
+const PLUGIN_TAB = 'plugin:';
+
+// The tabs that plugins add come after the tabs of the app, for the Data Syncs they are offered for
+const offeredPluginTabs = computed(() => {
+    if (!subscription.value) return [];
+    return pluginTabs.forMission({
+        guid: subscription.value.guid,
+        name: subscription.value.meta.name,
+        tool: subscription.value.meta.tool,
+    });
+});
+
+const allTabs = computed(() => [
+    ...missionTabs,
+    ...offeredPluginTabs.value.map((tab) => ({ value: PLUGIN_TAB + tab.key, label: tab.label })),
+]);
+
+const tabIcons = computed<Record<string, Component>>(() => {
+    const icons: Record<string, Component> = { ...missionTabIcons };
+    for (const tab of offeredPluginTabs.value) {
+        if (tab.icon) icons[PLUGIN_TAB + tab.key] = tab.icon;
+    }
+    return icons;
+});
+
+const activeTab = computed(() => {
+    return route.name === 'home-menu-mission-plugin' ? PLUGIN_TAB + String(route.params.tab) : String(route.name);
+});
+
 const MISSION_TAB_LABEL_WIDTH = 100;
 
 const tabs = useTemplateRef('tabs');
 const { width: tabsWidth } = useElementSize(tabs);
-const showTabLabels = computed(() => tabsWidth.value >= missionTabs.length * MISSION_TAB_LABEL_WIDTH);
+const showTabLabels = computed(() => tabsWidth.value >= allTabs.value.length * MISSION_TAB_LABEL_WIDTH);
 
 function navigateMissionTab(name: string) {
+    if (name.startsWith(PLUGIN_TAB)) {
+        router.replace(`/menu/missions/${route.params.mission}/ext/${name.slice(PLUGIN_TAB.length)}`);
+        return;
+    }
+
     const suffix = name.replace('home-menu-mission-', '');
     router.replace(`/menu/missions/${route.params.mission}/${suffix}`);
 }

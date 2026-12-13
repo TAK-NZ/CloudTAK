@@ -1738,6 +1738,18 @@ stream, which did.
   subscribed to are announced and a missed announcement is not repeated, so a plugin keeps a timer as well. The change
   itself is not in the announcement.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.missions`.
+## Plugin API: tabs on the page of a Data Sync
+`app/plugin.ts`, `app/src/stores/modules/mission-tabs.ts`, `app/src/plugins/missions/{index.ts,MenuMission.vue,MissionPluginTab.vue}`,
+`app/src/stores/modules/mission-tabs.spec.ts`, `app/src/test/plugin-api.spec.ts`
+- `PluginAPI.missionTabs.add({ key, label, icon, component, match })` adds a tab after the app's own tabs on the page of a
+  Data Sync, and `remove(key)` takes it off. It follows `cotTabs`: a key that is one of the app's tab names (`info`, `users`,
+  `layers`, `contents`, `changes`, `logs`, `chats`, `ext`) or not safe in a URL is refused, a `match` that throws leaves the
+  tab out, and the component is drawn with a `mission` prop `{ guid, name, tool }`.
+- The tab is the route `/menu/missions/:mission/ext/:tab` (`home-menu-mission-plugin`), a child of the Data Sync route, which
+  draws the component of the plugin whose key is `:tab`. The pills of the page take their label and icon from the plugin, and the
+  tab labels collapse to icons by the number of tabs including these.
+- The pills only show for a Data Sync the user is subscribed to, as before.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.missionTabs`.
 ## Plugin API: icons
 `app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
 - The images of an iconset are held in IndexedDB (`db.icon`) and drawn on the map from a sprite, so a plugin that shows
