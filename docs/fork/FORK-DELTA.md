@@ -1850,7 +1850,8 @@ stream, which did.
   entry should add only what the board offers: there is no map and no menu.
 - Without a worker, `PluginAPI.packages.channels()` reads the channels from the server (`GroupManager.list()`, as the worker does),
   and the announcements of `missions.changes` come only when the app is open in another tab of the browser, so a plugin reads on a timer.
-- The checklist that a tab opens has no page on the board, so the ExCheck plugin opens it in the app in a new tab.
+- The board has no page for a plugin's own routes, and a new tab cannot open one either: the app sends an address it does not know to the map
+  before the plugins have added their routes. So the ExCheck plugin opens a checklist in a dialog on the board and offers no link to the app.
 ## Plugin API: icons
 `app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
 - The images of an iconset are held in IndexedDB (`db.icon`) and drawn on the map from a sprite, so a plugin that shows
