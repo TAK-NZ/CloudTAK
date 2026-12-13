@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import Err from '@openaddresses/batch-error';
 import type { TAKAPI } from '@tak-ps/node-tak';
 import type { Checklist, ChecklistDetails, ChecklistTask, TemplateListItem } from './types.js';
@@ -252,6 +253,91 @@ export default class ExCheckClient {
             body: csv,
         });
         return res.body.trim();
+    }
+
+    /**
+     * What the TAK Server's file upload accepts in a name, description, callsign or channel: letters, digits, spaces and
+     * . ( ) ! = @ # $ & ^ * _ - + [ ] { } : , / | \\. The template of the ExCheck API is not checked this way
+     */
+    static readonly UPLOAD_SAFE = /^[\p{L}\p{N}\w\s.()!=@#$&^*_\-+[\]{}:,./|\\]*$/u;
+
+    /**
+     * Create a template that only the given channels can see. The ExCheck API makes a template visible to all of the user's
+     * channels and cannot be told otherwise, so this does what it does with the TAK Server's other APIs: the template is stored
+     * as a file with the channels (the file upload takes them and checks that the user is in each), then added to the Mission
+     * that lists the templates. The file is removed again when it cannot be added
+     */
+    async createTemplateInChannels(template: Checklist, channels: string[]): Promise<string> {
+        const { name, description } = template.details;
+        for (const [what, value] of [['name', name], ['description', description], ['callsign', this.callsign], ...channels.map(c => ['channel', c])]) {
+            if (!ExCheckClient.UPLOAD_SAFE.test(value)) {
+                throw new Err(400, null, `The ${what} "${value}" has characters that a template in chosen channels cannot have. It can have letters, digits, spaces and . ( ) ! = @ # $ & ^ * _ - + [ ] { } : , / | \\`);
+            }
+        }
+        // A single value of a list is read as a comma separated list, so a channel with a comma could not be told apart
+        if (channels.length === 1 && channels[0].includes(',')) throw new Err(400, null, `The channel "${channels[0]}" has a comma, which a template in a chosen channel cannot have`);
+
+        const uid = template.details.uid || randomUUID();
+        const xml = buildChecklist({
+            ...template,
+            details: { ...template.details, uid, templateName: name },
+            // The TAK Server gives a task with no UID one, and a task needs it
+            tasks: template.tasks.map(task => task.uid ? task : { ...task, uid: randomUUID() }),
+        });
+
+        // The file, with the metadata the ExCheck API gives its own templates
+        const upload = new URL('/Marti/sync/upload', this.api.url);
+        for (const [key, value] of [
+            ['Name', uid],
+            ['UID', uid],
+            ['DownloadPath', `${uid}.xml`],
+            ['MIMEType', 'application/xml'],
+            ['Tool', 'ExCheck'],
+            ['CreatorUid', this.clientUid],
+        ]) upload.searchParams.append(key, value);
+        for (const keyword of [name, description, this.callsign]) upload.searchParams.append('Keywords', keyword);
+        for (const channel of channels) upload.searchParams.append('Groups', channel);
+
+        const stored = await this.api.fetch(upload, { method: 'POST', headers: { 'Content-Type': 'application/xml' }, body: xml }, true) as RawResponse;
+        const storedBody = await stored.text();
+        if (stored.status < 200 || stored.status >= 300) throw ExCheckClient.failure(stored.status, 'the template file');
+
+        let hash: unknown;
+        try {
+            const metadata = JSON.parse(storedBody) as Record<string, unknown>;
+            hash = metadata.Hash ?? metadata.hash;
+        } catch {
+            // Reported below
+        }
+        if (typeof hash !== 'string' || !/^[0-9a-fA-F]+$/.test(hash)) throw new Err(502, null, 'The TAK Server stored the template but did not say how to find it');
+
+        // The list of templates
+        const attach = new URL('/Marti/api/missions/exchecktemplates/contents', this.api.url);
+        attach.searchParams.set('creatorUid', this.clientUid);
+        const added = await this.api.fetch(attach, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ hashes: [hash] }),
+        }, true) as RawResponse;
+        await added.text();
+        if (added.status < 200 || added.status >= 300) {
+            await this.removeFile(hash);
+            throw ExCheckClient.failure(added.status, 'the list of templates');
+        }
+
+        return uid;
+    }
+
+    /** Remove a file from the TAK Server's file store by its hash, for a file that was stored and could not be used. Best effort */
+    private async removeFile(hash: string): Promise<void> {
+        try {
+            const url = new URL('/Marti/sync/delete', this.api.url);
+            url.searchParams.set('hash', hash);
+            const res = await this.api.fetch(url, { method: 'DELETE' }, true) as RawResponse;
+            await res.text();
+        } catch (err) {
+            console.error(`not ok - could not remove the template file ${hash} after it could not be listed:`, err);
+        }
     }
 
     async deleteTemplate(uid: string): Promise<void> {

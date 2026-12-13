@@ -321,6 +321,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Create a template from a full definition. A template that exists cannot be created again, save a new one instead',
         body: Type.Object({
             template: Checklist,
+            channels: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 200 }), {
+                minItems: 1,
+                maxItems: 50,
+                uniqueItems: true,
+                description: 'The channels that can see the template, ones the user is in. Without it the template is visible to all of the user\'s channels. The TAK Server\'s file upload is used for this, which allows only letters, digits, spaces and some punctuation in the name, description and channels',
+            })),
         }),
         res: Type.Object({
             uid: Type.String(),
@@ -329,7 +335,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const client = await exchecker(req);
             const template = req.body.template;
-            const uid = await client.createTemplate({
+            const made = {
                 ...template,
                 details: {
                     ...template.details,
@@ -337,7 +343,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     creatorUid: client.clientUid,
                     creatorCallsign: client.callsign,
                 },
-            });
+            };
+            const uid = req.body.channels
+                ? await client.createTemplateInChannels(made, req.body.channels)
+                : await client.createTemplate(made);
             res.json({ uid });
         } catch (err) {
             Err.respond(err, res);

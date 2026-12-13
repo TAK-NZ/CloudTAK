@@ -29,7 +29,7 @@ function tak(
     flight.tak.mockMarti.unshift(async (request: IncomingMessage, response: ServerResponse) => {
         if (!request.method || !request.url) return false;
         const url = new URL(request.url, 'https://tak.example');
-        if (!url.pathname.startsWith('/Marti/api/excheck') && !url.pathname.startsWith('/Marti/api/missions/')) return false;
+        if (!url.pathname.startsWith('/Marti/api/excheck') && !url.pathname.startsWith('/Marti/api/missions/') && !url.pathname.startsWith('/Marti/sync/')) return false;
 
         const seen: Seen = {
             method: request.method,
@@ -449,6 +449,103 @@ test('POST: api/marti/excheck/template/csv - sends the CSV to the TAK Server, an
     flight.tak.reset();
 });
 
+test('POST: api/marti/excheck/template - stores the template for the channels asked for and adds it to the list of templates', async () => {
+    try {
+        const seen = tak((request) => {
+            if (request.path === '/Marti/sync/upload') return { type: 'text/json', body: JSON.stringify({ Hash: 'abc123def456', Name: 'x' }) };
+            return { type: 'application/json', body: '{}' };
+        });
+        const template = parseChecklist(fixture('checklist.xml'));
+        template.details.uid = '';
+        template.details.name = 'Cordon & Evacuation';
+        template.details.description = 'Road closure, door-knock';
+        template.tasks[0].uid = '';
+        const res = await flight.fetch('/api/marti/excheck/template', {
+            method: 'POST',
+            auth: auth(),
+            body: { template, channels: ['Police', 'Search & Rescue'] },
+        }, true);
+        assert.ok(res.body.uid.length > 0);
+
+        // Not through the ExCheck API, which would make it visible to all of the user's channels
+        assert.ok(!seen.some(r => r.path.startsWith('/Marti/api/excheck')));
+
+        const upload = seen.find(r => r.path === '/Marti/sync/upload');
+        assert.ok(upload, 'the file is uploaded');
+        assert.equal(upload.method, 'POST');
+        assert.equal(upload.contentType, 'application/xml');
+        assert.deepEqual(upload.query.getAll('Groups'), ['Police', 'Search & Rescue']);
+        assert.equal(upload.query.get('Tool'), 'ExCheck');
+        assert.equal(upload.query.get('UID'), res.body.uid);
+        assert.equal(upload.query.get('Name'), res.body.uid);
+        assert.equal(upload.query.get('DownloadPath'), `${res.body.uid}.xml`);
+        assert.equal(upload.query.get('MIMEType'), 'application/xml');
+        assert.equal(upload.query.get('CreatorUid'), IDENTITY);
+        assert.deepEqual(upload.query.getAll('Keywords').slice(0, 2), ['Cordon & Evacuation', 'Road closure, door-knock']);
+        assert.equal(upload.query.getAll('Keywords').length, 3);
+
+        // The XML is the template, as the ExCheck API would have stored it
+        const stored = parseChecklist(upload.body);
+        assert.equal(stored.details.uid, res.body.uid);
+        assert.equal(stored.details.name, 'Cordon & Evacuation');
+        assert.equal(stored.details.creatorUid, IDENTITY);
+        assert.ok(stored.tasks.every(t => t.uid.length > 0), 'a task with no UID is given one');
+
+        const attach = seen.find(r => r.path === '/Marti/api/missions/exchecktemplates/contents');
+        assert.ok(attach, 'the file is added to the list of templates');
+        assert.equal(attach.method, 'PUT');
+        assert.equal(attach.query.get('creatorUid'), IDENTITY);
+        assert.deepEqual(JSON.parse(attach.body), { hashes: ['abc123def456'] });
+        assert.ok(!seen.some(r => r.path === '/Marti/sync/delete'));
+    } catch (err) {
+        assert.ifError(err);
+    }
+    flight.tak.reset();
+});
+test('POST: api/marti/excheck/template - removes the file again when it cannot be added to the list of templates', async () => {
+    try {
+        const seen = tak((request) => {
+            if (request.path === '/Marti/sync/upload') return { type: 'text/json', body: JSON.stringify({ Hash: 'abc123def456' }) };
+            if (request.path.startsWith('/Marti/api/missions/')) return { status: 403, type: 'text/plain', body: 'Illegal attempt' };
+            return { type: 'text/plain', body: '' };
+        });
+        const template = parseChecklist(fixture('checklist.xml'));
+        template.details.uid = '';
+        const res = await flight.fetch('/api/marti/excheck/template', {
+            method: 'POST',
+            auth: auth(),
+            body: { template, channels: ['Police'] },
+        }, false);
+        assert.equal(res.status, 403);
+        const removed = seen.find(r => r.path === '/Marti/sync/delete');
+        assert.ok(removed, 'the file is removed');
+        assert.equal(removed.query.get('hash'), 'abc123def456');
+    } catch (err) {
+        assert.ifError(err);
+    }
+    flight.tak.reset();
+});
+test('POST: api/marti/excheck/template - refuses a name or channel the TAK Server upload would refuse, before it asks', async () => {
+    try {
+        const seen = tak(() => ({ body: '' }));
+        const template = parseChecklist(fixture('checklist.xml'));
+        template.details.uid = '';
+        template.details.name = 'Bob\'s cordon';
+        let res = await flight.fetch('/api/marti/excheck/template', { method: 'POST', auth: auth(), body: { template, channels: ['Police'] } }, false);
+        assert.equal(res.status, 400);
+        assert.match(res.body.message, /name "Bob's cordon" has characters/);
+        template.details.name = 'Cordon';
+        res = await flight.fetch('/api/marti/excheck/template', { method: 'POST', auth: auth(), body: { template, channels: ['Police; DROP'] } }, false);
+        assert.equal(res.status, 400);
+        assert.match(res.body.message, /channel/);
+        res = await flight.fetch('/api/marti/excheck/template', { method: 'POST', auth: auth(), body: { template, channels: ['A,B'] } }, false);
+        assert.equal(res.status, 400);
+        assert.equal(seen.length, 0, 'nothing is asked of the TAK Server');
+    } catch (err) {
+        assert.ifError(err);
+    }
+    flight.tak.reset();
+});
 test('POST & DELETE: api/marti/excheck/template - creates and deletes a template', async () => {
     try {
         const seen = tak(() => ({ type: 'text/plain', body: 'new-template-uid' }));
