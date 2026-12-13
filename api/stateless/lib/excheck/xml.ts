@@ -60,9 +60,10 @@ function str(el: Element | undefined, name: string, fallback = ''): string {
     return text(kid(el, name)) ?? fallback;
 }
 
+/** An optional element. The server writes a single space for a blank one (a task made from a CSV has notes of ' '), which is none */
 function opt(el: Element | undefined, name: string): string | undefined {
     const value = text(kid(el, name));
-    return value === undefined || value === '' ? undefined : value;
+    return value === undefined || value.trim() === '' ? undefined : value;
 }
 
 function num(el: Element | undefined, name: string): number {

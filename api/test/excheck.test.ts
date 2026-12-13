@@ -58,6 +58,8 @@ test('xml: parses a checklist the way the TAK Server writes it', () => {
     assert.equal(done.dueDTG, '2026-12-12T09:55:00.000Z');
     assert.equal(done.dueRelativeTime, 'T+00:15');
     assert.equal(done.bgColor, '');
+    // The server writes a single space for blank notes, which is no notes
+    assert.equal(checklist.tasks[2].notes, undefined);
     assert.equal(checklist.tasks[3].status, 'Late');
     assert.equal(checklist.tasks[4].status, 'Complete (late)');
 });

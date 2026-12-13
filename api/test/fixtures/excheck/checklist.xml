@@ -76,6 +76,7 @@
             <value>IC</value>
             <value>T+00:30</value>
             <status>Pending</status>
+            <notes> </notes>
             <dueDTG>2026-12-12T10:10:00.000Z</dueDTG>
         </checklistTask>
         <checklistTask>
