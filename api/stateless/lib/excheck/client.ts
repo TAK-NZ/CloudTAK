@@ -155,12 +155,38 @@ export default class ExCheckClient {
     /**
      * Set the channels of a checklist. The ExCheck API takes the channels of the request, which are all of the user's, so a
      * checklist is started in all of them and narrowed with this. The Mission API changes the Mission and the documents that are
-     * linked to it. A task that is saved later is stored with the channels of whoever saved it
+     * linked to it.
+     *
+     * Changing the channels of a Mission needs the role of its owner, which the TAK Server takes from the token of the owner's
+     * subscription. Without that token it answers 200 and changes nothing, so the token is sent and the result is read back.
+     * A task that is saved later is stored with the channels of whoever saved it (see the README)
      */
     async setChannels(uid: string, channels: string[]): Promise<void> {
         // By the GUID: node-tak reads a name that looks like a UUID as a GUID, so it is given the real one
         const mission = await this.missionByName(uid, 'the checklist');
-        await this.api.Mission.update(mission.guid, { group: channels });
+        const token = await this.ownerToken(uid);
+        if (!token) throw new Err(403, null, 'Only the owner of a checklist can change its channels');
+
+        await this.api.Mission.update(mission.guid, { group: channels }, { token });
+
+        const now = await this.channels(uid);
+        if (now.length !== channels.length || !channels.every(channel => now.includes(channel))) {
+            throw new Err(403, null, 'The TAK Server did not change the channels of the checklist. Only its owner can');
+        }
+    }
+
+    /** The token of the user's own subscription to a checklist, which carries the user's role there. None when the user has no subscription */
+    private async ownerToken(uid: string): Promise<string | undefined> {
+        const url = new URL(`/Marti/api/missions/${encodeURIComponent(uid)}/subscription`, this.api.url);
+        url.searchParams.set('uid', this.clientUid);
+        try {
+            const answer = await this.api.fetch(url, { method: 'GET' }) as { data?: unknown };
+            const data = (Array.isArray(answer.data) ? answer.data[0] : answer.data) as { token?: unknown } | undefined;
+            return typeof data?.token === 'string' && data.token ? data.token : undefined;
+        } catch (err) {
+            if (err instanceof Err && err.status === 404) return undefined;
+            throw err;
+        }
     }
 
     /**
@@ -245,7 +271,33 @@ export default class ExCheckClient {
             throw new Err(502, null, 'The TAK Server answered the list of templates with something that could not be read');
         }
 
-        return templateItems(body);
+        return await this.readable(templateItems(body));
+    }
+
+    /**
+     * The templates the user can open. The Mission that lists the templates names every template to every user, whatever channels
+     * its file is in (checked on a TAK Server 5.9: a user in none of a template's channels is told of it, and then gets a 500 when
+     * opening it and a 404 when starting from it). Each is asked for, a few at a time, and one that is refused is left out. Anything
+     * else, such as the server being slow, leaves it in the list
+     */
+    private async readable(items: Array<TemplateListItem>): Promise<Array<TemplateListItem>> {
+        const keep = items.map(() => true);
+        let next = 0;
+        const worker = async (): Promise<void> => {
+            for (let i = next++; i < items.length; i = next++) {
+                try {
+                    const url = new URL(`${BASE}/template/${encodeURIComponent(items[i].uid)}`, this.api.url);
+                    url.searchParams.set('clientUid', this.clientUid);
+                    const res = await this.api.fetch(url, { method: 'GET' }, true) as RawResponse;
+                    await res.text();
+                    if (res.status === 404 || res.status === 500) keep[i] = false;
+                } catch {
+                    // Not known to be refused
+                }
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, items.length) }, worker));
+        return items.filter((_, i) => keep[i]);
     }
 
     async template(uid: string): Promise<Checklist> {

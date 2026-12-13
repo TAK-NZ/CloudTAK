@@ -18,7 +18,7 @@ const CHECKLIST = '8d2f4c1e-7b0a-4f0e-9a52-0b1c4f6a1111';
 const TASK = 'b0000000-0000-4000-8000-000000000003';
 const IDENTITY = 'ANDROID-CloudTAK-admin@example.com';
 
-type Seen = { method: string; path: string; query: URLSearchParams; contentType?: string; body: string };
+type Seen = { method: string; path: string; query: URLSearchParams; contentType?: string; body: string; token?: string };
 
 /** Answer ExCheck requests on the mock TAK Server and record what arrived */
 function tak(
@@ -37,6 +37,7 @@ function tak(
             query: url.searchParams,
             contentType: request.headers['content-type'],
             body: (await stream2buffer(request)).toString(),
+            token: request.headers['missionauthorization'] ? String(request.headers['missionauthorization']) : undefined,
         };
         requests.push(seen);
 
@@ -259,10 +260,33 @@ function missionApi(request: Seen, over: Record<string, unknown> = {}): { status
     if (byGuid && byGuid[1] !== MISSION_GUID) return { status: 404, type: 'text/plain', body: 'No Mission' };
     return { type: 'application/json', body: mission(over) };
 }
+/**
+ * A Mission API that behaves as the TAK Server on Dev did: a change of the channels is only made with the token of the owner's
+ * subscription, and without it the server still answers 200 and changes nothing. A channel the user is not in is refused
+ */
+function channelServer(opts: { groups?: string[]; owner?: boolean; mine?: string[] } = {}) {
+    const state = { groups: opts.groups ?? ['Police', 'FENZ'] };
+    const mine = opts.mine ?? ['Police', 'FENZ', 'Search & Rescue'];
+    const answer = (request: Seen): { status?: number; type: string; body: string } | undefined => {
+        if (request.path.endsWith('/subscription')) {
+            if (opts.owner === false) return { status: 404, type: 'text/plain', body: 'Mission subscription not found' };
+            return { type: 'application/json', body: JSON.stringify({ version: '3', type: 'MissionSubscription', data: { clientUid: IDENTITY, role: { type: 'MISSION_OWNER' }, token: 'owner-token' } }) };
+        }
+        if (request.method === 'POST' && request.path.startsWith('/Marti/api/missions/')) {
+            const wanted = request.query.getAll('group');
+            if (wanted.some(g => !mine.includes(g))) return { status: 403, type: 'text/plain', body: 'Illegal attempt to set groupVector' };
+            if (request.token === 'Bearer owner-token') state.groups = wanted;
+            return { type: 'application/json', body: mission({ groups: state.groups }) };
+        }
+        return missionApi(request, { groups: state.groups });
+    };
+    return { state, answer };
+}
 test('POST: api/marti/excheck/template/:template/start - narrows the checklist to the channels asked for', async () => {
     try {
+        const server = channelServer();
         const seen = tak((request) => {
-            if (request.path.startsWith('/Marti/api/missions/')) return missionApi(request);
+            if (request.path.startsWith('/Marti/api/missions/')) return server.answer(request);
             return { body: fixture('checklist.xml') };
         });
         const res = await flight.fetch('/api/marti/excheck/template/tpl-1/start', {
@@ -280,6 +304,9 @@ test('POST: api/marti/excheck/template/:template/start - narrows the checklist t
         assert.deepEqual(update.query.getAll('group'), ['Police', 'Search & Rescue']);
         assert.equal(update.query.get('allowGroupChange'), 'true');
         assert.equal(update.query.get('tool'), 'ExCheck');
+        // As the owner: the TAK Server ignores a change of the channels without the token of the owner's subscription
+        assert.equal(update.token, 'Bearer owner-token');
+        assert.deepEqual(server.state.groups, ['Police', 'Search & Rescue']);
         assert.ok(!seen.some(r => r.path.endsWith('/stop')), 'the checklist is not stopped');
     } catch (err) {
         assert.ifError(err);
@@ -288,9 +315,9 @@ test('POST: api/marti/excheck/template/:template/start - narrows the checklist t
 });
 test('POST: api/marti/excheck/template/:template/start - stops the checklist when its channels cannot be set', async () => {
     try {
+        const server = channelServer();
         const seen = tak((request) => {
-            if (request.method === 'POST' && request.path.startsWith('/Marti/api/missions/')) return { status: 403, type: 'text/plain', body: 'Illegal attempt to update groups' };
-            if (request.path.startsWith('/Marti/api/missions/')) return missionApi(request);
+            if (request.path.startsWith('/Marti/api/missions/')) return server.answer(request);
             return { body: fixture('checklist.xml') };
         });
         const res = await flight.fetch('/api/marti/excheck/template/tpl-1/start', {
@@ -300,6 +327,28 @@ test('POST: api/marti/excheck/template/:template/start - stops the checklist whe
         }, false);
         assert.equal(res.status, 403);
         assert.ok(seen.some(r => r.method === 'POST' && r.path.endsWith('/stop')), 'the checklist is stopped again');
+    } catch (err) {
+        assert.ifError(err);
+    }
+    flight.tak.reset();
+});
+test('POST: api/marti/excheck/template/:template/start - stops the checklist when the TAK Server answers 200 and leaves its channels alone', async () => {
+    try {
+        // The owner has no subscription, so there is no token: the server ignores the change and still says 200
+        const server = channelServer({ owner: false });
+        const seen = tak((request) => {
+            if (request.path.startsWith('/Marti/api/missions/')) return server.answer(request);
+            return { body: fixture('checklist.xml') };
+        });
+        const res = await flight.fetch('/api/marti/excheck/template/tpl-1/start', {
+            method: 'POST',
+            auth: auth(),
+            body: { name: 'Waimakariri cordon', description: '', channels: ['Police'] },
+        }, false);
+        assert.equal(res.status, 403);
+        assert.match(res.body.message, /owner/);
+        assert.ok(seen.some(r => r.method === 'POST' && r.path.endsWith('/stop')), 'the checklist is stopped again');
+        assert.ok(!seen.some(r => r.method === 'POST' && r.path.startsWith('/Marti/api/missions/')), 'no change was tried without a token');
     } catch (err) {
         assert.ifError(err);
     }
@@ -321,11 +370,8 @@ test('POST: api/marti/excheck/template/:template/start - leaves the channels alo
 });
 test('GET & PUT: api/marti/excheck/checklist/:checklist/channels - reads and sets the channels of a checklist', async () => {
     try {
-        let groups = ['Police', 'FENZ'];
-        const seen = tak((request) => {
-            if (request.method === 'POST') groups = request.query.getAll('group');
-            return missionApi(request, { groups });
-        });
+        const server = channelServer();
+        const seen = tak((request) => server.answer(request));
         let res = await flight.fetch(`/api/marti/excheck/checklist/${CHECKLIST}/channels`, { method: 'GET', auth: auth() }, true);
         assert.deepEqual(res.body, { channels: ['Police', 'FENZ'] });
         assert.equal(seen[0].path, `/Marti/api/missions/${CHECKLIST}`);
@@ -336,12 +382,40 @@ test('GET & PUT: api/marti/excheck/checklist/:checklist/channels - reads and set
         }, true);
         assert.deepEqual(res.body, { channels: ['Police'] });
         assert.deepEqual(seen.find(r => r.method === 'POST')?.query.getAll('group'), ['Police']);
+        assert.equal(seen.find(r => r.method === 'POST')?.token, 'Bearer owner-token');
         const none = await flight.fetch(`/api/marti/excheck/checklist/${CHECKLIST}/channels`, {
             method: 'PUT',
             auth: auth(),
             body: { channels: [] },
         }, false);
         assert.equal(none.status, 400);
+    } catch (err) {
+        assert.ifError(err);
+    }
+    flight.tak.reset();
+});
+test('PUT: api/marti/excheck/checklist/:checklist/channels - only the owner, and only to channels the user is in', async () => {
+    try {
+        // Not the owner: no subscription of the user's own, so no token, and nothing is changed
+        let server = channelServer({ owner: false });
+        let seen = tak((request) => server.answer(request));
+        let res = await flight.fetch(`/api/marti/excheck/checklist/${CHECKLIST}/channels`, {
+            method: 'PUT', auth: auth(), body: { channels: ['Police'] },
+        }, false);
+        assert.equal(res.status, 403);
+        assert.match(res.body.message, /owner/);
+        assert.ok(!seen.some(r => r.method === 'POST'), 'nothing is sent');
+        assert.deepEqual(server.state.groups, ['Police', 'FENZ']);
+        flight.tak.reset();
+
+        // The owner, to a channel the owner is not in
+        server = channelServer();
+        seen = tak((request) => server.answer(request));
+        res = await flight.fetch(`/api/marti/excheck/checklist/${CHECKLIST}/channels`, {
+            method: 'PUT', auth: auth(), body: { channels: ['Not mine'] },
+        }, false);
+        assert.equal(res.status, 403);
+        assert.deepEqual(server.state.groups, ['Police', 'FENZ']);
     } catch (err) {
         assert.ifError(err);
     }
@@ -417,19 +491,52 @@ test('PUT & DELETE: api/marti/excheck/checklist/:checklist/mission/:mission - li
 
 test('GET: api/marti/excheck/template - lists templates from the templates mission', async () => {
     try {
-        const seen = tak(() => ({ type: 'application/json', body: fixture('templates-mission.json') }));
-
+        const seen = tak((request) => {
+            if (request.path.startsWith('/Marti/api/excheck/template/')) return { body: '<checklist/>' };
+            return { type: 'application/json', body: fixture('templates-mission.json') };
+        });
         const res = await flight.fetch('/api/marti/excheck/template', { method: 'GET', auth: auth() }, true);
-
         assert.deepEqual(res.body.items.map((i: { uid: string }) => i.uid), ['t-cordon', 't-old', 't-bare']);
         assert.equal(res.body.total, 3);
         assert.equal(seen[0].path, '/Marti/api/missions/exchecktemplates');
+        // Each template is asked for, to see that the user can open it
+        assert.deepEqual(seen.filter(r => r.path.startsWith('/Marti/api/excheck/template/')).map(r => r.path.split('/').pop()).sort((a, b) => String(a).localeCompare(String(b))), ['t-bare', 't-cordon', 't-old']);
     } catch (err) {
         assert.ifError(err);
     }
     flight.tak.reset();
 });
 
+test('GET: api/marti/excheck/template - leaves out a template the TAK Server will not open for the user', async () => {
+    try {
+        // As seen on a TAK Server 5.9: the list names a template to a user who is in none of its channels, who then gets a 500
+        tak((request) => {
+            if (request.path.endsWith('/t-old')) return { status: 500, type: 'text/html', body: '<html>error</html>' };
+            if (request.path.endsWith('/t-bare')) return { status: 404, type: 'text/html', body: '<html>not found</html>' };
+            if (request.path.startsWith('/Marti/api/excheck/template/')) return { body: '<checklist/>' };
+            return { type: 'application/json', body: fixture('templates-mission.json') };
+        });
+        const res = await flight.fetch('/api/marti/excheck/template', { method: 'GET', auth: auth() }, true);
+        assert.deepEqual(res.body.items.map((i: { uid: string }) => i.uid), ['t-cordon']);
+        assert.equal(res.body.total, 1);
+    } catch (err) {
+        assert.ifError(err);
+    }
+    flight.tak.reset();
+    try {
+        // Anything else, such as a busy server, leaves the template in the list
+        tak((request) => {
+            if (request.path.endsWith('/t-old')) return { status: 503, type: 'text/html', body: '<html>busy</html>' };
+            if (request.path.startsWith('/Marti/api/excheck/template/')) return { body: '<checklist/>' };
+            return { type: 'application/json', body: fixture('templates-mission.json') };
+        });
+        const res = await flight.fetch('/api/marti/excheck/template', { method: 'GET', auth: auth() }, true);
+        assert.deepEqual(res.body.items.map((i: { uid: string }) => i.uid), ['t-cordon', 't-old', 't-bare']);
+    } catch (err) {
+        assert.ifError(err);
+    }
+    flight.tak.reset();
+});
 test('POST: api/marti/excheck/template/csv - sends the CSV to the TAK Server, and refuses one with no tasks', async () => {
     try {
         const seen = tak(() => ({ type: 'text/plain', body: 'new-template-uid' }));

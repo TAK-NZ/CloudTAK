@@ -587,21 +587,34 @@ client would have, so it can move into node-tak. Tracked in TAK-NZ/CloudTAK#319.
   failed with a 404 until this.)
 - **Channels.** The ExCheck API takes the channels of the request, which are all of the user's, and has no parameter to choose.
   `POST .../template/:template/start` takes `channels` (1 to 50 names): the checklist is started and then narrowed with
-  `Mission.update(uid, { group })` (the call Data Sync channel editing uses), and stopped again when that fails, so it is never left
-  visible to all of the user's channels. `PUT .../channels` does the same later and only the owner can. The TAK Server changes the
-  Mission and the documents linked to it. A task that is saved later is stored with the channels of whoever saved it, so the files
-  behind a checklist are not as strict as the Mission: people outside the channels cannot list or open the checklist through the
-  ExCheck or Mission API, which is what ATAK, WinTAK and CloudTAK use. Not checked: what a generic file search shows.
+  `Mission.update(guid, { group })`, and stopped again when that fails, so it is never left visible to all of the user's channels.
+  `PUT .../channels` does the same later. **Checked on a TAK Server 5.9 (Dev, five non-admin users in channels a, b and c):**
+  - A change of a Mission's channels needs the owner role, which the TAK Server takes from the token of the owner's own subscription
+    (`GET /Marti/api/missions/<uid>/subscription?uid=<clientUid>`, sent as `MissionAuthorization: Bearer <token>`). Without it the server
+    answers **200 and changes nothing**, so the client sends the token and reads the channels back, and answers 403 when they did not
+    change. The creator of a checklist has such a subscription (ExCheck's start makes it); a member has none, so a member cannot change them.
+  - With the token the Mission and its linked documents move to the new channels, a channel the owner is not in is refused with 403, and
+    afterwards only people in the new channels list, open or complete the checklist (the others get 403 or 404).
+  - A task that someone saves is stored with **that person's** channels, not the checklist's. With a checklist in a and b, a task ticked by
+    a user in only a is not seen as ticked by a user in only b, and the reverse: each sees the other's tick as Pending. Someone in a, b and c
+    stores a task in a, b and c. The `MissionUseGroupsForContents` setting (default false) would make saved tasks take the Mission's channels,
+    for every Mission.
+  - The Mission of a checklist is named with its UID, which node-tak takes for a GUID (`/missions/guid/<uid>` answers 404), so the client asks
+    for it by name and updates it by its GUID.
 - **Template channels.** The templates sit in one Mission, `exchecktemplates` (open to all channels, the Mission is not what separates
   them), and each template file carries the channels of its creator. `POST /marti/excheck/template` takes `channels`: the template is then
   not created through the ExCheck API but stored with the TAK Server's file upload (`POST /Marti/sync/upload` with `Groups`, which the server
   checks against the user's own channels, and the metadata the ExCheck API gives its templates: `Tool=ExCheck`, `UID`, `Name`, `DownloadPath`,
   `MIMEType`, `Keywords` = name, description, callsign) and added to `exchecktemplates` with `PUT /Marti/api/missions/exchecktemplates/contents`.
-  The file is removed again (`/Marti/sync/delete?hash=`) when it cannot be added. From the 5.7 source, not yet tried on a server: a user who is not
-  subscribed to `exchecktemplates` has the global default role `MISSION_SUBSCRIBER` there (the Mission has no default role of its own), which
-  can write, so the add is expected to be allowed. The upload checks name, description, callsign and channels against `MartiSafeString`, so
+  The file is removed again (`/Marti/sync/delete?hash=`) when it cannot be added. Checked on a TAK Server 5.9 with users who are not admins: the
+  upload stores the template in the chosen channels, adding it to the list is allowed (a user who is not subscribed to `exchecktemplates` has
+  the global default role `MISSION_SUBSCRIBER` there, which can write), and a channel the uploader is not in is refused (500). The file upload
+  hashes with `pgcrypto`, which the TAK Server 5.9 migrations no longer create, so the TAK database needs that extension. The upload checks name, description, callsign and channels against `MartiSafeString`, so
   an apostrophe, semicolon, percent sign, question mark, quote or angle bracket is refused; the relay says so before asking, which the
   ExCheck API does not. The CSV upload still goes through the ExCheck API and is visible to all of the user's channels.
+  **The list of templates is not filtered by channel.** The Mission that lists them names every template to every user (checked on a TAK Server 5.9: a user
+  in none of a template's channels sees its name, description and callsign in the list, gets a 500 when opening it and a 404 when starting
+  from it). The relay therefore asks for each listed template and leaves out the ones the server refuses (404 or 500).
 - **The list of active checklists is behind on Data Syncs.** The TAK Server builds it from the newest header document of each checklist
   that is linked to the checklist's Mission, and the newer header it saves when a Data Sync is added is stored but not linked (the same
   defect as a new task). A full read of the checklist takes the newest header by UID and has the Data Sync, so the plugin takes the Data
