@@ -1845,6 +1845,10 @@ same ones. It adds no dependency to `app/package.json`.
   as CSV; download a record or a template as CSV; stop a checklist (it offers the record first).
 - **Saving a task:** the TAK Server keeps the whole task as sent and the last write wins, so the plugin reads the task first and
   sends nothing when someone else changed it since it was loaded. It refreshes the task and says so.
+- **Mission changes of a checklist:** a checklist is a Mission with tool `ExCheck`, and the user is subscribed to the ones they start, so
+  the TAK Server announces every task change to their connection. `workers/atlas-connection.ts` ignores `t-x-m-c` changes whose mission
+  tool is `ExCheck`: no "File Added" notification and no refresh of a Data Sync. This also shows that these announcements do reach the
+  user's connection, which a later push update can use.
 - **Not in it yet:** pushed updates (it polls), the tab on a Data Sync page, and the link with Event Board Events. Those need
   extension points in the app that are not in this fork yet.
 - **Only in the dev-test list:** `webPlugins` of `dev-test` lists it, `prod` does not, until it has been tried against ATAK and

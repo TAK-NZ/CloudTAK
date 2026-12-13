@@ -290,7 +290,10 @@ export default class AtlasConnection {
             } else if (body.type === 'task') {
                 const task = body.data as Feature;
 
-                if (task.properties.type.startsWith('t-x-m-c')) {
+                if (task.properties.type.startsWith('t-x-m-c') && task.properties.mission?.tool === 'ExCheck') {
+                    // The tasks of an ExCheck checklist are XML documents in a Mission, not Data Sync content: no
+                    // notification, and nothing to refresh in a Data Sync. The checklist is read by the ExCheck plugin
+                } else if (task.properties.type.startsWith('t-x-m-c')) {
                     if (task.properties.type === 't-x-m-c-l' && task.properties.mission) {
                         await TAKNotification.create(
                             NotificationType.Mission,

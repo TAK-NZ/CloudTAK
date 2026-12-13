@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../std.ts', () => ({ stdurl: (url: string) => new URL(url, 'https://tak.example.com') }));
 vi.mock('../database.ts', () => ({ db: {}, ChatStatusRank: {}, ChatStatus: {} }));
 vi.mock('../base/chatroom.ts', () => ({ default: {} }));
-vi.mock('../base/notification.ts', () => ({ default: class {}, NotificationType: {} }));
+const notify = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('../base/notification.ts', () => ({ default: class { static create = notify; }, NotificationType: { Mission: 'Mission' } }));
 vi.mock('../base/cot.ts', () => ({ OriginMode: {} }));
 
 class FakeWebSocket {
@@ -31,6 +32,7 @@ function makeConnection(sharingPaused: boolean) {
         postMessage: vi.fn(),
         profile: { sendStandbyFix: vi.fn() },
         sync: { started: false, fullSync: vi.fn(async () => undefined) },
+        db: { subChange: vi.fn(async () => undefined) },
     };
     return { atlas, conn: new AtlasConnection(atlas as never) };
 }
@@ -153,5 +155,47 @@ describe('AtlasConnection broadcaster role', () => {
         });
         expect(atlas.broadcastStandby).toBe(false);
         expect(atlas.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'broadcast:state' }));
+    });
+});
+describe('AtlasConnection mission changes', () => {
+    beforeEach(() => {
+        FakeWebSocket.instances = [];
+        notify.mockClear();
+        vi.stubGlobal('WebSocket', FakeWebSocket);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+    /** A change that adds one file to a Mission, as the TAK Server announces it */
+    function change(tool: string | undefined) {
+        return {
+            type: 'task',
+            data: {
+                id: 'change-1',
+                type: 'Feature',
+                properties: {
+                    type: 't-x-m-c',
+                    mission: {
+                        name: 'Mission one',
+                        guid: 'guid-1',
+                        tool,
+                        missionChanges: [{ type: 'ADD_CONTENT', contentResource: { name: 'file.xml' } }],
+                    },
+                },
+            },
+        };
+    }
+    it('tells the user a file was added to a Data Sync, and hands the change on', async () => {
+        const { atlas, conn } = makeConnection(false);
+        conn.connect('alice');
+        await FakeWebSocket.instances[0].emit('message', { data: JSON.stringify(change('public')) });
+        expect(notify).toHaveBeenCalledTimes(1);
+        expect(notify).toHaveBeenCalledWith('Mission', 'Mission one File Added', 'File file.xml', '/menu/missions/guid-1/content', true);
+        expect(atlas.db.subChange).toHaveBeenCalledTimes(1);
+    });
+    it('says nothing of a task of an ExCheck checklist, which is no Data Sync content', async () => {
+        const { atlas, conn } = makeConnection(false);
+        conn.connect('alice');
+        await FakeWebSocket.instances[0].emit('message', { data: JSON.stringify(change('ExCheck')) });
+        expect(notify).not.toHaveBeenCalled();
+        expect(atlas.db.subChange).not.toHaveBeenCalled();
     });
 });
