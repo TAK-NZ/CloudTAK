@@ -134,6 +134,7 @@ test('GET: api/board/column - auto-creates the Nominated Column', async () => {
             color: '',
             type: 'nominated',
             position: 0,
+            metadata: {},
         });
     } catch (err) {
         assert.ifError(err);
@@ -222,6 +223,7 @@ test('POST: api/board/column', async () => {
             color: '#f76707',
             type: 'custom',
             position: 1,
+            metadata: {},
         });
     } catch (err) {
         assert.ifError(err);
@@ -246,6 +248,47 @@ test('PATCH: api/board/column/:column - rename the Nominated Column', async () =
         assert.equal(res.body.description, 'Newly nominated Events');
         assert.equal(res.body.color, '#0054a6');
         assert.equal(res.body.type, 'nominated');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('PATCH: api/board/column/:column - plugin metadata is kept, replaced as a whole, and limited', async () => {
+    try {
+        const patch = (body: Record<string, unknown>) => flight.fetch(`/api/board/column/${customId}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.admin },
+            body,
+        }, true);
+
+        let res = await patch({ metadata: { excheck: { requireChecklists: true }, other: 1 } });
+        assert.deepEqual(res.body.metadata, { excheck: { requireChecklists: true }, other: 1 });
+
+        // Another change leaves it alone
+        res = await patch({ name: 'In Progress' });
+        assert.deepEqual(res.body.metadata, { excheck: { requireChecklists: true }, other: 1 });
+
+        // It is replaced as a whole
+        res = await patch({ metadata: { excheck: { requireChecklists: false } } });
+        assert.deepEqual(res.body.metadata, { excheck: { requireChecklists: false } });
+
+        // The Column carries it to whoever lists the Columns
+        const list = await flight.fetch(`/api/board/column?board=${boardId}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+        const listed = list.body.items.find((c: { id: string }) => c.id === customId);
+        assert.deepEqual(listed.metadata, { excheck: { requireChecklists: false } });
+
+        // Too much for a Column
+        const large = await flight.fetch(`/api/board/column/${customId}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.admin },
+            body: { metadata: { big: 'x'.repeat(9000) } },
+        }, false);
+        assert.equal(large.status, 400);
+        res = await patch({});
+        assert.deepEqual(res.body.metadata, { excheck: { requireChecklists: false } });
     } catch (err) {
         assert.ifError(err);
     }

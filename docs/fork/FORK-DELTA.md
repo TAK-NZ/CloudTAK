@@ -1764,6 +1764,25 @@ stream, which did.
   inside the card, and its line of icon, name and badges is now inside its own `div` (the markup of the other users of the
   component is unchanged). The list view of the board does not draw the rows.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself.
+## Event Board columns: plugin settings and rules
+`api/common/schema.ts`, `api/common/types.ts`, `api/migrations/0240_board_column_metadata.sql` (+ journal and snapshot),
+`api/stateless/lib/control/board.ts`, `api/stateless/routes/core-event-board.ts`, `api/test/core-event-board.srv.test.ts`,
+`api/derived-types.d.ts`, `app/plugin.ts`, `app/src/stores/modules/board-column-rules.ts` (+ spec), `app/src/utils/column-rules.ts`,
+`app/src/components/EventBoard/{ColumnRuleDialog,EditColumnModal,ViewBoard,ViewList}.vue` (+ specs)
+- **The only schema change of the fork so far:** `core_entity_board_column.metadata jsonb NOT NULL DEFAULT '{}'`, migration
+  `0240_board_column_metadata` (`ADD COLUMN IF NOT EXISTS`). A Column response carries `metadata`, and `POST` and `PATCH
+  /api/board/column` take it (at most 20 keys and 8 KB, and `PATCH` replaces the whole object, as the metadata of an Event does).
+  **On a sync:** if upstream has added a migration with the number 0240 or has used the table, renumber ours (file, `_journal.json`
+  idx and tag, snapshot `prevId`/`id`) and run `scripts/check-migrations.mjs`. The column is harmless to leave in place.
+- `PluginAPI.boardColumnRules.add({ key, settings, check })` adds a rule. `settings` is drawn in the editor of a Column (a component
+  with a `modelValue` that sends `update:modelValue`, undefined to remove it) and the setting is kept in the Column's metadata under
+  `key`. `check({ event, from, to, setting })` is called when an Event is moved to a Column that has a setting for the rule, before the
+  required Forms are asked for, and answers `{ title, component, props }` to refuse the move: the component is drawn in a dialog
+  (`ColumnRuleDialog.vue`) with `event`, `column`, `from` and the props, and emits `close`. A `check` that throws allows the move.
+- Moves are checked in `ViewBoard` (drag and drop, touch) and `ViewList` (the Column select). Nominating an Event is not checked.
+  **The rule is only made by this app:** ATAK, WinTAK, other clients and the API are not stopped by it, unlike required Forms, which the
+  server enforces.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself.
 ## Plugin API: icons
 `app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
 - The images of an iconset are held in IndexedDB (`db.icon`) and drawn on the map from a sprite, so a plugin that shows
@@ -1873,18 +1892,25 @@ Execution checklists (ExCheck) are a plugin in their own repository, `TAK-NZ/clo
 into the web bundle through `webPlugins`. Tracked in TAK-NZ/CloudTAK#319. It talks to the ExCheck relay in this fork
 (`/api/marti/excheck`, see "ExCheck relay" above), so the checklists are those of the TAK Server and ATAK and WinTAK work on the
 same ones. It adds no dependency to `app/package.json`.
-- **What it has:** a Checklists menu entry; the active checklists with progress and overdue count, and the templates; a checklist to
-  work through (tick, reopen, notes, editable columns, filters, phase headings) that is read again every 20 seconds; start from a
-  template, optionally in a Data Sync; link and unlink a Data Sync; add a task; save a checklist as a template; upload a template
-  as CSV; download a record or a template as CSV; stop a checklist (it offers the record first).
+- **What it has:** a Checklists menu entry with the active checklists (progress, overdue) and the templates; a checklist to work
+  through (tick, reopen, notes, editable columns, filters, phase headings, due times with a countdown, a time after the start
+  read from RelativeTime columns); start from a template, optionally in a Data Sync; link and unlink a Data Sync; save a checklist
+  as a template; a template editor; upload a template as CSV; download a record or a template as CSV; stop a checklist (it offers
+  the record first). A task cannot be added to a running checklist: the TAK Server stores it without linking it, so it is never
+  listed.
+- **Updates:** the app tells the plugin when the TAK Server announces a change in a checklist (`api.missions.changes('ExCheck')`), and
+  the plugin reads that checklist at once. A timer stays as a fallback.
+- **Where it shows up:** a Checklists tab on the page of a Data Sync (`api.missionTabs`), a Checklists tab on the page of an Event and
+  a progress row on its card on the board (`api.eventTabs`, `api.eventCardRows`), and a rule on Event Board Columns that an Event
+  moves there only when its checklists are complete (`api.boardColumnRules`). The link between an Event and its checklists is the
+  Event's `metadata.excheck.checklists`.
 - **Saving a task:** the TAK Server keeps the whole task as sent and the last write wins, so the plugin reads the task first and
-  sends nothing when someone else changed it since it was loaded. It refreshes the task and says so.
+  sends nothing when someone else changed it since it was loaded. It refreshes the task and says so. When the TAK Server answers a
+  save with 404 (it does so when it cannot notify the Data Sync the checklist is linked to, after it has stored the task), the task
+  is read again and a change that was stored is kept.
 - **Mission changes of a checklist:** a checklist is a Mission with tool `ExCheck`, and the user is subscribed to the ones they start, so
-  the TAK Server announces every task change to their connection. `workers/atlas-connection.ts` ignores `t-x-m-c` changes whose mission
-  tool is `ExCheck`: no "File Added" notification and no refresh of a Data Sync. This also shows that these announcements do reach the
-  user's connection, which a later push update can use.
-- **Not in it yet:** pushed updates (it polls), the tab on a Data Sync page, and the link with Event Board Events. Those need
-  extension points in the app that are not in this fork yet.
+  the TAK Server announces every task change to their connection. `workers/atlas-connection.ts` shows no "File Added" notification and
+  does not refresh a Data Sync for them, and hands them to the plugin as `Mission_Change_Tool`.
 - **Only in the dev-test list:** `webPlugins` of `dev-test` lists it, `prod` does not, until it has been tried against ATAK and
   WinTAK. **On a sync:** keep the URL in the `dev-test` string.
 - **Image build:** the plugin must pass the app's `eslint` and `vue-tsc` or the image build fails. It does.

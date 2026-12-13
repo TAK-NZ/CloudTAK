@@ -13,6 +13,7 @@ import { cotTabs, type CoTTabConfig, type CoTTabFeature } from './src/stores/mod
 import { missionTabs, type MissionTabConfig, type MissionTabMission } from './src/stores/modules/mission-tabs.ts';
 import { eventTabs, type EventTabConfig, type EventTabEvent, type EventExtensionEvent } from './src/stores/modules/event-tabs.ts';
 import { eventCardRows, type EventCardRowConfig } from './src/stores/modules/event-card-rows.ts';
+import { boardColumnRules, type ColumnRuleConfig, type ColumnRuleBlock, type ColumnRuleContext } from './src/stores/modules/board-column-rules.ts';
 import { drawTools, type DrawToolConfig } from './src/stores/modules/draw-tools.ts';
 import { DrawToolMode, type PointBuilder, type PointBuild, type PlacedPoint } from './src/stores/modules/draw.ts';
 import { db, type DBFeature, type DBFeatureHistory, FeatureHistorySource } from './src/database.ts';
@@ -64,6 +65,7 @@ export type PluginMissionChange = {
 export type { CoTTabConfig, CoTTabFeature };
 export type { MissionTabConfig, MissionTabMission };
 export type { EventTabConfig, EventTabEvent, EventExtensionEvent, EventCardRowConfig };
+export type { ColumnRuleConfig, ColumnRuleBlock, ColumnRuleContext };
 export type { ControlConfig, ControlBadge };
 export type { DBFeature };
 export type { InputFeature };
@@ -366,6 +368,30 @@ export class PluginAPI {
              */
             remove: (key: string) => {
                 eventCardRows.remove(key);
+            }
+        }
+    }
+
+    /**
+     * Rules for the Columns of the Event Board: a setting that the editor of a Column offers, and a check that is made when
+     * an Event is moved to a Column that has the setting
+     */
+    get boardColumnRules() {
+        return {
+            /**
+             * Add a rule, replacing any rule with the same key. The setting is kept in the metadata of the Column under the
+             * key of the rule. The check is made by this app only, and a check that throws allows the move
+             * @param rule The rule configuration
+             */
+            add: (rule: ColumnRuleConfig) => {
+                boardColumnRules.add(rule);
+            },
+            /**
+             * Remove a rule. The settings it left on Columns stay there
+             * @param key The key of the rule to remove
+             */
+            remove: (key: string) => {
+                boardColumnRules.remove(key);
             }
         }
     }

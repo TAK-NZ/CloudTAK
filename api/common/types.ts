@@ -249,6 +249,7 @@ export const CoreEventBoardColumnResponse = Type.Object({
     color: Type.String({ description: 'Hex colour the Column is rendered with - ie: #ff0000' }),
     type: Type.Enum(CoreEventBoardColumn_Type, { description: 'Columns of type nominated are created automatically and cannot be removed' }),
     position: Type.Integer({ description: 'Horizontal position of the Column relative to the other Columns of the Board' }),
+    metadata: Type.Record(Type.String(), Type.Unknown(), { description: 'Settings that plugins keep on the Column, by plugin key' }),
 });
 
 export const CoreEventBoardEventResponse = Type.Object({

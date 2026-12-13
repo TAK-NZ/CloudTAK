@@ -133,6 +133,7 @@ export const CoreEventBoardColumn = pgTable('core_entity_board_column', {
     color: text().notNull().default(''), // Hex colour the Column is rendered with - ie: #ff0000
     type: text().$type<CoreEventBoardColumn_Type>().notNull().default(CoreEventBoardColumn_Type.CUSTOM),
     position: integer().notNull().default(0),
+    metadata: jsonb().$type<Record<string, unknown>>().notNull().default({}), // Settings that plugins keep on the Column, by plugin key
 }, (table) => {
     return {
         board_idx: index('core_entity_board_column_board_idx').on(table.board),

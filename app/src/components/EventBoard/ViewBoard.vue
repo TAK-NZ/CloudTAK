@@ -251,6 +251,15 @@
         @delete='confirmDelete && deleteColumn(confirmDelete)'
     />
 
+    <ColumnRuleDialog
+        v-if='ruleBlock'
+        :block='ruleBlock.block'
+        :event='ruleBlock.event'
+        :column='ruleBlock.column'
+        :from='ruleBlock.from'
+        @close='ruleBlock = undefined'
+    />
+
     <FormWizard
         v-if='formWizard'
         :event-id='formWizard.eventId'
@@ -278,6 +287,10 @@ import { eventCardRows } from '../../stores/modules/event-card-rows.ts';
 import StandardCoreEntity from '../CloudTAK/util/StandardCoreEntity.vue';
 import FormWizard from '../CloudTAK/util/FormWizard.vue';
 import EditColumnModal from './EditColumnModal.vue';
+import ColumnRuleDialog from './ColumnRuleDialog.vue';
+import { blockingRule } from '../../utils/column-rules.ts';
+import type { ColumnRuleBlock, ColumnRuleColumn } from '../../stores/modules/board-column-rules.ts';
+import type { EventExtensionEvent } from '../../stores/modules/event-tabs.ts';
 import {
     IconPlus,
     IconPencil,
@@ -317,6 +330,14 @@ const editColumn = ref<BoardColumn | undefined>();
 const confirmClear = ref<BoardColumn | undefined>();
 const confirmDelete = ref<BoardColumn | undefined>();
 
+/** A drop that a rule of a plugin refused - the dialog of the rule says why */
+const ruleBlock = ref<{
+    block: ColumnRuleBlock;
+    event: EventExtensionEvent;
+    column: ColumnRuleColumn;
+    from: ColumnRuleColumn;
+} | undefined>();
+
 /** A drop held back by required Forms - `apply` finishes the move once the wizard completes */
 const formWizard = ref<{
     forms: Array<CoreForm>;
@@ -343,7 +364,7 @@ const scroller = ref<HTMLElement | undefined>();
 
 /** True while an interaction holds state a background refresh would discard */
 const busy = computed<boolean>(() => {
-    return !!(drag.value || columnDrag.value || formWizard.value || editColumn.value || confirmClear.value || confirmDelete.value || adding.value !== undefined);
+    return !!(drag.value || columnDrag.value || formWizard.value || ruleBlock.value || editColumn.value || confirmClear.value || confirmDelete.value || adding.value !== undefined);
 });
 
 defineExpose({ busy });
@@ -446,6 +467,7 @@ async function saveColumn(update: {
     description: string;
     color: string;
     forms?: Array<{ form: string; required: boolean }>;
+    metadata?: Record<string, unknown>;
 }): Promise<void> {
     const column = editColumn.value;
     editColumn.value = undefined;
@@ -465,6 +487,7 @@ async function saveColumn(update: {
         column.name = res.data.name;
         column.description = res.data.description;
         column.color = res.data.color;
+        column.metadata = res.data.metadata;
 
         if (forms) await syncColumnForms(column.id, forms);
 
@@ -940,6 +963,13 @@ async function onDrop(target: BoardColumn): Promise<void> {
     // a Response for the Event - the wizard collects them, then re-applies
     if (source.id !== target.id) {
         try {
+            // A rule of a plugin comes first, so that nobody fills in Forms for a move that is then refused
+            const refused = await blockingRule(target, cardEvent(placement), source);
+            if (refused) {
+                ruleBlock.value = { block: refused, event: cardEvent(placement), column: { id: target.id, name: target.name }, from: { id: source.id, name: source.name } };
+                return;
+            }
+
             const missing = await missingRequiredForms(target.id, placement.event.id);
 
             if (missing.length) {

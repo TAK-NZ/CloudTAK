@@ -118,6 +118,15 @@
         </table>
     </div>
 
+    <ColumnRuleDialog
+        v-if='ruleBlock'
+        :block='ruleBlock.block'
+        :event='ruleBlock.event'
+        :column='ruleBlock.column'
+        :from='ruleBlock.from'
+        @close='ruleBlock = undefined'
+    />
+
     <FormWizard
         v-if='formWizard'
         :event-id='formWizard.eventId'
@@ -140,6 +149,10 @@ import { server } from '../../std.ts';
 import type { CoreForm, CoreEntity, CoreEntityBoardEvent } from '../../types.ts';
 import type { BoardColumn } from './types.ts';
 import { missingRequiredForms } from '../../utils/column-forms.ts';
+import ColumnRuleDialog from './ColumnRuleDialog.vue';
+import { blockingRule } from '../../utils/column-rules.ts';
+import type { ColumnRuleBlock, ColumnRuleColumn } from '../../stores/modules/board-column-rules.ts';
+import type { EventExtensionEvent } from '../../stores/modules/event-tabs.ts';
 import FormWizard from '../CloudTAK/util/FormWizard.vue';
 import StatusDot from '../util/StatusDot.vue';
 import { IconMapPin } from '@tabler/icons-vue';
@@ -168,6 +181,14 @@ const columnNames = computed<Array<string>>(() => {
     return columns.value.map((column) => column.name);
 });
 
+/** A move that a rule of a plugin refused - the dialog of the rule says why */
+const ruleBlock = ref<{
+    block: ColumnRuleBlock;
+    event: EventExtensionEvent;
+    column: ColumnRuleColumn;
+    from: ColumnRuleColumn;
+} | undefined>();
+
 /** A move held back by required Forms - `apply` finishes it once the wizard completes */
 const formWizard = ref<{
     forms: Array<CoreForm>;
@@ -180,7 +201,7 @@ const formWizard = ref<{
 const selectEpoch = ref(0);
 
 /** True while a move is held in the FormWizard - a background refresh would discard it */
-const busy = computed<boolean>(() => !!formWizard.value);
+const busy = computed<boolean>(() => !!formWizard.value || !!ruleBlock.value);
 
 defineExpose({ busy });
 
@@ -190,6 +211,15 @@ async function moveEvent(row: { column: BoardColumn; placement: CoreEntityBoardE
     if (!target || target.id === row.column.id) return;
 
     try {
+        // A rule of a plugin comes first, so that nobody fills in Forms for a move that is then refused
+        const event = { id: row.placement.event.id, name: row.placement.event.name, active: row.placement.event.active, metadata: row.placement.event.metadata };
+        const refused = await blockingRule(target, event, row.column);
+        if (refused) {
+            ruleBlock.value = { block: refused, event, column: { id: target.id, name: target.name }, from: { id: row.column.id, name: row.column.name } };
+            selectEpoch.value++;
+            return;
+        }
+
         const missing = await missingRequiredForms(target.id, row.placement.event.id);
 
         if (missing.length) {
