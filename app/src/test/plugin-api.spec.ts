@@ -9,6 +9,7 @@ const store = vi.hoisted(() => ({
         profile: { creator: vi.fn(), loadChannels: vi.fn() },
     },
     refresh: vi.fn(),
+    workerStarted: true,
     mission: undefined as { guid: string } | undefined,
     draw: { start: vi.fn(), stop: vi.fn(), placePointAt: vi.fn(), mode: 'static' },
 }));
@@ -24,6 +25,8 @@ const stdMock = vi.hoisted(() => ({ std: vi.fn(), token: vi.fn() }));
 
 vi.mock('../stores/map.ts', () => ({ useMapStore: () => store }));
 vi.mock('../stores/float.ts', () => ({ useFloatStore: () => floatStore }));
+const groups = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../base/group.ts', () => ({ default: { list: groups.list } }));
 vi.mock('../database.ts', () => ({ db: { feature, subscription, icon } }));
 vi.mock('../std.ts', () => ({
     std: stdMock.std,
@@ -348,6 +351,20 @@ describe('PluginAPI packages', () => {
         ]);
         const api = new PluginAPI({} as never, {} as never, {} as never);
         expect(await api.packages.channels()).toEqual(['Ops']);
+    });
+    it('lists the channels from the server on a page with no worker, such as the Event Board', async () => {
+        store.workerStarted = false;
+        try {
+            groups.list.mockResolvedValue([
+                { name: 'Ops', active: true, direction: ['IN'] },
+                { name: 'ReadOnly', active: true, direction: ['OUT'] },
+            ]);
+            const api = new PluginAPI({} as never, {} as never, {} as never);
+            expect(await api.packages.channels()).toEqual(['Ops']);
+            expect(store.worker.profile.loadChannels).not.toHaveBeenCalled();
+        } finally {
+            store.workerStarted = true;
+        }
     });
     it('publishes a public package to the channels and returns where it is', async () => {
         stdMock.std.mockReset();

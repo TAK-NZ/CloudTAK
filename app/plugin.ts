@@ -19,6 +19,7 @@ import { DrawToolMode, type PointBuilder, type PointBuild, type PlacedPoint } fr
 import { db, type DBFeature, type DBFeatureHistory, FeatureHistorySource } from './src/database.ts';
 import FeatureHistory, { type FeatureHistory_ListOptions } from './src/base/feature-history.ts';
 import ProfileConfig from './src/base/profile.ts';
+import GroupManager from './src/base/group.ts';
 import type { Profile, PluginSettingList } from './src/types.ts';
 import type { HistoryPopupRenderer, HistoryPointStyler, HistoryPointStyle } from './src/stores/modules/history.ts';
 import { liveQuery } from 'dexie';
@@ -560,7 +561,11 @@ export class PluginAPI {
              * Create Data Package dialog offers
              */
             channels: async (): Promise<string[]> => {
-                const channels = await useMapStore(this.pinia).worker.profile.loadChannels();
+                // The Event Board page has no map and so no worker: the list is then read from the server, as the worker does
+                const mapStore = useMapStore(this.pinia);
+                const channels = mapStore.workerStarted
+                    ? await mapStore.worker.profile.loadChannels()
+                    : await GroupManager.list();
                 return channels.filter((channel) => channel.active && channel.direction.includes('IN')).map((channel) => channel.name);
             },
             /**

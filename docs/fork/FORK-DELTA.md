@@ -1828,6 +1828,18 @@ stream, which did.
   **The rule is only made by this app:** ATAK, WinTAK, other clients and the API are not stopped by it, unlike required Forms, which the
   server enforces.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself.
+## Plugin API: the Event Board page runs plugins that have a board entry
+`app/src/plugin-board.ts` and its spec, `app/src/pages/board/main.ts`, `app/plugin.ts` (`packages.channels`)
+- The Event Board is its own page (`board.html`) with no map and no atlas worker, and it never started plugins, so the tabs, card
+  rows and column rules that a plugin adds with `eventTabs`, `eventCardRows` and `boardColumnRules` were not there on it, only on the Event
+  page inside the app.
+- A plugin now takes part in the board page by having a file `board.ts` next to its `index.ts`, whose default export is a plugin as
+  usual (`install(app, api)` and `enable()`). The page finds them at build time (`plugins/*/board.ts`), loads the plugin API only when
+  there is one, and installs and enables each, leaving out one that fails. A plugin without a `board.ts` is not loaded on the page. The
+  entry should add only what the board offers: there is no map and no menu.
+- Without a worker, `PluginAPI.packages.channels()` reads the channels from the server (`GroupManager.list()`, as the worker does),
+  and the announcements of `missions.changes` come only when the app is open in another tab of the browser, so a plugin reads on a timer.
+- The checklist that a tab opens has no page on the board, so the ExCheck plugin opens it in the app in a new tab.
 ## Plugin API: icons
 `app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
 - The images of an iconset are held in IndexedDB (`db.icon`) and drawn on the map from a sprite, so a plugin that shows
