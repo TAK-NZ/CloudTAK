@@ -1174,6 +1174,11 @@
         "query": false,
         "res": true
     },
+    "GET /marti/excheck/template/:template/channels": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
     "DELETE /marti/excheck/template/:template": {
         "body": false,
         "query": false,

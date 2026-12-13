@@ -693,4 +693,175 @@ test('POST & DELETE: api/marti/excheck/template - creates and deletes a template
     flight.tak.reset();
 });
 
+/** A mock TAK Server that stores templates in chosen channels: the file upload, the list of templates and the ExCheck template calls */
+function templateServer(opts: { uploadStatus?: number; hide?: string[] } = {}) {
+    const files: Array<{ uid: string; channels: string[] }> = [];
+    const seen = tak((request) => {
+        if (request.path === '/Marti/sync/upload') {
+            if (opts.uploadStatus) return { status: opts.uploadStatus, type: 'text/html', body: '<html>error</html>' };
+            files.push({ uid: request.query.get('UID') ?? '', channels: request.query.getAll('Groups') });
+            return { type: 'text/json', body: JSON.stringify({ Hash: 'abc123def456' }) };
+        }
+        if (request.path === '/Marti/api/missions/exchecktemplates/contents') return { type: 'application/json', body: '{}' };
+        if (request.method === 'POST' && request.path === '/Marti/api/excheck/template') return { type: 'text/plain', body: 'first-uid' };
+        if (request.path.startsWith('/Marti/api/excheck/template/')) {
+            const uid = request.path.split('/').pop() ?? '';
+            if (opts.hide?.includes(uid)) return { status: 500, type: 'text/html', body: '<html>error</html>' };
+            return { body: fixture('checklist.xml') };
+        }
+        return undefined;
+    });
+    return { files, seen };
+}
+function plainTemplate() {
+    const template = parseChecklist(fixture('checklist.xml'));
+    template.details.uid = '';
+    template.details.name = 'Cordon';
+    template.details.description = 'Road closure';
+    template.tasks[0].uid = '';
+    return template;
+}
+test('POST, GET & DELETE: api/marti/excheck/template - the channels a template was stored in are kept, listed and given back', async () => {
+    try {
+        const server = templateServer();
+        let res = await flight.fetch('/api/marti/excheck/template', {
+            method: 'POST',
+            auth: auth(),
+            body: { template: plainTemplate(), channels: ['Police', 'Fire'] },
+        }, true);
+        const uid = res.body.uid;
+        assert.ok(uid.length > 0);
+        res = await flight.fetch(`/api/marti/excheck/template/${uid}/channels`, { method: 'GET', auth: auth() }, true);
+        assert.deepEqual(res.body, { channels: ['Police', 'Fire'] });
+        // The list says it for a template that was made here, and says nothing for the others
+        flight.tak.reset();
+        tak((request) => {
+            if (request.path.startsWith('/Marti/api/excheck/template/')) return { body: '<checklist/>' };
+            const mission = JSON.parse(fixture('templates-mission.json'));
+            mission.data[0].contents[0].data.uid = uid;
+            return { type: 'application/json', body: JSON.stringify(mission) };
+        });
+        res = await flight.fetch('/api/marti/excheck/template', { method: 'GET', auth: auth() }, true);
+        const mine = res.body.items.find((i: { uid: string }) => i.uid === uid);
+        assert.deepEqual(mine.channels, ['Police', 'Fire']);
+        assert.ok(res.body.items.filter((i: { uid: string }) => i.uid !== uid).every((i: { channels?: string[] }) => i.channels === undefined));
+        assert.equal(server.files.length, 1);
+        // Deleting the template forgets them
+        flight.tak.reset();
+        tak(() => ({ type: 'text/plain', body: '' }));
+        await flight.fetch(`/api/marti/excheck/template/${uid}`, { method: 'DELETE', auth: auth() }, true);
+        flight.tak.reset();
+        tak(() => ({ body: fixture('checklist.xml') }));
+        res = await flight.fetch(`/api/marti/excheck/template/${uid}/channels`, { method: 'GET', auth: auth() }, true);
+        assert.deepEqual(res.body, {});
+    } catch (err) {
+        assert.ifError(err);
+    }
+    flight.tak.reset();
+});
+test('POST: api/marti/excheck/template - a template with no channels chosen keeps none, and a failed upload keeps none', async () => {
+    try {
+        tak(() => ({ type: 'text/plain', body: 'plain-uid' }));
+        await flight.fetch('/api/marti/excheck/template', { method: 'POST', auth: auth(), body: { template: plainTemplate() } }, true);
+        flight.tak.reset();
+        tak(() => ({ body: fixture('checklist.xml') }));
+        let res = await flight.fetch('/api/marti/excheck/template/plain-uid/channels', { method: 'GET', auth: auth() }, true);
+        assert.deepEqual(res.body, {});
+        flight.tak.reset();
+        templateServer({ uploadStatus: 500 });
+        res = await flight.fetch('/api/marti/excheck/template', {
+            method: 'POST',
+            auth: auth(),
+            body: { template: { ...plainTemplate(), details: { ...plainTemplate().details, uid: 'failed-uid' } }, channels: ['Police'] },
+        }, false);
+        assert.ok(res.status >= 400);
+        flight.tak.reset();
+        tak(() => ({ body: fixture('checklist.xml') }));
+        res = await flight.fetch('/api/marti/excheck/template/failed-uid/channels', { method: 'GET', auth: auth() }, true);
+        assert.deepEqual(res.body, {});
+    } catch (err) {
+        assert.ifError(err);
+    }
+    flight.tak.reset();
+});
+test('GET: api/marti/excheck/template/:template/channels - not given to a user the TAK Server will not open the template for', async () => {
+    try {
+        const server = templateServer();
+        const made = await flight.fetch('/api/marti/excheck/template', {
+            method: 'POST',
+            auth: auth(),
+            body: { template: { ...plainTemplate(), details: { ...plainTemplate().details, uid: 'secret-uid' } }, channels: ['Police'] },
+        }, true);
+        assert.equal(made.body.uid, 'secret-uid');
+        flight.tak.reset();
+        tak((request) => request.path.startsWith('/Marti/api/excheck/template/')
+            ? { status: 500, type: 'text/html', body: '<html>error</html>' }
+            : undefined);
+        const res = await flight.fetch('/api/marti/excheck/template/secret-uid/channels', { method: 'GET', auth: auth() }, false);
+        assert.ok(res.status >= 400);
+        assert.ok(!JSON.stringify(res.body).includes('Police'));
+        assert.equal(server.files.length, 1);
+    } catch (err) {
+        assert.ifError(err);
+    }
+    flight.tak.reset();
+});
+test('POST: api/marti/excheck/template/csv - with channels it reads the CSV through the ExCheck API, stores it in the channels and deletes the first copy', async () => {
+    try {
+        const server = templateServer();
+        const res = await flight.fetch('/api/marti/excheck/template/csv', {
+            method: 'POST',
+            auth: auth(),
+            body: { csv: 'Task,Owner\nformat,type=ShortString\n,Close the road,Police\n', name: 'Roads', description: 'Close roads', channels: ['Police', 'Fire'] },
+        }, true);
+        const steps = server.seen.map(r => `${r.method} ${r.path}`);
+        assert.deepEqual(steps, [
+            'POST /Marti/api/excheck/template',
+            'GET /Marti/api/excheck/template/first-uid',
+            'POST /Marti/sync/upload',
+            'PUT /Marti/api/missions/exchecktemplates/contents',
+            'DELETE /Marti/api/excheck/template/first-uid',
+        ]);
+        assert.deepEqual(server.files[0].channels, ['Police', 'Fire']);
+        // A new template, not the one the TAK Server read the CSV into, with the name that was asked for
+        assert.notEqual(res.body.uid, 'first-uid');
+        assert.equal(server.files[0].uid, res.body.uid);
+        const stored = parseChecklist(server.seen[2].body);
+        assert.equal(stored.details.uid, res.body.uid);
+        assert.equal(stored.details.name, 'Roads');
+        assert.equal(stored.details.description, 'Close roads');
+        assert.equal(stored.details.creatorUid, IDENTITY);
+        const kept = await flight.fetch(`/api/marti/excheck/template/${res.body.uid}/channels`, { method: 'GET', auth: auth() }, true);
+        assert.deepEqual(kept.body, { channels: ['Police', 'Fire'] });
+    } catch (err) {
+        assert.ifError(err);
+    }
+    flight.tak.reset();
+});
+test('POST: api/marti/excheck/template/csv - with channels it deletes the first copy when the template cannot be stored, and refuses a name the upload would refuse before making anything', async () => {
+    try {
+        const server = templateServer({ uploadStatus: 500 });
+        const csv = 'Task,Owner\nformat,type=ShortString\n,Close the road,Police\n';
+        let res = await flight.fetch('/api/marti/excheck/template/csv', {
+            method: 'POST',
+            auth: auth(),
+            body: { csv, name: 'Roads', description: '', channels: ['Police'] },
+        }, false);
+        assert.ok(res.status >= 400);
+        assert.equal(server.seen[server.seen.length - 1].method, 'DELETE');
+        assert.equal(server.seen[server.seen.length - 1].path, '/Marti/api/excheck/template/first-uid');
+        flight.tak.reset();
+        const quiet = templateServer();
+        res = await flight.fetch('/api/marti/excheck/template/csv', {
+            method: 'POST',
+            auth: auth(),
+            body: { csv, name: "Roads; it's", description: '', channels: ['Police'] },
+        }, false);
+        assert.equal(res.status, 400);
+        assert.equal(quiet.seen.length, 0);
+    } catch (err) {
+        assert.ifError(err);
+    }
+    flight.tak.reset();
+});
 flight.landing();

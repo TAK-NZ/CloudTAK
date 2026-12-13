@@ -85,8 +85,10 @@ export const TemplateListItem = Type.Object({
     description: Type.String(),
     creator: Type.String(),
     created: Type.String(),
+    channels: Type.Optional(Type.Array(Type.String(), {
+        description: 'The channels the template was stored in, when it was made here. A template made elsewhere has none listed: the TAK Server does not say which channels a file is in',
+    })),
 });
-
 export type TaskStatus = Static<typeof TaskStatus>;
 export type ColumnType = Static<typeof ColumnType>;
 export type ChecklistColumn = Static<typeof ChecklistColumn>;

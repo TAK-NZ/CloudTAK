@@ -1,9 +1,11 @@
 import { Type, type Static } from '@sinclair/typebox';
 import { randomUUID } from 'node:crypto';
 import Schema from '@openaddresses/batch-schema';
+import { eq, inArray } from 'drizzle-orm';
 import Err from '@openaddresses/batch-error';
 import { StandardResponse } from '../../common/types.js';
 import Auth from '../../common/auth.js';
+import { ExCheckTemplateChannel } from '../../common/schema.js';
 import TAKServerControl, { profileUid, profileCallsign } from '../../common/control/takserver.js';
 import type ConfigStateless from '../config.js';
 import ExCheckClient from '../lib/excheck/client.js';
@@ -53,7 +55,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         return new ExCheckClient(api, {
             clientUid: profileUid(profile.username),
             callsign: await profileCallsign(config, profile.username),
+            username: profile.username,
         });
+    }
+    /** Keep the channels a template was stored in: the TAK Server does not say which channels a file is in */
+    async function keepChannels(uid: string, username: string, channels: string[]): Promise<void> {
+        await config.pg.insert(ExCheckTemplateChannel)
+            .values({ uid, username, channels })
+            .onConflictDoUpdate({ target: ExCheckTemplateChannel.uid, set: { username, channels } });
     }
 
     /** A task in the body of a request for a UID in the path: they must agree, and a blank UID takes the path's */
@@ -308,7 +317,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
     }, async (req, res) => {
         try {
-            const items = await (await exchecker(req)).templates();
+            const found = await (await exchecker(req)).templates();
+            const kept = found.length
+                ? await config.pg.select().from(ExCheckTemplateChannel).where(inArray(ExCheckTemplateChannel.uid, found.map(t => t.uid)))
+                : [];
+            const channels = new Map(kept.map(row => [row.uid, row.channels]));
+            const items = found.map(item => channels.has(item.uid) ? { ...item, channels: channels.get(item.uid) } : item);
             res.json({ total: items.length, items });
         } catch (err) {
             Err.respond(err, res);
@@ -347,6 +361,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const uid = req.body.channels
                 ? await client.createTemplateInChannels(made, req.body.channels)
                 : await client.createTemplate(made);
+            if (req.body.channels) await keepChannels(uid, client.username, req.body.channels);
             res.json({ uid });
         } catch (err) {
             Err.respond(err, res);
@@ -365,16 +380,24 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             csv: Type.String({ minLength: 1, maxLength: 2_000_000 }),
             name: Type.String({ minLength: 1, maxLength: 200 }),
             description: Type.String({ default: '', maxLength: 2000 }),
+            channels: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 200 }), {
+                minItems: 1,
+                maxItems: 50,
+                uniqueItems: true,
+                description: 'The channels that can see the template, ones the user is in. Without it the template is visible to all of the user\'s channels. The TAK Server reads the CSV only through its ExCheck API, so the template is made there first, then stored again in these channels and the first one deleted',
+            })),
         }),
         res: Type.Object({
             uid: Type.String(),
         }),
     }, async (req, res) => {
         try {
-            const uid = await (await exchecker(req)).createTemplateFromCSV(req.body.csv, {
-                name: req.body.name,
-                description: req.body.description,
-            });
+            const client = await exchecker(req);
+            const opts = { name: req.body.name, description: req.body.description };
+            const uid = req.body.channels
+                ? await client.createTemplateFromCSVInChannels(req.body.csv, opts, req.body.channels)
+                : await client.createTemplateFromCSV(req.body.csv, opts);
+            if (req.body.channels) await keepChannels(uid, client.username, req.body.channels);
             res.json({ uid });
         } catch (err) {
             Err.respond(err, res);
@@ -395,6 +418,24 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }
     });
 
+    await schema.get('/marti/excheck/template/:template/channels', {
+        name: 'Get Checklist Template Channels',
+        group: 'MartiExCheck',
+        description: 'The channels a template was stored in, when it was made here. The TAK Server does not say which channels a file is in, so a template made in ATAK, WinTAK or before this was kept has none listed. Only for a template the user can open',
+        params: Type.Object({ template: Uid }),
+        res: Type.Object({
+            channels: Type.Optional(Type.Array(Type.String())),
+        }),
+    }, async (req, res) => {
+        try {
+            // The TAK Server refuses a template the user cannot open, which keeps the channels from anyone else
+            await (await exchecker(req)).template(req.params.template);
+            const rows = await config.pg.select().from(ExCheckTemplateChannel).where(eq(ExCheckTemplateChannel.uid, req.params.template));
+            res.json(rows.length ? { channels: rows[0].channels } : {});
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
     await schema.delete('/marti/excheck/template/:template', {
         name: 'Delete Checklist Template',
         group: 'MartiExCheck',
@@ -404,6 +445,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             await (await exchecker(req)).deleteTemplate(req.params.template);
+            await config.pg.delete(ExCheckTemplateChannel).where(eq(ExCheckTemplateChannel.uid, req.params.template));
             res.json({ status: 200, message: 'Template Deleted' });
         } catch (err) {
             Err.respond(err, res);

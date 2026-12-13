@@ -823,6 +823,17 @@ export const LayerMapping = pgTable('layer_mapping', {
     };
 });
 
+/**
+ * The channels a checklist template was stored in. The TAK Server says which channels a file is in nowhere, so the relay keeps what it
+ * set when it stored the template, to show it again and to offer it when the template is edited. A template made elsewhere has no row
+ */
+export const ExCheckTemplateChannel = pgTable('excheck_template_channel', {
+    uid: text().primaryKey(),
+    created: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    username: text().notNull(),
+    channels: jsonb().$type<string[]>().notNull().default([]),
+});
+
 export const Setting = pgTable('settings', {
     key: text().primaryKey(),
     value: text().notNull().default(''),

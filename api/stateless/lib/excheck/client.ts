@@ -39,11 +39,13 @@ export default class ExCheckClient {
     api: TAKAPI;
     clientUid: string;
     callsign: string;
-
-    constructor(api: TAKAPI, identity: { clientUid: string; callsign: string }) {
+    /** The CloudTAK user, for what is kept about a template here. Not sent to the TAK Server */
+    username: string;
+    constructor(api: TAKAPI, identity: { clientUid: string; callsign: string; username?: string }) {
         this.api = api;
         this.clientUid = identity.clientUid;
         this.callsign = identity.callsign;
+        this.username = identity.username ?? '';
     }
 
     /** Turn a TAK Server failure into an error that does not carry the server's HTML error page */
@@ -333,6 +335,38 @@ export default class ExCheckClient {
         return res.body.trim();
     }
 
+    /**
+     * Create a template from CSV that only the given channels can see. The TAK Server reads the CSV and only its ExCheck API does that,
+     * which makes the template visible to all of the user's channels. So it is made there, read back, stored again in the chosen
+     * channels under a new UID and then deleted from the first place, which takes a moment. The name, description and channels are
+     * checked before anything is made, and the first template is deleted again when the second cannot be stored
+     */
+    async createTemplateFromCSVInChannels(csv: string, opts: { name: string; description: string }, channels: string[]): Promise<string> {
+        for (const [what, value] of [['name', opts.name], ['description', opts.description]]) {
+            if (!ExCheckClient.UPLOAD_SAFE.test(value)) {
+                throw new Err(400, null, `The ${what} "${value}" has characters that a template in chosen channels cannot have. It can have letters, digits, spaces and . ( ) ! = @ # $ & ^ * _ - + [ ] { } : , / | \\`);
+            }
+        }
+        const first = await this.createTemplateFromCSV(csv, opts);
+        let uid: string;
+        try {
+            const read = await this.template(first);
+            uid = await this.createTemplateInChannels({
+                ...read,
+                details: { ...read.details, uid: randomUUID(), name: opts.name, description: opts.description, creatorUid: this.clientUid, creatorCallsign: this.callsign },
+            }, channels);
+        } catch (err) {
+            await this.deleteTemplate(first).catch(() => undefined);
+            throw err;
+        }
+        try {
+            await this.deleteTemplate(first);
+        } catch (err) {
+            console.error(`not ok - could not delete the template ${first} that the CSV was first read into:`, err);
+            throw new Err(502, null, 'The template was stored in the chosen channels, but the copy that was made first in all of your channels could not be deleted. Delete the template with the same name that you did not choose channels for');
+        }
+        return uid;
+    }
     /**
      * What the TAK Server's file upload accepts in a name, description, callsign or channel: letters, digits, spaces and
      * . ( ) ! = @ # $ & ^ * _ - + [ ] { } : , / | \\. The template of the ExCheck API is not checked this way

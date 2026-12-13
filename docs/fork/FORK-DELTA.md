@@ -611,7 +611,12 @@ client would have, so it can move into node-tak. Tracked in TAK-NZ/CloudTAK#319.
   the global default role `MISSION_SUBSCRIBER` there, which can write), and a channel the uploader is not in is refused (500). The file upload
   hashes with `pgcrypto`, which the TAK Server 5.9 migrations no longer create, so the TAK database needs that extension. The upload checks name, description, callsign and channels against `MartiSafeString`, so
   an apostrophe, semicolon, percent sign, question mark, quote or angle bracket is refused; the relay says so before asking, which the
-  ExCheck API does not. The CSV upload still goes through the ExCheck API and is visible to all of the user's channels.
+  ExCheck API does not. **The TAK Server does not say which channels a file is in** (not in the list of templates, the file search or the Mission's contents, and
+  there is no endpoint to read or change them), so the relay keeps what it set in the table `excheck_template_channel` (migration 0241) when it stores a
+  template, returns it with the list of templates and from `GET /marti/excheck/template/:template/channels` (only for a template the TAK Server opens
+  for the user), and forgets it when the template is deleted. A template made in ATAK or WinTAK, or before this, has none listed. The CSV upload
+  with `channels` is made through the ExCheck API first, because only that reads the CSV, then read back, stored again in the chosen channels under a
+  new UID and deleted from the first place: for a moment it is in all of the user's channels.
   **The list of templates is not filtered by channel.** The Mission that lists them names every template to every user (checked on a TAK Server 5.9: a user
   in none of a template's channels sees its name, description and callsign in the list, gets a 500 when opening it and a 404 when starting
   from it). The relay therefore asks for each listed template and leaves out the ones the server refuses (404 or 500).
