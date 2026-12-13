@@ -36,6 +36,9 @@ FROM node:26-alpine3.24 AS node
 FROM --platform=$BUILDPLATFORM node:26-alpine3.24 AS build
 ENV HOME=/home/etl
 ARG WEB_PLUGINS
+# The commits the plugins are at. Not read by anything: it is in the command below so that Docker
+# does not reuse a cached clone when a plugin repository has moved on and the URLs have not
+ARG WEB_PLUGINS_REV
 # git for web plugins (bin/plugin.ts), the rest for dependencies that have to compile
 RUN apk add --no-cache git libstdc++ python3 make bash g++
 
@@ -69,7 +72,7 @@ COPY tasks/pmtiles/derived-types.d.ts $HOME/tasks/pmtiles/derived-types.d.ts
 COPY app/ $HOME/app/
 
 WORKDIR $HOME/api
-RUN WEB_PLUGINS="$WEB_PLUGINS" node bin/plugin.ts
+RUN WEB_PLUGINS="$WEB_PLUGINS" WEB_PLUGINS_REV="$WEB_PLUGINS_REV" node bin/plugin.ts
 
 RUN cd ../app \
     && npm run lint \

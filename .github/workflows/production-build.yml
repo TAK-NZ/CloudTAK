@@ -90,8 +90,20 @@ jobs:
           CONTENT_HASH=$(printf '%s\nPLATFORM=linux/arm64\n' "$CONTENT_HASH" | sha256sum)
           # Only when plugins are configured, fold them into the hash so a plugin
           # change produces a new tag. Without plugins the hash is unchanged.
+          # The plugins are cloned while the image builds, so a commit in a plugin repository
+          # changes nothing above. Fold the commit each plugin is at into the hash too, so a
+          # plugin change produces a new tag (the commits are what `git clone --depth 1` gets).
+          WEB_PLUGINS_REV=""
           if [[ -n "$WEB_PLUGINS" ]]; then
-            CONTENT_HASH=$(printf '%s\nWEB_PLUGINS=%s\n' "$CONTENT_HASH" "$WEB_PLUGINS" | sha256sum)
+            for plugin_url in "${WEB_PLUGIN_LIST[@]}"; do
+              plugin_sha=$(git ls-remote "$plugin_url" HEAD | awk '$2 == "HEAD" { print $1 }')
+              if [[ ! "$plugin_sha" =~ ^[0-9a-f]{40}$ ]]; then
+                echo "ERROR: Could not read the current commit of web plugin $plugin_url"
+                exit 1
+              fi
+              WEB_PLUGINS_REV="${WEB_PLUGINS_REV:+$WEB_PLUGINS_REV,}$plugin_sha"
+            done
+            CONTENT_HASH=$(printf '%s\nWEB_PLUGINS=%s\nWEB_PLUGINS_REV=%s\n' "$CONTENT_HASH" "$WEB_PLUGINS" "$WEB_PLUGINS_REV" | sha256sum)
           fi
           CONTENT_SHA=$(echo "$CONTENT_HASH" | cut -c1-8)
           
@@ -110,9 +122,11 @@ jobs:
           echo "ecr-repo-uri=$ECR_REPO_URI" >> $GITHUB_OUTPUT
           echo "cloudtak-tag=$CLOUDTAK_TAG" >> $GITHUB_OUTPUT
           echo "web-plugins=$WEB_PLUGINS" >> $GITHUB_OUTPUT
+          echo "web-plugins-rev=$WEB_PLUGINS_REV" >> $GITHUB_OUTPUT
           echo "Using ECR repository: $ECR_REPO_URI"
           echo "Content hash (api/app/tasks): $CONTENT_SHA"
           echo "Web plugins: ${WEB_PLUGINS:-none}"
+          echo "Web plugin commits: ${WEB_PLUGINS_REV:-none}"
           echo "Building CloudTAK image with tag: $CLOUDTAK_TAG"
       
       - name: Login to Amazon ECR
@@ -144,6 +158,7 @@ jobs:
       - name: Build and Push CloudTAK Images
         env:
           WEB_PLUGINS: ${{ steps.tags.outputs.web-plugins }}
+          WEB_PLUGINS_REV: ${{ steps.tags.outputs.web-plugins-rev }}
         run: |
           REPO_NAME=$(echo ${{ steps.tags.outputs.ecr-repo-uri }} | cut -d'/' -f2)
           CONTENT_SHA=$(echo ${{ steps.tags.outputs.cloudtak-tag }} | sed 's/cloudtak-//')
@@ -155,7 +170,7 @@ jobs:
             echo "🔨 Building CloudTAK API image with tag ${{ steps.tags.outputs.cloudtak-tag }}"
             WEB_PLUGIN_ARGS=()
             if [[ -n "$WEB_PLUGINS" ]]; then
-              WEB_PLUGIN_ARGS=(--build-arg "WEB_PLUGINS=$WEB_PLUGINS")
+              WEB_PLUGIN_ARGS=(--build-arg "WEB_PLUGINS=$WEB_PLUGINS" --build-arg "WEB_PLUGINS_REV=$WEB_PLUGINS_REV")
             fi
             docker buildx build \
               -f Dockerfile \

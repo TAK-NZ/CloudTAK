@@ -47,7 +47,7 @@ import { createBaseImportValue, BASE_EXPORT_NAMES, createTakImportValue, TAK_EXP
 import { ContextEnvironmentConfig } from './stack-config';
 import { generateStandardTags, TagDefaults } from './utils/tag-helpers';
 import { ConfigValidator } from './utils/config-validator';
-import { resolveWebPlugins } from './utils/web-plugins';
+import { resolveWebPlugins, resolveWebPluginRevisions } from './utils/web-plugins';
 
 export interface CloudTakStackProps extends cdk.StackProps {
   environment: 'prod' | 'dev-test';
@@ -151,6 +151,10 @@ export class CloudTakStack extends cdk.Stack {
       });
     } else {
       // Create Docker image assets for local deployments
+      // The plugins are cloned while the image builds, so the commits they are at go into
+      // the build args: that gives a plugin change a new asset hash and a fresh clone.
+      // Not looked up for pre-built images, which are built (and hashed) by CI.
+      const webPluginRevisions = resolveWebPluginRevisions(this, webPlugins);
       dockerImageAsset = new ecrAssets.DockerImageAsset(this, 'CloudTAKDockerAsset', {
         // Repository root: upstream's Dockerfile (v13.102+) builds api/ and app/
         // (the web frontend, formerly api/web/) side by side, so it needs both
@@ -161,7 +165,8 @@ export class CloudTakStack extends cdk.Stack {
         file: 'Dockerfile',
         buildArgs: {
           NODE_ENV: environment === 'prod' ? 'production' : 'development',
-          ...(webPlugins && { WEB_PLUGINS: webPlugins })
+          ...(webPlugins && { WEB_PLUGINS: webPlugins }),
+          ...(webPluginRevisions && { WEB_PLUGINS_REV: webPluginRevisions })
         },
         exclude: [
           'node_modules/**',

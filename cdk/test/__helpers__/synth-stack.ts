@@ -53,7 +53,29 @@ export function synthStack(
   envType: EnvType,
   extraContext: Record<string, unknown> = {}
 ): { template: Template; stackTags: Record<string, string> } {
-  const context = { ...loadCdkContext(), ...extraContext };
+  const { stack } = buildStack(envType, extraContext);
+  return { template: Template.fromStack(stack), stackTags: stack.tags.tagValues() };
+}
+/**
+ * The Docker image assets of the synthesized stack, by asset hash, with their build args.
+ * A change in the build args or in the files of the context changes the hash, which is
+ * how a deploy decides whether an image has to be built.
+ */
+export function dockerImageAssets(
+  envType: EnvType,
+  extraContext: Record<string, unknown> = {}
+): Record<string, { buildArgs: Record<string, string> }> {
+  const { app, stack } = buildStack(envType, extraContext);
+  const assembly = app.synth();
+  const manifest = JSON.parse(fs.readFileSync(path.join(assembly.directory, `${stack.artifactId}.assets.json`), 'utf-8'));
+  return Object.fromEntries(
+    Object.entries<{ source: { dockerBuildArgs?: Record<string, string> } }>(manifest.dockerImages ?? {})
+      .map(([hash, image]) => [hash, { buildArgs: image.source.dockerBuildArgs ?? {} }])
+  );
+}
+function buildStack(envType: EnvType, extraContext: Record<string, unknown>): { app: App; stack: CloudTakStack } {
+  // The revisions of the web plugins are looked up on GitHub unless this is set: a test must not need the network
+  const context: Record<string, unknown> = { WebPluginsRev: 'test-revisions', ...loadCdkContext(), ...extraContext };
   const app = new App({ context });
   const baseConfig = app.node.tryGetContext(envType) as ContextEnvironmentConfig;
   const envConfig = applyContextOverrides(app, baseConfig);
@@ -64,5 +86,5 @@ export function synthStack(
     // Same as bin/cdk.ts
     tags: generateStandardTags(envConfig, envType, context['tak-defaults'] as never),
   });
-  return { template: Template.fromStack(stack), stackTags: stack.tags.tagValues() };
+  return { app, stack };
 }
