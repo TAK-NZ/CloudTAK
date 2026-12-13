@@ -76,6 +76,7 @@ export const ChecklistProgress = Type.Object({
     done: Type.Integer({ description: 'Tasks that are Complete or Complete (late)' }),
     overdue: Type.Integer({ description: 'Open tasks that are Late or whose due time has passed' }),
     read: Type.String({ description: 'When the TAK Server was read, ISO 8601' }),
+    missions: Type.Array(Type.String(), { description: 'The Data Syncs the checklist is linked to, as the checklist itself says. The list of active checklists can be behind on this' }),
 });
 
 export const TemplateListItem = Type.Object({

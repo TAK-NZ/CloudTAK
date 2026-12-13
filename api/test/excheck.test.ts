@@ -181,6 +181,15 @@ test('progress: counts tasks, done and overdue without heading rows', () => {
     assert.equal(late.overdue, 2);
 });
 
+test('progress: names the Data Sync the checklist says it is linked to', () => {
+    const checklist = parseChecklist(fixture('checklist.xml'));
+    checklist.details.missions = ['Op Kauri', 'Op Other'];
+    const progress = progressOf(checklist);
+    assert.deepEqual(progress.missions, ['Op Kauri', 'Op Other']);
+    // A copy, so a caller cannot change the checklist through it
+    progress.missions.push('x');
+    assert.equal(checklist.details.missions.length, 2);
+});
 test('progress: a checklist with no tasks has nothing done or overdue', () => {
     const empty: Checklist = { details: parseChecklist(fixture('checklist.xml')).details, columns: [], tasks: [] };
     const progress = progressOf(empty);

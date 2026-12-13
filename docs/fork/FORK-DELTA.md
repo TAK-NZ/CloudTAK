@@ -578,7 +578,21 @@ client would have, so it can move into node-tak. Tracked in TAK-NZ/CloudTAK#319.
 - **Checklists.** `GET /marti/excheck/checklist` (details of the active ones), `POST` (create from a full
   definition, or update an existing one), `GET /marti/excheck/checklist/:checklist`, `.../progress`
   (`{uid, name, total, done, overdue, read}`), `DELETE` (stop), `PUT`, `GET` and `DELETE`
-  `.../task/:task`, and `PUT` and `DELETE` `.../mission/:mission` (link and unlink a Data Sync).
+  `.../task/:task`, `PUT` and `DELETE` `.../mission/:mission` (link and unlink a Data Sync), and `GET` and `PUT`
+  `.../channels` (the channels that can see a checklist). `GET /marti/excheck/datasync/:name` gives a Data Sync's GUID and the UIDs of
+  the checklists linked to it (its external data), and `progress` also carries the Data Syncs the checklist says it is linked to.
+- **Channels.** The ExCheck API takes the channels of the request, which are all of the user's, and has no parameter to choose.
+  `POST .../template/:template/start` takes `channels` (1 to 50 names): the checklist is started and then narrowed with
+  `Mission.update(uid, { group })` (the call Data Sync channel editing uses), and stopped again when that fails, so it is never left
+  visible to all of the user's channels. `PUT .../channels` does the same later and only the owner can. The TAK Server changes the
+  Mission and the documents linked to it. A task that is saved later is stored with the channels of whoever saved it, so the files
+  behind a checklist are not as strict as the Mission: people outside the channels cannot list or open the checklist through the
+  ExCheck or Mission API, which is what ATAK, WinTAK and CloudTAK use. Not checked: what a generic file search shows. Templates are not
+  done this way: they all sit in one Mission, `exchecktemplates`, and each carries the channels of whoever created it.
+- **The list of active checklists is behind on Data Syncs.** The TAK Server builds it from the newest header document of each checklist
+  that is linked to the checklist's Mission, and the newer header it saves when a Data Sync is added is stored but not linked (the same
+  defect as a new task). A full read of the checklist takes the newest header by UID and has the Data Sync, so the plugin takes the Data
+  Syncs of a checklist from `progress`, and the checklists of a Data Sync from `datasync/:name`.
 - **Templates.** `GET /marti/excheck/template`, `POST` (full definition), `POST .../template/csv`, `GET` and `DELETE
   .../template/:template`, `POST .../template/:template/start`, and `PUT` and `DELETE`
   `.../template/:template/task/:task`.

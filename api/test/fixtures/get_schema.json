@@ -1109,6 +1109,21 @@
         "query": false,
         "res": true
     },
+    "GET /marti/excheck/checklist/:checklist/channels": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "PUT /marti/excheck/checklist/:checklist/channels": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "GET /marti/excheck/datasync/:name": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
     "DELETE /marti/excheck/checklist/:checklist": {
         "body": false,
         "query": false,

@@ -146,6 +146,57 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }
     });
 
+    await schema.get('/marti/excheck/checklist/:checklist/channels', {
+        name: 'Get Checklist Channels',
+        group: 'MartiExCheck',
+        description: 'The channels that can see a checklist',
+        params: Type.Object({ checklist: Uid }),
+        res: Type.Object({ channels: Type.Array(Type.String()) }),
+    }, async (req, res) => {
+        try {
+            res.json({ channels: await (await exchecker(req)).channels(req.params.checklist) });
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
+    await schema.put('/marti/excheck/checklist/:checklist/channels', {
+        name: 'Set Checklist Channels',
+        group: 'MartiExCheck',
+        description: 'Set the channels that can see a checklist. Only its owner can, and only to channels the user is in',
+        params: Type.Object({ checklist: Uid }),
+        body: Type.Object({
+            channels: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { minItems: 1, maxItems: 50, uniqueItems: true }),
+        }),
+        res: Type.Object({ channels: Type.Array(Type.String()) }),
+    }, async (req, res) => {
+        try {
+            const client = await exchecker(req);
+            await client.setChannels(req.params.checklist, req.body.channels);
+            res.json({ channels: await client.channels(req.params.checklist) });
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
+    await schema.get('/marti/excheck/datasync/:name', {
+        name: 'Get Data Sync Checklists',
+        group: 'MartiExCheck',
+        description: 'A Data Sync by name: its GUID, which opens it in the app, and the UIDs of the checklists linked to it',
+        params: Type.Object({ name: Type.String({ minLength: 1, maxLength: 200 }) }),
+        res: Type.Object({
+            guid: Type.String(),
+            name: Type.String(),
+            checklists: Type.Array(Type.String()),
+        }),
+    }, async (req, res) => {
+        try {
+            res.json(await (await exchecker(req)).dataSync(req.params.name));
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
     await schema.delete('/marti/excheck/checklist/:checklist', {
         name: 'Stop Checklist',
         group: 'MartiExCheck',
@@ -360,16 +411,39 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             description: Type.String({ default: '', maxLength: 2000 }),
             startTime: Type.Optional(Type.String({ format: 'date-time', description: 'Defaults to now' })),
             defaultRole: Type.Optional(DefaultRole),
+            channels: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 200 }), {
+                minItems: 1,
+                maxItems: 50,
+                uniqueItems: true,
+                description: 'The channels that can see the checklist. The ExCheck API makes it visible to all of the user\'s channels, so it is narrowed to these straight after it is started, and stopped again when that fails. Without it the checklist stays in all of them',
+            })),
         }),
         res: Checklist,
     }, async (req, res) => {
         try {
-            res.json(await (await exchecker(req)).start(req.params.template, {
+            const client = await exchecker(req);
+            const checklist = await client.start(req.params.template, {
                 name: req.body.name,
                 description: req.body.description,
                 startTime: req.body.startTime ?? new Date().toISOString(),
                 defaultRole: req.body.defaultRole,
-            }));
+            });
+
+            if (req.body.channels) {
+                try {
+                    await client.setChannels(checklist.details.uid, req.body.channels);
+                } catch (err) {
+                    // Left as it is it would be visible to all of the user's channels, which is not what was asked for
+                    try {
+                        await client.stop(checklist.details.uid);
+                    } catch (stopErr) {
+                        console.error(`not ok - could not stop checklist ${checklist.details.uid} after its channels failed:`, stopErr);
+                    }
+                    throw err;
+                }
+            }
+
+            res.json(checklist);
         } catch (err) {
             Err.respond(err, res);
         }

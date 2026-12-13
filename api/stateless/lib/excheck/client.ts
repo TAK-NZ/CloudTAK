@@ -126,6 +126,40 @@ export default class ExCheckClient {
         return res.body.trim();
     }
 
+    /**
+     * A Data Sync by name: its GUID, and the UIDs of the checklists linked to it. The TAK Server keeps those links as external data of
+     * the Data Sync, which is more reliable than the list of active checklists: that list shows the version of the checklist's header
+     * that is linked to the checklist's Mission, and the TAK Server does not link the newer version it saves when a Data Sync is added
+     */
+    async dataSync(name: string): Promise<{ guid: string; name: string; checklists: string[] }> {
+        const mission = await this.api.Mission.get(name, {});
+        const external = (mission.externalData ?? []) as Array<{ id?: unknown; tool?: unknown }>;
+        return {
+            guid: mission.guid,
+            name: mission.name,
+            checklists: external
+                .filter(data => data.tool === 'ExCheck' && typeof data.id === 'string')
+                .map(data => String(data.id)),
+        };
+    }
+
+    /** The channels (groups) of a checklist: the ones that can see it */
+    async channels(uid: string): Promise<string[]> {
+        const mission = await this.api.Mission.get(uid, {});
+        const groups = mission.groups as string | string[] | undefined;
+        if (!groups) return [];
+        return Array.isArray(groups) ? groups : [groups];
+    }
+
+    /**
+     * Set the channels of a checklist. The ExCheck API takes the channels of the request, which are all of the user's, so a
+     * checklist is started in all of them and narrowed with this. The Mission API changes the Mission and the documents that are
+     * linked to it. A task that is saved later is stored with the channels of whoever saved it
+     */
+    async setChannels(uid: string, channels: string[]): Promise<void> {
+        await this.api.Mission.update(uid, { group: channels });
+    }
+
     /** Stop a checklist. The TAK Server deletes the checklist and its tasks, and keeps no archive */
     async stop(uid: string): Promise<void> {
         await this.request(`/${encodeURIComponent(uid)}/stop`, 'the checklist', { method: 'POST' });

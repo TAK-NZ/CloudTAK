@@ -32,5 +32,6 @@ export function progressOf(checklist: Checklist, now: Date = new Date()): Checkl
         done,
         overdue,
         read: now.toISOString(),
+        missions: [...checklist.details.missions],
     };
 }
