@@ -276,12 +276,15 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
     }, async (req, res) => {
         try {
+            const client = await exchecker(req);
             const template = req.body.template;
-            const uid = await (await exchecker(req)).createTemplate({
+            const uid = await client.createTemplate({
                 ...template,
                 details: {
                     ...template.details,
                     uid: template.details.uid || randomUUID(),
+                    creatorUid: client.clientUid,
+                    creatorCallsign: client.callsign,
                 },
             });
             res.json({ uid });

@@ -334,6 +334,8 @@ test('POST & DELETE: api/marti/excheck/template - creates and deletes a template
         const seen = tak(() => ({ type: 'text/plain', body: 'new-template-uid' }));
         const template = parseChecklist(fixture('checklist.xml'));
         template.details.uid = '';
+        template.details.creatorUid = 'ANDROID-someone-else';
+        template.details.creatorCallsign = 'SOMEONE-ELSE';
 
         let res = await flight.fetch('/api/marti/excheck/template', {
             method: 'POST',
@@ -342,7 +344,11 @@ test('POST & DELETE: api/marti/excheck/template - creates and deletes a template
         }, true);
         assert.deepEqual(res.body, { uid: 'new-template-uid' });
         assert.equal(seen[0].contentType, 'application/xml');
-        assert.ok(parseChecklist(seen[0].body).details.uid.length > 0);
+        const sent = parseChecklist(seen[0].body);
+        assert.ok(sent.details.uid.length > 0);
+        // Who made the template is the user, whatever the request says
+        assert.equal(sent.details.creatorUid, IDENTITY);
+        assert.notEqual(sent.details.creatorCallsign, 'SOMEONE-ELSE');
 
         res = await flight.fetch('/api/marti/excheck/template/new-template-uid', { method: 'DELETE', auth: auth() }, true);
         assert.deepEqual(res.body, { status: 200, message: 'Template Deleted' });

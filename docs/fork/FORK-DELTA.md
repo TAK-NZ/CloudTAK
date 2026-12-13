@@ -567,13 +567,13 @@ for setup.
 `api/test/fixtures/get_schema.json`
 New files only, except the schema fixture and the docs. The relay serves TAK Server's ExCheck API
 (`/Marti/api/excheck`, the one the ExCheck plugins of ATAK and WinTAK use) as JSON, for the
-`cloudtak-plugin-excheck` plugin (not written yet). node-tak has no ExCheck client
+`cloudtak-plugin-excheck` plugin. node-tak has no ExCheck client
 (dfpc-coe/node-tak#43), so `lib/excheck/client.ts` calls `TAKAPI.fetch` directly. Its methods are the ones such a
 client would have, so it can move into node-tak. Tracked in TAK-NZ/CloudTAK#319.
 - **Identity.** A request goes out on the signed-in user's TAK connection (their certificate), so what a user
   sees follows their channels. `clientUid` is `profileUid(username)` and the callsign is the profile's; both are
-  set on the server and never read from the request. A checklist created through the relay carries the user as its
-  creator whatever the body says. Only users can call these routes, not Layer or Connection tokens. Responses
+  set on the server and never read from the request. A checklist or template created through the relay carries the
+  user as its creator whatever the body says. Only users can call these routes, not Layer or Connection tokens. Responses
   carry `Cache-Control: no-store`.
 - **Checklists.** `GET /marti/excheck/checklist` (details of the active ones), `POST` (create from a full
   definition, or update an existing one), `GET /marti/excheck/checklist/:checklist`, `.../progress`
@@ -602,7 +602,9 @@ client would have, so it can move into node-tak. Tracked in TAK-NZ/CloudTAK#319.
   keeps its entry. A checklist is registered with one Data Sync at a time: linking it to a second moves it. A template
   that exists cannot be created again, and its name, description and columns cannot be changed in place, only its
   tasks. Templates have no list endpoint: they are the contents of the `exchecktemplates` mission, which is what
-  `client.templates()` reads. Access to a checklist follows the user's channels.
+  `client.templates()` reads. Access to a checklist follows the user's channels. A task `PUT` with a UID the checklist
+  does not have is stored by the TAK Server but not linked to the checklist, so it is never listed: a running
+  checklist keeps the tasks it started with, and tasks and phases belong in the template.
 - **Progress.** `done` counts `Complete` and `Complete (late)`. A task is overdue when it is not done and is `Late`
   or its `dueDTG` has passed. `dueRelativeTime` is not used: how the clients write it has not been checked against a
   real client. The TAK Server answers a checklist with one lookup per task, so ask for progress when a board or list is
