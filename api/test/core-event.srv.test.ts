@@ -151,6 +151,31 @@ test('GET: api/core/event - the query the ExCheck plugin sends to list Events is
         assert.ifError(err);
     }
 });
+test('PATCH: api/core/event/:event - the link to a checklist that the ExCheck plugin keeps in the metadata is saved and read back', async () => {
+    try {
+        const uid = '8d2f4c1e-7b0a-4f0e-9a52-0b1c4f6a1111';
+        const before = await flight.fetch(`/api/core/event/${eventId}`, { method: 'GET', auth: { bearer: flight.token.admin } }, true);
+        // As the plugin does it: the metadata is read, the link added, and the whole of the metadata sent back
+        const metadata = { ...before.body.metadata, excheck: { checklists: [uid] } };
+        const patched = await flight.fetch(`/api/core/event/${eventId}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.admin },
+            body: { metadata },
+        }, true);
+        assert.deepEqual(patched.body.metadata.excheck, { checklists: [uid] });
+        const after = await flight.fetch(`/api/core/event/${eventId}`, { method: 'GET', auth: { bearer: flight.token.admin } }, true);
+        assert.deepEqual(after.body.metadata.excheck, { checklists: [uid] });
+        // Taking the link off again leaves the rest of the metadata as it was
+        const cleared = await flight.fetch(`/api/core/event/${eventId}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.admin },
+            body: { metadata: before.body.metadata },
+        }, true);
+        assert.deepEqual(cleared.body.metadata, before.body.metadata);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
 test('GET: api/core/event - filter by shared channel', async () => {
     try {
         const res = await flight.fetch('/api/core/event?channel=7', {
