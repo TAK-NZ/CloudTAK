@@ -132,6 +132,25 @@ test('GET: api/core/event/:event', async () => {
     }
 });
 
+test('GET: api/core/event - the query the ExCheck plugin sends to list Events is valid, and a page of more than 100 is not', async () => {
+    try {
+        // The plugin pages through the Events, newest first, 100 at a time
+        const ok = await flight.fetch('/api/core/event?limit=100&page=0&sort=created&order=desc', {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+        assert.equal(ok.body.items[0].id, eventId);
+        assert.equal(typeof ok.body.items[0].metadata, 'object');
+        assert.equal(typeof ok.body.items[0].active, 'boolean');
+        const tooMany = await flight.fetch('/api/core/event?limit=200&page=0&sort=created&order=desc', {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, false);
+        assert.equal(tooMany.status, 400);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
 test('GET: api/core/event - filter by shared channel', async () => {
     try {
         const res = await flight.fetch('/api/core/event?channel=7', {
