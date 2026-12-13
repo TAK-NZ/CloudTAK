@@ -133,7 +133,7 @@ export default class ExCheckClient {
      * that is linked to the checklist's Mission, and the TAK Server does not link the newer version it saves when a Data Sync is added
      */
     async dataSync(name: string): Promise<{ guid: string; name: string; checklists: string[] }> {
-        const mission = await this.api.Mission.get(name, {});
+        const mission = await this.missionByName(name, 'the Data Sync');
         const external = (mission.externalData ?? []) as Array<{ id?: unknown; tool?: unknown }>;
         return {
             guid: mission.guid,
@@ -146,7 +146,7 @@ export default class ExCheckClient {
 
     /** The channels (groups) of a checklist: the ones that can see it */
     async channels(uid: string): Promise<string[]> {
-        const mission = await this.api.Mission.get(uid, {});
+        const mission = await this.missionByName(uid, 'the checklist');
         const groups = mission.groups as string | string[] | undefined;
         if (!groups) return [];
         return Array.isArray(groups) ? groups : [groups];
@@ -158,7 +158,33 @@ export default class ExCheckClient {
      * linked to it. A task that is saved later is stored with the channels of whoever saved it
      */
     async setChannels(uid: string, channels: string[]): Promise<void> {
-        await this.api.Mission.update(uid, { group: channels });
+        // By the GUID: node-tak reads a name that looks like a UUID as a GUID, so it is given the real one
+        const mission = await this.missionByName(uid, 'the checklist');
+        await this.api.Mission.update(mission.guid, { group: channels });
+    }
+
+    /**
+     * A Mission by its name. node-tak takes any name that looks like a UUID for a GUID and asks for `/missions/guid/<name>`, and the
+     * Mission of a checklist is named with the checklist's UID, so that would never find it. The name is asked for directly
+     */
+    private async missionByName(name: string, what: string): Promise<{
+        guid: string;
+        name: string;
+        groups?: string | string[];
+        externalData?: unknown[];
+    }> {
+        const url = new URL(`/Marti/api/missions/${encodeURIComponent(name.trim())}`, this.api.url);
+        let answer: { data?: Array<Record<string, unknown>> };
+        try {
+            answer = await this.api.fetch(url, { method: 'GET' }) as { data?: Array<Record<string, unknown>> };
+        } catch (err) {
+            if (err instanceof Err && err.status === 404) throw ExCheckClient.failure(404, what);
+            throw err;
+        }
+
+        const mission = answer.data?.[0];
+        if (!mission || typeof mission.guid !== 'string' || typeof mission.name !== 'string') throw ExCheckClient.failure(404, what);
+        return mission as { guid: string; name: string; groups?: string | string[]; externalData?: unknown[] };
     }
 
     /** Stop a checklist. The TAK Server deletes the checklist and its tasks, and keeps no archive */

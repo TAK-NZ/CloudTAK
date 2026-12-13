@@ -238,21 +238,31 @@ test('POST: api/marti/excheck/template/:template/start - starts a checklist as t
 });
 
 /** What the TAK Server answers for a Mission by name or by its GUID */
+const MISSION_GUID = 'f3a1c2d4-0000-4000-8000-000000000001';
 function mission(over: Record<string, unknown> = {}): string {
     return JSON.stringify({
         version: '3',
         type: 'Mission',
         nodeId: 'node',
         data: [{
-            name: CHECKLIST, guid: 'f3a1c2d4-0000-4000-8000-000000000001', tool: 'ExCheck', description: '', creatorUid: IDENTITY,
+            name: CHECKLIST, guid: MISSION_GUID, tool: 'ExCheck', description: '', creatorUid: IDENTITY,
             groups: ['Police', 'FENZ'], externalData: [], ...over,
         }],
     });
 }
+/**
+ * The Mission API as the TAK Server answers it: a Mission by name, or by GUID at /guid/, which is not found for anything but the
+ * real GUID. The Mission of a checklist is named with the checklist's UID, which looks like a GUID but is not one
+ */
+function missionApi(request: Seen, over: Record<string, unknown> = {}): { status?: number; type: string; body: string } {
+    const byGuid = /^\/Marti\/api\/missions\/guid\/([^/]+)/.exec(request.path);
+    if (byGuid && byGuid[1] !== MISSION_GUID) return { status: 404, type: 'text/plain', body: 'No Mission' };
+    return { type: 'application/json', body: mission(over) };
+}
 test('POST: api/marti/excheck/template/:template/start - narrows the checklist to the channels asked for', async () => {
     try {
         const seen = tak((request) => {
-            if (request.path.startsWith('/Marti/api/missions/')) return { type: 'application/json', body: mission() };
+            if (request.path.startsWith('/Marti/api/missions/')) return missionApi(request);
             return { body: fixture('checklist.xml') };
         });
         const res = await flight.fetch('/api/marti/excheck/template/tpl-1/start', {
@@ -260,6 +270,10 @@ test('POST: api/marti/excheck/template/:template/start - narrows the checklist t
             auth: auth(),
             body: { name: 'Waimakariri cordon', description: '', channels: ['Police', 'Search & Rescue'] },
         }, true);
+        // The Mission is looked up by its name and updated by its GUID, never by the checklist's UID taken for a GUID
+        assert.ok(seen.some(r => r.method === 'GET' && r.path === `/Marti/api/missions/${CHECKLIST}`));
+        assert.ok(seen.some(r => r.method === 'GET' && r.path === `/Marti/api/missions/guid/${MISSION_GUID}`));
+        assert.ok(!seen.some(r => r.path === `/Marti/api/missions/guid/${CHECKLIST}`));
         assert.equal(res.body.details.name, 'Waimakariri cordon');
         const update = seen.find(r => r.method === 'POST' && r.path.startsWith('/Marti/api/missions/'));
         assert.ok(update, 'the Mission is updated');
@@ -276,7 +290,7 @@ test('POST: api/marti/excheck/template/:template/start - stops the checklist whe
     try {
         const seen = tak((request) => {
             if (request.method === 'POST' && request.path.startsWith('/Marti/api/missions/')) return { status: 403, type: 'text/plain', body: 'Illegal attempt to update groups' };
-            if (request.path.startsWith('/Marti/api/missions/')) return { type: 'application/json', body: mission() };
+            if (request.path.startsWith('/Marti/api/missions/')) return missionApi(request);
             return { body: fixture('checklist.xml') };
         });
         const res = await flight.fetch('/api/marti/excheck/template/tpl-1/start', {
@@ -309,14 +323,12 @@ test('GET & PUT: api/marti/excheck/checklist/:checklist/channels - reads and set
     try {
         let groups = ['Police', 'FENZ'];
         const seen = tak((request) => {
-            if (request.method === 'POST') {
-                groups = request.query.getAll('group');
-                return { type: 'application/json', body: mission({ groups }) };
-            }
-            return { type: 'application/json', body: mission({ groups }) };
+            if (request.method === 'POST') groups = request.query.getAll('group');
+            return missionApi(request, { groups });
         });
         let res = await flight.fetch(`/api/marti/excheck/checklist/${CHECKLIST}/channels`, { method: 'GET', auth: auth() }, true);
         assert.deepEqual(res.body, { channels: ['Police', 'FENZ'] });
+        assert.equal(seen[0].path, `/Marti/api/missions/${CHECKLIST}`);
         res = await flight.fetch(`/api/marti/excheck/checklist/${CHECKLIST}/channels`, {
             method: 'PUT',
             auth: auth(),
@@ -337,16 +349,13 @@ test('GET & PUT: api/marti/excheck/checklist/:checklist/channels - reads and set
 });
 test('GET: api/marti/excheck/datasync/:name - the GUID of a Data Sync and the checklists linked to it', async () => {
     try {
-        const seen = tak(() => ({
-            type: 'application/json',
-            body: mission({
-                name: 'Op Kauri',
-                tool: 'public',
-                externalData: [
-                    { id: CHECKLIST, tool: 'ExCheck', name: 'Waimakariri cordon' },
-                    { id: 'other-tool', tool: 'something', name: 'x' },
-                ],
-            }),
+        const seen = tak((request) => missionApi(request, {
+            name: 'Op Kauri',
+            tool: 'public',
+            externalData: [
+                { id: CHECKLIST, tool: 'ExCheck', name: 'Waimakariri cordon' },
+                { id: 'other-tool', tool: 'something', name: 'x' },
+            ],
         }));
         const res = await flight.fetch('/api/marti/excheck/datasync/Op%20Kauri', { method: 'GET', auth: auth() }, true);
         assert.deepEqual(res.body, { guid: 'f3a1c2d4-0000-4000-8000-000000000001', name: 'Op Kauri', checklists: [CHECKLIST] });

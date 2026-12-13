@@ -581,6 +581,10 @@ client would have, so it can move into node-tak. Tracked in TAK-NZ/CloudTAK#319.
   `.../task/:task`, `PUT` and `DELETE` `.../mission/:mission` (link and unlink a Data Sync), and `GET` and `PUT`
   `.../channels` (the channels that can see a checklist). `GET /marti/excheck/datasync/:name` gives a Data Sync's GUID and the UIDs of
   the checklists linked to it (its external data), and `progress` also carries the Data Syncs the checklist says it is linked to.
+- **A checklist's Mission is looked up by name, not through `Mission.get`.** The Mission of a checklist is named with the checklist's UID, and
+  node-tak takes any name that looks like a UUID for a GUID and asks for `/Marti/api/missions/guid/<name>`, which is never found. The client
+  asks `/Marti/api/missions/<name>` itself and gives `Mission.update` the Mission's real GUID. (Reading or changing a checklist's channels
+  failed with a 404 until this.)
 - **Channels.** The ExCheck API takes the channels of the request, which are all of the user's, and has no parameter to choose.
   `POST .../template/:template/start` takes `channels` (1 to 50 names): the checklist is started and then narrowed with
   `Mission.update(uid, { group })` (the call Data Sync channel editing uses), and stopped again when that fails, so it is never left
