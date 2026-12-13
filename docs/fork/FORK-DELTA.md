@@ -372,7 +372,7 @@ unused, and can be deleted by hand.
 ### CloudTAK web plugins (WEB_PLUGINS)
 
 `app/package.json`, `app/package-lock.json`, `cdk/cdk.json`, `cdk/lib/utils/web-plugins.ts`,
-`cdk/lib/cloudtak-stack.ts`, `.github/workflows/demo-build.yml`,
+`cdk/lib/cloudtak-stack.ts`, `Dockerfile`, `.github/workflows/demo-build.yml`,
 `.github/workflows/production-build.yml`
 
 The root `Dockerfile` already accepts a `WEB_PLUGINS` build arg and `api/bin/plugin.ts`
@@ -397,10 +397,21 @@ adds the plumbing to set that arg and the dependency the first plugin needs.
 - **Build workflows.** `demo-build.yml` reads the `dev-test` value and
   `production-build.yml` the `prod` value, validates it with the same regex, folds it
   into the image tag hash only when non-empty and passes `--build-arg WEB_PLUGINS`
-  to the main image build. Demo Deployment runs on every push to main, including `cdk/cdk.json` changes, so a
-  plugin change rebuilds the image.
-- **No change to `api/bin/plugin.ts` or the `Dockerfile`.** It clones the plugin's
-  default branch tip with `--depth 1`; there is no ref pinning.
+  to the main image build. Demo Deployment runs on every push to main, including `cdk/cdk.json` changes.
+- **The commits of the plugins are part of the image identity (`WEB_PLUGINS_REV`).** The plugins are cloned
+  while the image builds, so a commit in a plugin repository changed neither CDK's hash of the build
+  context, nor the tag of the CI images (a hash of `api/`, `app/`, `tasks/` and the plugin URLs), nor Docker's
+  cache of the plugin layer: a deploy reused the old image and the new plugin never arrived. The stack
+  now asks each plugin repository for its HEAD commit with `git ls-remote` (only for local builds, not for
+  pre-built images) and passes the commits as `--build-arg WEB_PLUGINS_REV`. `demo-build.yml` and
+  `production-build.yml` do the same and fold the commits into the tag hash. A new plugin commit therefore
+  builds a new image on the next deploy. It does not start a deploy by itself: that still needs a push to
+  CloudTAK or a manual run of Demo Deployment. `--context WebPluginsRev=<value>` (or the `WEB_PLUGINS_REV`
+  env var) replaces the look-up, for an offline synth.
+- **Change in the `Dockerfile` (TAK-NZ).** `ARG WEB_PLUGINS_REV` and the same value in the environment of the
+  `RUN ... node bin/plugin.ts` line, which is what makes Docker rebuild that layer when a plugin has moved on.
+  `api/bin/plugin.ts` is unchanged from upstream: it clones the plugin's default branch tip with
+  `--depth 1`; there is no ref pinning. **On sync:** keep the `WEB_PLUGINS_REV` lines in the `RUN` command.
 
 See [`../DEPLOYMENT_GUIDE.md`](../DEPLOYMENT_GUIDE.md#installing-cloudtak-plugins-web_plugins)
 for how to use it.

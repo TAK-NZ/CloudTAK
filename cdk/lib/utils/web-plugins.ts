@@ -5,6 +5,7 @@
  * (consumed by api/bin/plugin.ts): git URLs separated by commas and/or
  * whitespace. Only plain https GitHub URLs are accepted.
  */
+import { execFileSync } from 'node:child_process';
 import { Construct } from 'constructs';
 
 const WEB_PLUGIN_URL = /^https:\/\/github\.com\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+(\.git)?$/;
@@ -40,4 +41,50 @@ export function resolveWebPlugins(scope: Construct, configValue?: string): strin
     ? String(contextValue)
     : (process.env.WEB_PLUGINS ?? configValue ?? '');
   return parseWebPlugins(raw).join(',');
+}
+
+const GIT_SHA = /^[0-9a-f]{40}$/;
+/**
+ * The commit that `git clone --depth 1 <url>` would fetch right now, which is what
+ * api/bin/plugin.ts installs. Throws when the repository cannot be read.
+ */
+export function lsRemoteHead(url: string): string {
+  let out: string;
+  try {
+    out = execFileSync('git', ['ls-remote', url, 'HEAD'], {
+      encoding: 'utf8',
+      timeout: 30_000,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    throw new Error(
+      `Could not read the current commit of web plugin ${url}: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}. ` +
+      `Pass --context WebPluginsRev=<value> to set the revisions by hand.`
+    );
+  }
+  const sha = out.split('\n').map(line => line.split('\t')).find(([, ref]) => ref === 'HEAD')?.[0] ?? '';
+  if (!GIT_SHA.test(sha)) {
+    throw new Error(`Web plugin ${url} has no HEAD commit. Pass --context WebPluginsRev=<value> to set the revisions by hand.`);
+  }
+  return sha;
+}
+/**
+ * The revisions of the web plugins, as a comma-joined list of commits in the order of
+ * the plugins. The Dockerfile clones the plugins while it builds, so neither CDK's hash
+ * of the build context nor Docker's layer cache sees a change inside a plugin
+ * repository. This value is passed as the WEB_PLUGINS_REV build arg, which makes both
+ * of them see it.
+ * Precedence: --context WebPluginsRev, then the WEB_PLUGINS_REV environment variable,
+ * then a look-up of each plugin with `git ls-remote`. '' when there are no plugins.
+ */
+export function resolveWebPluginRevisions(
+  scope: Construct,
+  plugins: string,
+  lookup: (url: string) => string = lsRemoteHead,
+): string {
+  const contextValue = scope.node.tryGetContext('WebPluginsRev') ?? scope.node.tryGetContext('webPluginsRev');
+  if (contextValue !== undefined) return String(contextValue);
+  if (process.env.WEB_PLUGINS_REV !== undefined) return process.env.WEB_PLUGINS_REV;
+  return parseWebPlugins(plugins).map(lookup).join(',');
 }

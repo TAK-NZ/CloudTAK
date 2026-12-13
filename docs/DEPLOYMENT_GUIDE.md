@@ -83,6 +83,11 @@ the `WEB_PLUGINS` build arg. This repo sets it from CDK config.
 - **CI:** the Demo build (`demo-build.yml`) uses the `dev-test` value and the production
   build uses the `prod` value from `cdk/cdk.json`. Pre-built images ignore
   `--context WebPlugins` at deploy time; the plugin set is fixed when the image is built.
+- **Plugin changes and the image:** the plugins are cloned while the image builds. The deploy looks up the
+  current commit of each plugin (`git ls-remote`, so it needs to reach GitHub) and passes them as the
+  `WEB_PLUGINS_REV` build arg, so a plugin that has a new commit gets a new image on the next deploy,
+  and so does a CI build. Pass `--context WebPluginsRev=<any value>` to skip the look-up (an offline synth).
+  A change in a plugin repository does not start a CI deploy: push to CloudTAK or run Demo Deployment by hand.
 
 **Gotchas**
 - The clone happens after `COPY api/` and `COPY app/`, and it takes the plugin's

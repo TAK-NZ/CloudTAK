@@ -11,7 +11,8 @@
  * across assertions, so the whole file pays for roughly four synths.
  */
 import { Template, Match } from 'aws-cdk-lib/assertions';
-import { synthTemplate, synthStack, EnvType } from '../__helpers__/synth-stack';
+import * as childProcess from 'node:child_process';
+import { synthTemplate, synthStack, dockerImageAssets, EnvType } from '../__helpers__/synth-stack';
 
 // The prebuilt-image path resolves image tags from a cloudtakImageTag context
 // value that CI supplies (e.g. `cloudtak-<sha>`); without it the events and
@@ -314,5 +315,26 @@ describe('TAK Server keystore passphrase (admin.p12)', () => {
       expect((c.Secrets ?? []).map((s: any) => s.Name)).not.toContain('CLOUDTAK_Server_auth_password');
     }
     expect(JSON.stringify(t.toJSON())).not.toContain('TakKeystorePassSecretArn');
+  });
+});
+describe('the web plugins in the image of a local build', () => {
+  // The plugins are cloned while the image builds, which neither the hash of the build context nor Docker's layer cache sees
+  // Hashing the build context takes a while, so each value is synthesized once
+  const seen = new Map<string, ReturnType<typeof dockerImageAssets>>();
+  const main = (revisions: string) => {
+    if (!seen.has(revisions)) seen.set(revisions, dockerImageAssets('dev-test', { usePreBuiltImages: false, WebPluginsRev: revisions }));
+    return Object.entries(seen.get(revisions)!).find(([, image]) => 'WEB_PLUGINS' in image.buildArgs);
+  };
+  it('passes the commits of the plugins as a build arg', () => {
+    expect(main('rev-one')?.[1].buildArgs.WEB_PLUGINS_REV).toBe('rev-one');
+  });
+  it('builds a new image when a plugin has a new commit', () => {
+    expect(main('rev-two')?.[0]).not.toBe(main('rev-one')?.[0]);
+  });
+  it('looks nothing up for pre-built images, which CI builds', () => {
+    const lookups = jest.spyOn(childProcess, 'execFileSync');
+    synthTemplate('dev-test', { usePreBuiltImages: true, cloudtakImageTag: 'cloudtak-testsha', WebPluginsRev: undefined });
+    expect(lookups).not.toHaveBeenCalled();
+    lookups.mockRestore();
   });
 });
