@@ -1833,6 +1833,23 @@ plugin's README.
 - It uses the marker tabs (`cotTabs`) of the fork's plugin API and nothing else. It adds no dependency to `app/package.json`.
 - **On a sync:** keep `cap` in `EXTENSION_ELEMENTS`, and the URL in both `webPlugins` strings.
 - **Image build:** the plugin must pass the app's `eslint` and `vue-tsc`, or the image build fails.
+## ExCheck plugin (cloudtak-plugin-excheck)
+`cdk/cdk.json`, `docs/DEPLOYMENT_GUIDE.md`
+Execution checklists (ExCheck) are a plugin in their own repository, `TAK-NZ/cloudtak-plugin-excheck` (AGPL-3.0), compiled
+into the web bundle through `webPlugins`. Tracked in TAK-NZ/CloudTAK#319. It talks to the ExCheck relay in this fork
+(`/api/marti/excheck`, see "ExCheck relay" above), so the checklists are those of the TAK Server and ATAK and WinTAK work on the
+same ones. It adds no dependency to `app/package.json`.
+- **What it has:** a Checklists menu entry; the active checklists with progress and overdue count, and the templates; a checklist to
+  work through (tick, reopen, notes, editable columns, filters, phase headings) that is read again every 20 seconds; start from a
+  template, optionally in a Data Sync; link and unlink a Data Sync; add a task; save a checklist as a template; upload a template
+  as CSV; download a record or a template as CSV; stop a checklist (it offers the record first).
+- **Saving a task:** the TAK Server keeps the whole task as sent and the last write wins, so the plugin reads the task first and
+  sends nothing when someone else changed it since it was loaded. It refreshes the task and says so.
+- **Not in it yet:** pushed updates (it polls), the tab on a Data Sync page, and the link with Event Board Events. Those need
+  extension points in the app that are not in this fork yet.
+- **Only in the dev-test list:** `webPlugins` of `dev-test` lists it, `prod` does not, until it has been tried against ATAK and
+  WinTAK. **On a sync:** keep the URL in the `dev-test` string.
+- **Image build:** the plugin must pass the app's `eslint` and `vue-tsc` or the image build fails. It does.
 ---
 ## Notes for future syncs
 
