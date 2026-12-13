@@ -561,6 +561,57 @@ audit line. Apart from `app/plugin.ts`, upstream-owned files are untouched.
   the plugin repo, so the plugin must be merged there before the image is built.
 See [`../DEPLOYMENT_GUIDE.md`](../DEPLOYMENT_GUIDE.md#sar-travel-time-plugin-cloudtak-plugin-sar)
 for setup.
+### ExCheck relay (`/api/marti/excheck`)
+`api/stateless/routes/marti-excheck.ts`, `api/stateless/lib/excheck/{types,xml,progress,client}.ts`,
+`api/test/excheck.test.ts`, `api/test/marti-excheck.srv.test.ts`, `api/test/fixtures/excheck/`,
+`api/test/fixtures/get_schema.json`
+New files only, except the schema fixture and the docs. The relay serves TAK Server's ExCheck API
+(`/Marti/api/excheck`, the one the ExCheck plugins of ATAK and WinTAK use) as JSON, for the
+`cloudtak-plugin-excheck` plugin (not written yet). node-tak has no ExCheck client
+(dfpc-coe/node-tak#43), so `lib/excheck/client.ts` calls `TAKAPI.fetch` directly. Its methods are the ones such a
+client would have, so it can move into node-tak. Tracked in TAK-NZ/CloudTAK#319.
+- **Identity.** A request goes out on the signed-in user's TAK connection (their certificate), so what a user
+  sees follows their channels. `clientUid` is `profileUid(username)` and the callsign is the profile's; both are
+  set on the server and never read from the request. A checklist created through the relay carries the user as its
+  creator whatever the body says. Only users can call these routes, not Layer or Connection tokens. Responses
+  carry `Cache-Control: no-store`.
+- **Checklists.** `GET /marti/excheck/checklist` (details of the active ones), `POST` (create from a full
+  definition, or update an existing one), `GET /marti/excheck/checklist/:checklist`, `.../progress`
+  (`{uid, name, total, done, overdue, read}`), `DELETE` (stop), `PUT`, `GET` and `DELETE`
+  `.../task/:task`, and `PUT` and `DELETE` `.../mission/:mission` (link and unlink a Data Sync).
+- **Templates.** `GET /marti/excheck/template`, `POST` (full definition), `POST .../template/csv`, `GET` and `DELETE
+  .../template/:template`, `POST .../template/:template/start`, and `PUT` and `DELETE`
+  `.../template/:template/task/:task`.
+- **Model.** The JSON is the XML of the server's `com.bbn.marti.excheck.checklist` classes with the `checklist` and
+  `column` prefixes dropped (`columnName` is `name`, a task's `value` list is `values`). Statuses are the strings the
+  clients use: `Pending`, `Complete`, `Complete (late)`, `Late`. `xml.ts` writes elements in the server's
+  `propOrder`, escapes text, drops control characters and writes a blank value as a single space, as the server
+  does. A document that is cut off or is not XML is a 502. Input limits: 2000 tasks, 50 columns, 50 values per task,
+  2 MB of CSV.
+- **Answers.** TAK Server's answer is mapped and its body is never forwarded (it can be an HTML error page):
+  | TAK Server | Relay |
+  |---|---|
+  | 2xx | the parsed answer |
+  | 404 | 404 `<thing> was not found on the TAK Server` |
+  | 400 | 400 `The TAK Server did not accept <thing>` |
+  | 401, 403 | 403 `The TAK Server refused <thing>` |
+  | anything else, or an answer that cannot be read | 502 |
+- **Behaviour of the TAK Server that callers must allow for.** Read from the 5.7 source and the 5.9 build:
+  a task `PUT` replaces the whole task and the last write wins, so a client re-reads the task and sends it all back.
+  Stopping a checklist deletes its documents and subscriptions and keeps no archive, and a Data Sync it was linked to
+  keeps its entry. A checklist is registered with one Data Sync at a time: linking it to a second moves it. A template
+  that exists cannot be created again, and its name, description and columns cannot be changed in place, only its
+  tasks. Templates have no list endpoint: they are the contents of the `exchecktemplates` mission, which is what
+  `client.templates()` reads. Access to a checklist follows the user's channels.
+- **Progress.** `done` counts `Complete` and `Complete (late)`. A task is overdue when it is not done and is `Late`
+  or its `dueDTG` has passed. `dueRelativeTime` is not used: how the clients write it has not been checked against a
+  real client. The TAK Server answers a checklist with one lookup per task, so ask for progress when a board or list is
+  shown, not on a timer.
+- **Not verified.** The fixtures are built from the server source and bytecode. No ATAK or WinTAK request has been
+  captured yet.
+- **Schema fixture.** `api/test/fixtures/get_schema.json` gained the ExCheck routes (regenerated with
+  `UPDATE=1 StackName=test npx tsx --test --test-force-exit test/schema.srv.test.ts`; the diff is additions only).
+  **On sync:** re-run that and keep upstream's keys.
 ### Plugin API: `feature.add` and `feature.remove`
 `app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
 `PluginAPI.feature` had only the read side (`list`, `stream`). The SAR plugin turns its result

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<checklistTask>
+    <lineBreak>false</lineBreak>
+    <bgColor></bgColor>
+    <number>2</number>
+    <uid>b0000000-0000-4000-8000-000000000003</uid>
+    <value>Door-knock zone A</value>
+    <value>IC</value>
+    <value>T+00:30</value>
+    <status>Mystery</status>
+    <customStatus>On hold</customStatus>
+</checklistTask>

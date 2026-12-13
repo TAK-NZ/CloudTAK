@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<checklist>
+    <checklistDetails>
+        <name>Waimakariri cordon</name>
+        <uid>8d2f4c1e-7b0a-4f0e-9a52-0b1c4f6a1111</uid>
+        <description>Rakaia bridge &amp; Kaiapoi zones</description>
+        <startTime>2026-12-12T09:40:00.000Z</startTime>
+        <templateName>Cordon and Evacuation</templateName>
+        <creatorUid>ANDROID-CloudTAK-alex@example.nz</creatorUid>
+        <creatorCallsign>ALEX-IC</creatorCallsign>
+        <missions>
+            <mission>Op Kauri</mission>
+        </missions>
+    </checklistDetails>
+    <checklistColumns>
+        <checklistColumn>
+            <columnName>Task</columnName>
+            <columnType>ShortString</columnType>
+            <columnWidth>300</columnWidth>
+            <columnBgColor>#ffffff</columnBgColor>
+            <columnTextColor>#000000</columnTextColor>
+            <columnEditable>false</columnEditable>
+        </checklistColumn>
+        <checklistColumn>
+            <columnName>Owner</columnName>
+            <columnType>List</columnType>
+            <columnWidth>120</columnWidth>
+            <columnBgColor>#ffffff</columnBgColor>
+            <columnTextColor>#000000</columnTextColor>
+            <columnEditable>true</columnEditable>
+            <columnItems>Police</columnItems>
+            <columnItems>NZTA</columnItems>
+            <columnItems>IC</columnItems>
+        </checklistColumn>
+        <checklistColumn>
+            <columnName>Due</columnName>
+            <columnType>RelativeTime</columnType>
+            <columnWidth>80</columnWidth>
+            <columnBgColor>#ffffff</columnBgColor>
+            <columnTextColor>#000000</columnTextColor>
+            <columnEditable>true</columnEditable>
+        </checklistColumn>
+    </checklistColumns>
+    <checklistTasks>
+        <checklistTask>
+            <lineBreak>true</lineBreak>
+            <bgColor>#2c3e50</bgColor>
+            <number>0</number>
+            <uid>b0000000-0000-4000-8000-000000000001</uid>
+            <value>Phase 1: Cordon</value>
+            <value> </value>
+            <value> </value>
+            <lineBreakText>Phase 1: Cordon</lineBreakText>
+        </checklistTask>
+        <checklistTask>
+            <lineBreak>false</lineBreak>
+            <bgColor></bgColor>
+            <number>1</number>
+            <uid>b0000000-0000-4000-8000-000000000002</uid>
+            <value>Close Rakaia road bridge</value>
+            <value>Police</value>
+            <value>T+00:15</value>
+            <status>Complete</status>
+            <completeBy>SAM</completeBy>
+            <completeDTG>2026-12-12T09:52:10.000Z</completeDTG>
+            <notes>Cones &amp; tape placed &lt;both sides&gt;</notes>
+            <dueRelativeTime>T+00:15</dueRelativeTime>
+            <dueDTG>2026-12-12T09:55:00.000Z</dueDTG>
+        </checklistTask>
+        <checklistTask>
+            <lineBreak>false</lineBreak>
+            <bgColor></bgColor>
+            <number>2</number>
+            <uid>b0000000-0000-4000-8000-000000000003</uid>
+            <value>Door-knock zone A</value>
+            <value>IC</value>
+            <value>T+00:30</value>
+            <status>Pending</status>
+            <dueDTG>2026-12-12T10:10:00.000Z</dueDTG>
+        </checklistTask>
+        <checklistTask>
+            <lineBreak>false</lineBreak>
+            <bgColor></bgColor>
+            <number>3</number>
+            <uid>b0000000-0000-4000-8000-000000000004</uid>
+            <value>Register vulnerable residents</value>
+            <value>NZTA</value>
+            <value>T+00:45</value>
+            <status>Late</status>
+        </checklistTask>
+        <checklistTask>
+            <lineBreak>false</lineBreak>
+            <bgColor></bgColor>
+            <number>4</number>
+            <uid>b0000000-0000-4000-8000-000000000005</uid>
+            <value>Hand over to recovery</value>
+            <value>IC</value>
+            <value>T+02:00</value>
+            <status>Complete (late)</status>
+            <completeBy>ALEX-IC</completeBy>
+        </checklistTask>
+    </checklistTasks>
+</checklist>

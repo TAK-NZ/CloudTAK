@@ -1,0 +1,286 @@
+import Err from '@openaddresses/batch-error';
+import type { TAKAPI } from '@tak-ps/node-tak';
+import type { Checklist, ChecklistDetails, ChecklistTask, TemplateListItem } from './types.js';
+import { buildChecklist, buildTask, parseActive, parseChecklist, parseTask, ExCheckXMLError } from './xml.js';
+
+/** Role a checklist's mission gives users who join it without being invited */
+export type DefaultRole = 'MISSION_OWNER' | 'MISSION_SUBSCRIBER' | 'MISSION_READONLY_SUBSCRIBER';
+
+type RequestOptions = {
+    method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    query?: Record<string, string | undefined>;
+    body?: string;
+    contentType?: string;
+};
+
+/**
+ * What `TAKAPI.fetch(..., raw = true)` returns for a certificate login: a status, headers and body readers, but not
+ * the `ok` or `statusText` of a fetch Response
+ */
+type RawResponse = {
+    status: number;
+    text(): Promise<string>;
+};
+
+const BASE = '/Marti/api/excheck';
+
+/**
+ * Client for TAK Server's ExCheck API (`/Marti/api/excheck`), which is what the ExCheck plugins of
+ * ATAK and WinTAK talk to. It speaks the server's XML and returns the typed JSON model of `types.ts`.
+ *
+ * `clientUid` and `callsign` are the identity the TAK Server records for changes. Callers set them from the
+ * signed-in user's profile and never from the browser.
+ *
+ * node-tak has no ExCheck client yet (dfpc-coe/node-tak#43), so this uses `TAKAPI.fetch` directly. Its
+ * methods are the ones that client would have, so it can move there.
+ */
+export default class ExCheckClient {
+    api: TAKAPI;
+    clientUid: string;
+    callsign: string;
+
+    constructor(api: TAKAPI, identity: { clientUid: string; callsign: string }) {
+        this.api = api;
+        this.clientUid = identity.clientUid;
+        this.callsign = identity.callsign;
+    }
+
+    /** Turn a TAK Server failure into an error that does not carry the server's HTML error page */
+    static failure(status: number, what: string): Err {
+        if (status === 404) return new Err(404, null, `${what} was not found on the TAK Server`);
+        if (status === 400) return new Err(400, null, `The TAK Server did not accept ${what}`);
+        if (status === 401 || status === 403) return new Err(403, null, `The TAK Server refused ${what}`);
+        return new Err(502, null, `The TAK Server could not complete ${what}`);
+    }
+
+    async request(path: string, what: string, opts: RequestOptions = {}): Promise<{ status: number; body: string }> {
+        const url = new URL(`${BASE}${path}`, this.api.url);
+        url.searchParams.set('clientUid', this.clientUid);
+        for (const [key, value] of Object.entries(opts.query || {})) {
+            if (value !== undefined) url.searchParams.set(key, value);
+        }
+
+        const headers: Record<string, string> = {};
+        if (opts.contentType) headers['Content-Type'] = opts.contentType;
+
+        const res = await this.api.fetch(url, {
+            method: opts.method || 'GET',
+            headers,
+            body: opts.body,
+        }, true) as RawResponse;
+
+        const body = await res.text();
+        if (res.status < 200 || res.status >= 300) throw ExCheckClient.failure(res.status, what);
+        return { status: res.status, body };
+    }
+
+    /** Run a parser over a TAK Server answer, reporting what is unreadable as a bad gateway */
+    static parsed<T>(what: string, parse: () => T): T {
+        try {
+            return parse();
+        } catch (err) {
+            if (err instanceof ExCheckXMLError) throw new Err(502, null, `The TAK Server answered ${what} with something that could not be read`);
+            throw err;
+        }
+    }
+
+    // --- Checklists ---------------------------------------------------------------------------------
+
+    /** Checklists the user can see: details only, no columns or tasks */
+    async active(): Promise<Array<ChecklistDetails>> {
+        const res = await this.request('/checklist/active', 'the list of checklists');
+        return ExCheckClient.parsed('the list of checklists', () => parseActive(res.body));
+    }
+
+    async checklist(uid: string): Promise<Checklist> {
+        const res = await this.request(`/checklist/${encodeURIComponent(uid)}`, 'the checklist');
+        return ExCheckClient.parsed('the checklist', () => parseChecklist(res.body));
+    }
+
+    /** Start a checklist from a template. The TAK Server gives the checklist and each of its tasks a new UID */
+    async start(template: string, opts: { name: string; description: string; startTime: string; defaultRole?: DefaultRole }): Promise<Checklist> {
+        const res = await this.request(`/${encodeURIComponent(template)}/start`, 'the template', {
+            method: 'POST',
+            query: {
+                callsign: this.callsign,
+                name: opts.name,
+                description: opts.description,
+                startTime: opts.startTime,
+                defaultRole: opts.defaultRole,
+            },
+        });
+        return ExCheckClient.parsed('the new checklist', () => parseChecklist(res.body));
+    }
+
+    /**
+     * Create a checklist from a full definition, without a template. A checklist that already exists is
+     * updated instead: tasks are added, changed or removed to match
+     */
+    async create(checklist: Checklist, defaultRole?: DefaultRole): Promise<string> {
+        const res = await this.request('/checklist', 'the checklist', {
+            method: 'POST',
+            query: { defaultRole },
+            contentType: 'application/xml',
+            body: buildChecklist(checklist),
+        });
+        return res.body.trim();
+    }
+
+    /** Stop a checklist. The TAK Server deletes the checklist and its tasks, and keeps no archive */
+    async stop(uid: string): Promise<void> {
+        await this.request(`/${encodeURIComponent(uid)}/stop`, 'the checklist', { method: 'POST' });
+    }
+
+    /** Add or replace a task. The TAK Server keeps the whole task as sent, the last write wins */
+    async putTask(checklist: string, task: ChecklistTask): Promise<{ created: boolean }> {
+        const res = await this.request(`/checklist/${encodeURIComponent(checklist)}/task/${encodeURIComponent(task.uid)}`, 'the task', {
+            method: 'PUT',
+            contentType: 'application/xml',
+            body: buildTask(task),
+        });
+        return { created: res.status === 201 };
+    }
+
+    async task(checklist: string, uid: string): Promise<ChecklistTask> {
+        const res = await this.request(`/checklist/${encodeURIComponent(checklist)}/task/${encodeURIComponent(uid)}`, 'the task');
+        return ExCheckClient.parsed('the task', () => parseTask(res.body));
+    }
+
+    async deleteTask(checklist: string, uid: string): Promise<void> {
+        await this.request(`/checklist/${encodeURIComponent(checklist)}/task/${encodeURIComponent(uid)}`, 'the task', { method: 'DELETE' });
+    }
+
+    /**
+     * Link a checklist to a Data Sync. The TAK Server lists the checklist in the Data Sync and tells its subscribers
+     * when a task changes. A checklist is registered with one Data Sync at a time: linking it to a second moves it
+     */
+    async link(checklist: string, mission: string, password?: string): Promise<void> {
+        await this.request(`/checklist/${encodeURIComponent(checklist)}/mission/${encodeURIComponent(mission)}`, 'the checklist', {
+            method: 'PUT',
+            query: { password },
+        });
+    }
+
+    async unlink(checklist: string, mission: string): Promise<void> {
+        await this.request(`/checklist/${encodeURIComponent(checklist)}/mission/${encodeURIComponent(mission)}`, 'the checklist', { method: 'DELETE' });
+    }
+
+    // --- Templates ----------------------------------------------------------------------------------
+
+    /**
+     * Templates the user can see. TAK Server has no list endpoint for them: they are the contents of the
+     * `exchecktemplates` mission, which is what its own ExCheck page reads
+     */
+    async templates(): Promise<Array<TemplateListItem>> {
+        const url = new URL('/Marti/api/missions/exchecktemplates', this.api.url);
+        const res = await this.api.fetch(url, { method: 'GET' }, true) as RawResponse;
+        const text = await res.text();
+        if (res.status < 200 || res.status >= 300) throw ExCheckClient.failure(res.status, 'the list of templates');
+
+        let body: unknown;
+        try {
+            body = JSON.parse(text);
+        } catch {
+            throw new Err(502, null, 'The TAK Server answered the list of templates with something that could not be read');
+        }
+
+        return templateItems(body);
+    }
+
+    async template(uid: string): Promise<Checklist> {
+        const res = await this.request(`/template/${encodeURIComponent(uid)}`, 'the template');
+        return ExCheckClient.parsed('the template', () => parseChecklist(res.body));
+    }
+
+    /** Create a template from a full definition. A template that exists is refused by the TAK Server */
+    async createTemplate(template: Checklist): Promise<string> {
+        const res = await this.request('/template', 'the template', {
+            method: 'POST',
+            query: { callsign: this.callsign },
+            contentType: 'application/xml',
+            body: buildChecklist(template),
+        });
+        return res.body.trim();
+    }
+
+    /**
+     * Create a template from CSV: row 1 holds the column names, row 2 the format of each column and every
+     * row after it is a task. The TAK Server reads it, so a CSV it cannot read is refused here first
+     */
+    async createTemplateFromCSV(csv: string, opts: { name: string; description: string }): Promise<string> {
+        const rows = csv.replace(/\r/g, '').split('\n').filter((row, i) => i < 2 || row.length > 0);
+        if (rows.length < 3) throw new Err(400, null, 'A template CSV needs a row of column names, a row of column formats and at least one task');
+
+        const res = await this.request('/template', 'the template', {
+            method: 'POST',
+            query: { callsign: this.callsign, name: opts.name, description: opts.description },
+            contentType: 'text/csv',
+            body: csv,
+        });
+        return res.body.trim();
+    }
+
+    async deleteTemplate(uid: string): Promise<void> {
+        await this.request(`/template/${encodeURIComponent(uid)}`, 'the template', { method: 'DELETE' });
+    }
+
+    async putTemplateTask(template: string, task: ChecklistTask): Promise<{ created: boolean }> {
+        const res = await this.request(`/template/${encodeURIComponent(template)}/task/${encodeURIComponent(task.uid)}`, 'the template task', {
+            method: 'PUT',
+            contentType: 'application/xml',
+            body: buildTask(task),
+        });
+        return { created: res.status === 201 };
+    }
+
+    async deleteTemplateTask(template: string, uid: string): Promise<void> {
+        await this.request(`/template/${encodeURIComponent(template)}/task/${encodeURIComponent(uid)}`, 'the template task', { method: 'DELETE' });
+    }
+}
+
+type MissionContent = {
+    timestamp?: string;
+    creatorUid?: string;
+    data?: {
+        uid?: string;
+        name?: string;
+        keywords?: Array<string>;
+        submissionTime?: string;
+        submitter?: string;
+    };
+};
+
+/**
+ * Templates from the `exchecktemplates` mission. A template that was edited is stored again under the same UID,
+ * so the newest entry of each UID is the one that counts. Keywords hold the name, the description and the
+ * creator's callsign, in that order.
+ */
+export function templateItems(body: unknown): Array<TemplateListItem> {
+    const missions = (body as { data?: Array<{ contents?: Array<MissionContent> }> } | null)?.data;
+    const contents = Array.isArray(missions) ? (missions[0]?.contents || []) : [];
+
+    const byUid = new Map<string, TemplateListItem & { at: number }>();
+    for (const content of contents) {
+        const data = content.data;
+        if (!data || !data.uid) continue;
+
+        const keywords = Array.isArray(data.keywords) ? data.keywords : [];
+        const created = data.submissionTime || content.timestamp || '';
+        const at = Date.parse(created);
+        const known = byUid.get(data.uid);
+        if (known && !(Number.isNaN(at) ? false : at >= known.at)) continue;
+
+        byUid.set(data.uid, {
+            uid: data.uid,
+            name: keywords[0] || data.name || data.uid,
+            description: keywords[1] || '',
+            creator: keywords[2] || data.submitter || content.creatorUid || '',
+            created,
+            at: Number.isNaN(at) ? 0 : at,
+        });
+    }
+
+    return Array.from(byUid.values())
+        .sort((a, b) => b.at - a.at)
+        .map(({ at: _at, ...item }) => item);
+}
