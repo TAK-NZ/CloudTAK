@@ -160,3 +160,6 @@ data/*.pmtiles
 data/*.mbtiles
 data/*.tif
 data/*.laz
+
+# A downloaded ATAK plugin APK dropped at the repository root was committed once by accident
+/*.apk
