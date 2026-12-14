@@ -76,8 +76,9 @@
                                             <span
                                                 v-else
                                                 class='subheader'
-                                                v-text='lease.expiration'
-                                            />
+                                            >
+                                                <Time :date='lease.expiration' />
+                                            </span>
                                         </template>
                                         <template v-else>
                                             <span v-text='lease[h.name]' />
@@ -112,6 +113,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../../util/Time.vue';
 import { ref, watch, onMounted } from 'vue';
 import { server } from '../../../../src/std.ts';
 import type { VideoLease, VideoLeaseList } from '../../../../src/types.ts';

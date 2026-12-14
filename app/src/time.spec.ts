@@ -62,6 +62,19 @@ describe('formatTime', () => {
         expect(formatTime(Date.UTC(2026, 11, 13, 14, 0), { ...options, timeZone: 'Pacific/Auckland', style: 'date' })).toBe('2026-12-14');
     });
 
+    it('shows the creation time of a Data Sync in the zone of the setting: 06:03 UTC is 19:03 in Auckland', () => {
+        // The Data Sync page used to cut this string and add " UTC", whatever the setting said
+        const created = '2026-12-10T06:03:41.123Z';
+        expect(formatTime(created, { timeZone: 'UTC', clock: '24 Hour' })).toBe('2026-12-10 06:03 UTC');
+        expect(formatTime(created, { timeZone: 'Pacific/Auckland', clock: '24 Hour' })).toMatch(/^2026-12-10 19:03 (NZDT|GMT\+13)$/);
+    });
+
+    it('reads the date a certificate gives, which is not ISO', () => {
+        const options = { timeZone: 'UTC', clock: '24 Hour' as const };
+        expect(formatTime('Dec 10 06:03:00 2026 GMT', options)).toBe('2026-12-10 06:03 UTC');
+        expect(formatTime('Dec 10 06:03:00 2026 GMT', { ...options, style: 'date' })).toBe('2026-12-10');
+    });
+
     it('iso is UTC with a Z, whatever the zone', () => {
         expect(formatTime(MOMENT, { style: 'iso', timeZone: 'Pacific/Auckland' })).toBe('2026-12-13T08:24:28.510Z');
     });

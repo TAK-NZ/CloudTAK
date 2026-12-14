@@ -134,10 +134,9 @@
                                         >
                                             <template v-if='user.last_login'>
                                                 <div v-text='timeDiff(user.last_login)' />
-                                                <div
-                                                    class='subheader'
-                                                    v-text='user.last_login'
-                                                />
+                                                <div class='subheader'>
+                                                    <Time :date='user.last_login' />
+                                                </div>
                                             </template>
                                             <div
                                                 v-else
@@ -172,6 +171,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../util/Time.vue';
 import { ref, computed, watch, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { server, stdclick } from '../../std.ts';

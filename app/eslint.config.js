@@ -6,7 +6,7 @@ import ts from 'typescript-eslint';
 const timeMessage = 'Show a time with formatTime (src/time.ts), useFormatTime or the Time component, so that it follows the time zone and clock settings and names the zone.';
 const timeSyntax = [
     {
-        selector: "CallExpression[callee.property.name=/^toLocale(Date|Time)String$/]",
+        selector: "CallExpression[callee.property.name=/^(toLocale(Date|Time)String|toUTCString|toDateString|toTimeString)$/]",
         message: timeMessage
     },
     {

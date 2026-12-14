@@ -41,7 +41,7 @@
                                         <span v-text='pkg.name' />
                                     </div>
                                     <div class='col-12 subheader'>
-                                        <span v-text='pkg.created' /> - <span v-text='pkg.username || ""' />
+                                        <Time :date='pkg.created' /> - <span v-text='pkg.username || ""' />
                                     </div>
                                 </div>
                                 <div class='ms-auto d-flex align-items-center gap-1'>
@@ -69,6 +69,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../../util/Time.vue';
 import { ref, onMounted, watch } from 'vue';
 import { server, stdurl, downloadUrl } from '../../../std.ts';
 import type { PackageList } from '../../../types.ts';

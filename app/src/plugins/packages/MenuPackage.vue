@@ -78,7 +78,14 @@
                                             class='cursor-pointer text-sm text-white-50'
                                             @click='relative = !relative'
                                         >
-                                            Created {{ relative ? timeDiff(pkg.created) : pkg.created }}
+                                            Created
+                                            <template v-if='relative'>
+                                                {{ timeDiff(pkg.created) }}
+                                            </template>
+                                            <Time
+                                                v-else
+                                                :date='pkg.created'
+                                            />
                                         </span>
                                     </div>
                                 </div>
@@ -188,6 +195,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../../components/util/Time.vue';
 import { formatWithSettings } from '../../utils/time-settings.ts';
 import { ref, computed, watch, onMounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
