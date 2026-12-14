@@ -1989,7 +1989,7 @@ same ones. It adds no dependency to `app/package.json`.
 `api/common/enums.ts`, `api/common/types.ts`, `api/common/defaults.ts`, `api/stateless/lib/control/profile.ts`,
 `api/stateless/lib/control/user.ts`, `api/stateless/routes/profile.ts`, `api/stateless/routes/config.ts`,
 `app/src/plugins/settings/MenuSettingsDisplay.vue`, `app/src/components/Admin/AdminConfig/ConfigDisplay.vue`,
-`api/derived-types.d.ts`, `app/plugin.ts`
+`api/derived-types.d.ts`, `app/plugin.ts`, `app/src/time-zone-countries.ts`, `scripts/generate-time-zone-countries.mjs`
 CloudTAK showed times in many formats and mostly without a time zone. This is the first stage of one formatter for all of them,
 and the settings it reads. It changes no screen that shows a time yet: the screens move over in later stages.
 - **`formatTime(input, { style, timeZone, clock })` in `app/src/time.ts`** is the one place that turns a moment into text. Styles:
@@ -1997,6 +1997,14 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
   `relative` (`timediff.ts`) and `iso` (UTC, with a `Z`). `formatTimeTitle` adds the same moment in UTC for a tooltip. It reads
   no setting itself. `components/util/Time.vue` and `utils/time-settings.ts` (`useTimeSettings`, which follows the profile stored
   on the device) bind it to the settings.
+- **Zone names (`NZDT`, `CST`) do not depend on the device's language.** A browser has the short name of a zone only in the
+  languages of the country that uses it (`en-NZ` knows `NZDT`, `en-US` knows `CST` for Chicago) and writes `GMT+13` in the others.
+  Chrome also ignores the language list in its settings: `Intl`'s default locale is the display language, `en-GB` for English
+  (New Zealand), which has no name for Auckland. `zoneLabel` therefore asks for the name in `en-<country of the zone>`, with the
+  country from `app/src/time-zone-countries.ts`, then in the device's language, then the offset. A zone that no country uses
+  with a short name (Dhaka, Havana) shows `GMT+6`. `time-zone-countries.ts` is generated from the tz database's `zone.tab` by
+  `node scripts/generate-time-zone-countries.mjs`; run it again when the zone list changes (a test fails when the browser lists
+  a zone the table lacks). It follows into the plugins through `api.time`.
 - **Two settings, `display::time_zone` and `display::clock`.** Time zone: `Device Default`, `UTC` or a named zone such as
   `Pacific/Auckland`. Clock: `Device Default`, `12 Hour` or `24 Hour`. No database change: the profile settings are key and value
   rows (`profile_settings`), and the organisation default is a key in the `settings` table, as for the other `display::*` keys.
