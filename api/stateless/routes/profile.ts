@@ -7,6 +7,7 @@ import type ConfigStateless from '../config.js';
 import { sql } from 'drizzle-orm';
 import ProfileControl from '../lib/control/profile.js';
 import { isCoordinateMode } from '../../common/coordinate-systems.js';
+import { isTimeZone } from '../../common/time-zone.js';
 
 type ProfilePatchBodyType = Static<typeof ProfilePatchBody>;
 type ProfilePatchValue = ProfilePatchBodyType[keyof ProfilePatchBodyType];
@@ -48,6 +49,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             // reaching here means either an out-of-date client or a direct API call.
             if (profileBody.display_coordinate !== undefined && !isCoordinateMode(profileBody.display_coordinate)) {
                 throw new Err(400, null, `Unknown coordinate format: ${profileBody.display_coordinate}`);
+            }
+            if (profileBody.display_time_zone !== undefined && !isTimeZone(profileBody.display_time_zone)) {
+                throw new Err(400, null, `Unknown time zone: ${profileBody.display_time_zone}`);
             }
             const locked = await profileControl.lockedFields(user.email);
 

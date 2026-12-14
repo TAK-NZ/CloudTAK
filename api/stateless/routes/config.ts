@@ -6,6 +6,7 @@ import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import { FullConfig } from '../../common/types.js';
 import { CoordinateSystem, coordinateSystems, isCoordinateMode } from '../../common/coordinate-systems.js';
+import { isTimeZone } from '../../common/time-zone.js';
 import { PublicConfigKeys, UserConfigKeys, GeofenceConfigKeys } from '../../common/defaults.js';
 import { Basemap_Type } from '../../common/enums.js';
 import { vpcAddresses } from '../lib/aws/lambda.js';
@@ -68,6 +69,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 }
             }
 
+            const timeZone = req.body['display::time_zone'];
+            if (timeZone !== undefined && !isTimeZone(timeZone)) {
+                throw new Err(400, null, `Unknown time zone: ${timeZone}`);
+            }
             const coordinate = req.body['display::coordinate'];
             if (coordinate !== undefined && !isCoordinateMode(coordinate)) {
                 throw new Err(400, null, `Unknown coordinate format: ${coordinate}`);
