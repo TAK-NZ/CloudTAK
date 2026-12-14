@@ -15,7 +15,7 @@ describe('Time', () => {
         settings.timeZone = ref('Pacific/Auckland');
         settings.clock = ref('24 Hour');
         const wrapper = mount(Time, { props: { date: MOMENT } });
-        expect(wrapper.text()).toMatch(/^2026-12-13 21:24 (NZDT|GMT\+13)$/);
+        expect(wrapper.text()).toMatch(/^2026-12-13 21:24 NZDT$/);
         expect(wrapper.attributes('title')).toMatch(/\(2026-12-13 08:24 UTC\)$/);
         expect(wrapper.attributes('datetime')).toBe(MOMENT);
     });

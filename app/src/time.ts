@@ -18,6 +18,7 @@
  * `useTimeSettings` do that), which keeps it plain and testable.
  */
 import timediff from './timediff.ts';
+import { TIME_ZONE_COUNTRIES } from './time-zone-countries.ts';
 
 export type TimeStyle = 'full' | 'short' | 'date' | 'day' | 'time' | 'relative' | 'iso';
 export type TimeInput = string | number | Date;
@@ -110,18 +111,36 @@ function parts(date: Date, zone: string | undefined, twelve: boolean): Parts {
     };
 }
 
-/** `NZDT`, `PST`, `UTC`, or `GMT+13` where the browser has no abbreviation for the zone */
+/** The name of a zone in a language, `NZDT` or `GMT+13`: what the browser has for that zone in that language */
+function zoneName(date: Date, zone: string | undefined, locale: string | undefined): string | undefined {
+    try {
+        return new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: 'short' })
+            .formatToParts(date)
+            .find((part) => part.type === 'timeZoneName')?.value;
+    } catch {
+        return undefined;
+    }
+}
+/** `GMT+13`, `UTC-3:30`: the offset the browser writes where it has no name for a zone. `GMT` and `UTC` alone are names */
+const OFFSET_NAME = /^(GMT|UTC)[+\-\u2212]\d/;
+/**
+ * `NZDT`, `PST`, `UTC`, or `GMT+13` where no name is in use for the zone.
+ *
+ * A browser only has the short name of a zone in the languages of the country that uses it (`NZDT` in `en-NZ`,
+ * `CST` for Chicago in `en-US`, `IST` for Kolkata in `en-IN`) and gives an offset in the others, so the device's
+ * language decides what a person sees. The name is asked for in English as written in the zone's own country
+ * (`TIME_ZONE_COUNTRIES`), which is the same on every device. A zone with no name there, or one that is not
+ * in the table, takes what the device's own language has, and last the offset.
+ */
 export function zoneLabel(input: TimeInput, timeZone?: string): string {
     const date = toDate(input);
     if (!date) return '';
     const zone = intlZone(timeZone);
-    // The name of the zone is the device's own (`NZDT` in New Zealand), which falls back to `GMT+13` where it has none
-    const label = new Intl.DateTimeFormat(undefined, { timeZone: zone, timeZoneName: 'short' })
-        .formatToParts(date)
-        .find((part) => part.type === 'timeZoneName')?.value;
-    return label || zone || 'UTC';
+    const country = TIME_ZONE_COUNTRIES[zone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone];
+    const local = country ? zoneName(date, zone, `en-${country}`) : undefined;
+    if (local && !OFFSET_NAME.test(local)) return local;
+    return zoneName(date, zone, undefined) || local || zone || 'UTC';
 }
-
 function clockText(p: Parts, twelve: boolean): string {
     return twelve ? `${p.hour}:${p.minute} ${p.period}` : `${p.hour}:${p.minute}`;
 }

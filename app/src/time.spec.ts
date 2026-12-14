@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TIME_ZONE_COUNTRIES } from './time-zone-countries.ts';
 import { formatTime, formatTimeTitle, isTimeZone, timeZoneOptions, withoutUnchangedTimeSettings, zoneLabel } from './time.ts';
 
 // 13 December 2026, 08:24:28 UTC, which is 21:24 in Auckland (NZDT, UTC+13) and 00:24 in Los Angeles
@@ -13,7 +14,7 @@ describe('formatTime', () => {
 
     it('shows the full time with the year first and the zone named, on a 24 hour clock', () => {
         expect(formatTime(MOMENT, { timeZone: 'UTC', clock: '24 Hour' })).toBe('2026-12-13 08:24 UTC');
-        expect(formatTime(MOMENT, { timeZone: 'Pacific/Auckland', clock: '24 Hour' })).toMatch(/^2026-12-13 21:24 (NZDT|GMT\+13)$/);
+        expect(formatTime(MOMENT, { timeZone: 'Pacific/Auckland', clock: '24 Hour' })).toBe("2026-12-13 21:24 NZDT");
     });
 
     it('shows a 12 hour clock with AM or PM, and the day changes with the zone', () => {
@@ -66,7 +67,7 @@ describe('formatTime', () => {
         // The Data Sync page used to cut this string and add " UTC", whatever the setting said
         const created = '2026-12-10T06:03:41.123Z';
         expect(formatTime(created, { timeZone: 'UTC', clock: '24 Hour' })).toBe('2026-12-10 06:03 UTC');
-        expect(formatTime(created, { timeZone: 'Pacific/Auckland', clock: '24 Hour' })).toMatch(/^2026-12-10 19:03 (NZDT|GMT\+13)$/);
+        expect(formatTime(created, { timeZone: 'Pacific/Auckland', clock: '24 Hour' })).toMatch(/^2026-12-10 19:03 NZDT$/);
     });
 
     it('reads the date a certificate gives, which is not ISO', () => {
@@ -97,7 +98,7 @@ describe('formatTime', () => {
 
 describe('formatTimeTitle', () => {
     it('adds the same moment in UTC when the zone shown is not UTC', () => {
-        expect(formatTimeTitle(MOMENT, { timeZone: 'Pacific/Auckland', clock: '24 Hour' })).toMatch(/^2026-12-13 21:24 (NZDT|GMT\+13) \(2026-12-13 08:24 UTC\)$/);
+        expect(formatTimeTitle(MOMENT, { timeZone: 'Pacific/Auckland', clock: '24 Hour' })).toMatch(/^2026-12-13 21:24 NZDT \(2026-12-13 08:24 UTC\)$/);
         expect(formatTimeTitle(MOMENT, { timeZone: 'UTC', clock: '24 Hour' })).toBe('2026-12-13 08:24 UTC');
     });
 });
@@ -119,7 +120,7 @@ describe('zones', () => {
 
     it('labels UTC, and gives something for any other zone', () => {
         expect(zoneLabel(MOMENT, 'UTC')).toBe('UTC');
-        expect(zoneLabel(MOMENT, 'Pacific/Auckland')).toMatch(/NZDT|GMT\+13/);
+        expect(zoneLabel(MOMENT, 'Pacific/Auckland')).toBe('NZDT');
         expect(zoneLabel('not a date', 'UTC')).toBe('');
     });
 });
@@ -139,5 +140,37 @@ describe('withoutUnchangedTimeSettings', () => {
     it('does not change the profile it is given', () => {
         withoutUnchangedTimeSettings(page, 'display_stale');
         expect(page.display_time_zone).toBe('Pacific/Auckland');
+    });
+});
+describe('zoneLabel', () => {
+    const SUMMER = Date.UTC(2026, 11, 13, 8, 0, 0);
+    const WINTER = Date.UTC(2026, 6, 13, 8, 0, 0);
+    // Whatever the language of the device (the tests run in en-US, which has no name for Auckland), a zone has the name of its own country
+    it.each([
+        ['Pacific/Auckland', 'NZDT', 'NZST'],
+        ['Pacific/Chatham', 'CHADT', 'CHAST'],
+        ['Australia/Sydney', 'AEDT', 'AEST'],
+        ['Australia/Perth', 'AWST', 'AWST'],
+        ['America/Chicago', 'CST', 'CDT'],
+        ['Europe/Paris', 'CET', 'CEST'],
+        ['Asia/Kolkata', 'IST', 'IST'],
+        ['Asia/Calcutta', 'IST', 'IST'],
+        ['UTC', 'UTC', 'UTC']
+    ])('names %s %s in December and %s in July', (zone, summer, winter) => {
+        expect(zoneLabel(SUMMER, zone)).toBe(summer);
+        expect(zoneLabel(WINTER, zone)).toBe(winter);
+    });
+    it('gives the offset for a zone that has no name in use', () => {
+        expect(zoneLabel(SUMMER, 'Asia/Dhaka')).toBe('GMT+6');
+        expect(zoneLabel(SUMMER, 'America/Havana')).toBe('GMT-5');
+    });
+    it('labels the zone of the device as it does when the setting names that zone', () => {
+        const device = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+        expect(zoneLabel(SUMMER, 'Device Default')).toBe(zoneLabel(SUMMER, device));
+        expect(zoneLabel(WINTER)).toBe(zoneLabel(WINTER, device));
+    });
+    it('knows the country of every zone the browser lists, so the table is not out of date', () => {
+        const unknown = Intl.supportedValuesOf('timeZone').filter((zone) => zone !== 'UTC' && !TIME_ZONE_COUNTRIES[zone]);
+        expect(unknown).toEqual([]);
     });
 });
