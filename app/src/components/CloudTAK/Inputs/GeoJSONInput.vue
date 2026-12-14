@@ -64,6 +64,7 @@
 </template>
 
 <script setup lang='ts'>
+import { formatWithSettings } from '../../../utils/time-settings.ts';
 import { ref } from 'vue';
 import {
     TablerLoading,
@@ -130,7 +131,7 @@ async function parseGeoJSON(file: File) {
             // TODO Ideally CloudTAK in the future will use CoTs natively so we will
             // Remove this To_GeoJSON conversion
 
-            const name = file.name ? file.name.replace(/\..*$/, '') : new Date().toISOString().replace(/T.*/, '') + ' Import';
+            const name = file.name ? file.name.replace(/\..*$/, '') : formatWithSettings(Date.now(), 'date') + ' Import';
 
             for (const feat of fc.features) {
                 try {
