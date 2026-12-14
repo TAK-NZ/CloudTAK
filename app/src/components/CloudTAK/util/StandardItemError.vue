@@ -15,7 +15,10 @@
             <div class='flex-grow-1 overflow-hidden'>
                 <div class='d-flex align-items-center gap-2'>
                     <span class='fw-semibold text-truncate flex-grow-1'>{{ err.username }}</span>
-                    <span class='text-muted small flex-shrink-0'>{{ new Date(err.created).toLocaleString() }}</span>
+                    <span class='text-muted small flex-shrink-0'><Time
+                        :date='err.created'
+                        format='short'
+                    /></span>
                 </div>
                 <div
                     class='text-truncate small'
@@ -35,6 +38,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../../util/Time.vue';
 import StandardItem from './StandardItem.vue';
 import { IconAlertTriangle } from '@tabler/icons-vue';
 import type { ErrorReport } from '../../../types.ts';

@@ -373,6 +373,7 @@
 </template>
 
 <script setup lang='ts'>
+import { formatWithSettings } from '../../../utils/time-settings.ts';
 import { ref, watch, onMounted, nextTick } from 'vue';
 import {
     IconArrowDown,
@@ -583,12 +584,7 @@ function formatTime(iso: string | undefined): string {
         return timeDiff(iso);
     }
 
-    const month = d.toLocaleString('en-US', { month: 'short' });
-    const day = d.getDate();
-    const hour = String(d.getHours()).padStart(2, '0');
-    const minute = String(d.getMinutes()).padStart(2, '0');
-
-    return `${month} ${day}, ${hour}:${minute}`;
+    return formatWithSettings(d, 'short');
 }
 
 defineExpose({ scrollToBottom });

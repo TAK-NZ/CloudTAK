@@ -90,7 +90,10 @@
                                     Created
                                 </div>
                                 <div class='datagrid-content'>
-                                    {{ new Date(err.created).toLocaleString() }}
+                                    <Time
+                                        :date='err.created'
+                                        format='short'
+                                    />
                                 </div>
                             </div>
                         </div>
@@ -153,6 +156,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../util/Time.vue';
 import { ref, watch, onMounted } from 'vue';
 import { server } from '../../std.ts';
 import type { ErrorReportList } from '../../types.ts';

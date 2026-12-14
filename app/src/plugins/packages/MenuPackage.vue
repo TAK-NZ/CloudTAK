@@ -188,6 +188,7 @@
 </template>
 
 <script setup lang='ts'>
+import { formatWithSettings } from '../../utils/time-settings.ts';
 import { ref, computed, watch, onMounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import type { Server, Package, Feature } from '../../types.ts';
@@ -321,11 +322,11 @@ function formatBytes(bytes: number): string {
 function formatDateValue(value: number | string): string {
     if (typeof value === 'number') {
         const date = new Date(value);
-        return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+        return Number.isNaN(date.getTime()) ? String(value) : formatWithSettings(date, 'full');
     }
 
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+    return Number.isNaN(date.getTime()) ? value : formatWithSettings(date, 'full');
 }
 
 function normalizeDateValue(value: number | string): number | string {

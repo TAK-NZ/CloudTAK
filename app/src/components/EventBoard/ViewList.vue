@@ -93,7 +93,7 @@
                     <td>
                         <span
                             class='text-muted'
-                            v-text='new Date(row.placement.event.created).toLocaleString()'
+                            v-text='fmt(row.placement.event.created, "short")'
                         />
                     </td>
                     <td @click.stop>
@@ -138,6 +138,7 @@
 </template>
 
 <script setup lang='ts'>
+import { useFormatTime } from '../../utils/time-settings.ts';
 /**
  * ViewList - spreadsheet rendering of an Event Board: every placed Event is a
  * row, ordered by its progression through the Board (Column order, then
@@ -301,6 +302,7 @@ async function removeEvent(column: BoardColumn, placement: CoreEntityBoardEvent)
         emit('error', err instanceof Error ? err : new Error(String(err)));
     }
 }
+const fmt = useFormatTime();
 </script>
 
 <style>

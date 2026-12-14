@@ -35,7 +35,7 @@
                 />
                 <span
                     class='small text-secondary ms-auto flex-shrink-0'
-                    :title='new Date(entry.occurred).toLocaleString()'
+                    :title='fmt(entry.occurred)'
                 >
                     <span v-text='time' />
                     <span
@@ -125,6 +125,8 @@
 </template>
 
 <script setup lang='ts'>
+import { useFormatTime } from '../../../utils/time-settings.ts';
+import { formatWithSettings } from '../../../utils/time-settings.ts';
 /** PropertyCoreEntityTimelineEntry - one dated row of a Core Event's Timeline */
 import { ref, computed, watch, nextTick } from 'vue';
 import { TablerMarkdown, TablerIconButton, TablerDelete } from '@tak-ps/vue-tabler';
@@ -177,12 +179,13 @@ const rendered = computed(() => textToMarkdown(props.entry.body));
 
 const edited = computed(() => new Date(props.entry.updated).getTime() > new Date(props.entry.created).getTime());
 
-const time = computed(() => new Date(props.entry.occurred).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+const time = computed(() => formatWithSettings(props.entry.occurred, 'time'));
 
 function save(): void {
     if (!draft.value.trim()) return;
     emit('save', draft.value);
 }
+const fmt = useFormatTime();
 </script>
 
 <style scoped>

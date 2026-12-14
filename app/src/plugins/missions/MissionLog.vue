@@ -112,6 +112,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatWithSettings } from '../../utils/time-settings.ts';
 import { ref, computed } from 'vue';
 import type { DBSubscriptionLog } from '../../database.ts';
 import Subscription from '../../base/subscription.ts';
@@ -169,10 +170,7 @@ function formatDtg(dtg?: string) {
         return dtg;
     }
 
-    return parsed.toLocaleString(undefined, {
-        dateStyle: 'medium',
-        timeStyle: 'short'
-    });
+    return formatWithSettings(parsed, 'full');
 }
 
 async function markAsRead() {

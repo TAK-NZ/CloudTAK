@@ -5,7 +5,7 @@
             background-color='rgba(47, 179, 68, 0.15)'
             border-color='rgba(47, 179, 68, 0.4)'
             text-color='#2fb344'
-            :title='`Started ${new Date(started).toLocaleString()}`'
+            :title='`Started ${fmt(started)}`'
         >
             Active &middot; {{ elapsed }}
         </TablerBadge>
@@ -14,7 +14,7 @@
             background-color='rgba(107, 121, 144, 0.15)'
             border-color='rgba(107, 121, 144, 0.4)'
             text-color='#6b7990'
-            :title='`Ended ${new Date(ended || started).toLocaleString()}`'
+            :title='`Ended ${fmt(ended || started)}`'
         >
             Ended &middot; {{ timediff(ended || started) }}
         </TablerBadge>
@@ -31,6 +31,7 @@
 </template>
 
 <script setup lang='ts'>
+import { useFormatTime } from '../../../utils/time-settings.ts';
 /** PropertyCoreEntityStatus - the at-a-glance state of a Core Event: active or ended with its age, and its priority */
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { TablerBadge } from '@tak-ps/vue-tabler';
@@ -68,4 +69,5 @@ const elapsed = computed(() => {
     if (hours < 24) return `${hours}h`;
     return hours % 24 ? `${days}d ${hours % 24}h` : `${days}d`;
 });
+const fmt = useFormatTime();
 </script>

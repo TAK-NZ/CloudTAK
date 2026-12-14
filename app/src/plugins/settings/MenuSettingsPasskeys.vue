@@ -64,11 +64,21 @@
                         </div>
                         <div class='col-12'>
                             <label class='form-label'>Created</label>
-                            <div v-text='new Date(selected.created).toLocaleString()' />
+                            <div>
+                                <Time :date='selected.created' />
+                            </div>
                         </div>
                         <div class='col-12'>
                             <label class='form-label'>Last Used</label>
-                            <div v-text='selected.last_used ? new Date(selected.last_used).toLocaleString() : "Never"' />
+                            <div>
+                                <Time
+                                    v-if='selected.last_used'
+                                    :date='selected.last_used'
+                                />
+                                <template v-else>
+                                    Never
+                                </template>
+                            </div>
                         </div>
                     </div>
                 </template>
@@ -88,9 +98,15 @@
                                     {{ p.name || 'Unnamed Passkey' }}
                                 </div>
                                 <div class='text-muted small'>
-                                    Created {{ new Date(p.created).toLocaleDateString() }}
+                                    Created <Time
+                                        :date='p.created'
+                                        format='date'
+                                    />
                                     <template v-if='p.last_used'>
-                                        &middot; Last used {{ new Date(p.last_used).toLocaleDateString() }}
+                                        &middot; Last used <Time
+                                            :date='p.last_used'
+                                            format='date'
+                                        />
                                     </template>
                                 </div>
                             </div>
@@ -103,6 +119,7 @@
 </template>
 
 <script setup lang="ts">
+import Time from '../../components/util/Time.vue';
 import { ref, onMounted } from 'vue';
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';

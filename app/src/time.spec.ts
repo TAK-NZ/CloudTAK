@@ -50,6 +50,18 @@ describe('formatTime', () => {
         expect(formatTime(earlier, { style: 'short', timeZone: 'UTC', clock: '24 Hour' })).toBe('12 Dec 20:00');
     });
 
+    it('date, time and day give one part of the moment', () => {
+        const options = { timeZone: 'UTC', clock: '24 Hour' as const };
+        expect(formatTime(MOMENT, { ...options, style: 'date' })).toBe('2026-12-13');
+        expect(formatTime(MOMENT, { ...options, style: 'time' })).toBe('08:24');
+        expect(formatTime(MOMENT, { ...options, style: 'time', clock: '12 Hour' })).toBe('8:24 AM');
+        expect(formatTime(MOMENT, { ...options, style: 'day' })).toBe('13 Dec');
+        expect(formatTime(Date.UTC(2025, 5, 2, 18, 5), { ...options, style: 'day' })).toBe('2 Jun 2025');
+        // The day is the day in the zone: 21:24 on the 13th in Auckland, 00:24 on the 13th in Los Angeles
+        expect(formatTime(MOMENT, { ...options, timeZone: 'Pacific/Auckland', style: 'date' })).toBe('2026-12-13');
+        expect(formatTime(Date.UTC(2026, 11, 13, 14, 0), { ...options, timeZone: 'Pacific/Auckland', style: 'date' })).toBe('2026-12-14');
+    });
+
     it('iso is UTC with a Z, whatever the zone', () => {
         expect(formatTime(MOMENT, { style: 'iso', timeZone: 'Pacific/Auckland' })).toBe('2026-12-13T08:24:28.510Z');
     });

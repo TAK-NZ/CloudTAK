@@ -20,7 +20,10 @@
                     {{ session.device_type }}
                 </div>
                 <div class='text-muted small text-truncate'>
-                    {{ session.ip }} &middot; {{ new Date(session.created).toLocaleString() }}
+                    {{ session.ip }} &middot; <Time
+                        :date='session.created'
+                        format='short'
+                    />
                 </div>
             </div>
             <TablerIconButton
@@ -38,6 +41,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../../util/Time.vue';
 import { computed } from 'vue';
 import StandardItem from './StandardItem.vue';
 import StatusDot from '../../util/StatusDot.vue';

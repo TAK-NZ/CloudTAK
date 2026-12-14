@@ -17,7 +17,7 @@
                 class='text-secondary small flex-shrink-0 cursor-pointer user-select-none'
                 title='Toggle relative & absolute time'
                 @click='relative = !relative'
-                v-text='relative ? timediff(props.creator.time) : new Date(props.creator.time).toLocaleString()'
+                v-text='relative ? timediff(props.creator.time) : fmt(props.creator.time)'
             />
         </div>
 
@@ -39,6 +39,7 @@
 </template>
 
 <script setup lang='ts'>
+import { useFormatTime } from '../../../utils/time-settings.ts';
 import { ref, computed, onMounted } from 'vue';
 import timediff from '../../../timediff.ts';
 import ContactManager from '../../../base/contact.ts';
@@ -71,4 +72,5 @@ const effectiveContact = computed((): Contact => {
 onMounted(async () => {
     contact.value = await ContactManager.from(props.creator.uid);
 });
+const fmt = useFormatTime();
 </script>

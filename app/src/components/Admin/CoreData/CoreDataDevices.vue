@@ -203,7 +203,10 @@
                                     Created
                                 </div>
                                 <div class='datagrid-content'>
-                                    {{ new Date(device.created).toLocaleString() }}
+                                    <Time
+                                        :date='device.created'
+                                        format='short'
+                                    />
                                 </div>
                             </div>
                             <div class='datagrid-item'>
@@ -211,7 +214,10 @@
                                     Updated
                                 </div>
                                 <div class='datagrid-content'>
-                                    {{ new Date(device.updated).toLocaleString() }}
+                                    <Time
+                                        :date='device.updated'
+                                        format='short'
+                                    />
                                 </div>
                             </div>
                             <div class='datagrid-item'>
@@ -272,6 +278,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../../util/Time.vue';
 import { ref, computed, watch, onMounted } from 'vue';
 import { server } from '../../../std.ts';
 import type { CoreDeviceList } from '../../../types.ts';

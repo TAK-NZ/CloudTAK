@@ -159,6 +159,7 @@
 </template>
 
 <script setup lang='ts'>
+import { formatWithSettings } from '../../utils/time-settings.ts';
 import { ref, computed, watch, nextTick, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
@@ -268,13 +269,14 @@ onUnmounted(() => {
 function spanLabel(span: FeatureHistory_Span): string {
     const first = new Date(span.first);
     const last = new Date(span.last);
-    const time = (date: Date) => date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    const time = (date: Date) => formatWithSettings(date, 'time');
 
-    if (first.toDateString() === last.toDateString()) {
-        return `${first.toLocaleDateString()} ${time(first)} – ${time(last)}`;
+    // The day is the day in the zone shown
+    if (formatWithSettings(first, 'date') === formatWithSettings(last, 'date')) {
+        return `${formatWithSettings(first, 'date')} ${time(first)} – ${time(last)}`;
     }
 
-    return `${first.toLocaleString()} – ${last.toLocaleString()}`;
+    return `${formatWithSettings(first, 'full')} – ${formatWithSettings(last, 'full')}`;
 }
 
 async function loadAll(): Promise<void> {

@@ -237,7 +237,10 @@
                                         {{ [p.os, p.device_type].filter(Boolean).join(' · ') || 'Registered Device' }}
                                     </div>
                                     <div class='text-secondary small'>
-                                        Logged in {{ new Date(p.created).toLocaleString() }}
+                                        Logged in <Time
+                                            :date='p.created'
+                                            format='short'
+                                        />
                                     </div>
                                 </div>
                                 <span
@@ -265,6 +268,7 @@
 </template>
 
 <script setup lang="ts">
+import Time from '../../components/util/Time.vue';
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router';
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';

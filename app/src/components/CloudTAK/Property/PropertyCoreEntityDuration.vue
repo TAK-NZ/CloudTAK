@@ -6,7 +6,7 @@
         <CopyField
             :model-value='toLocalInput(started)'
             :display='timediff(started)'
-            :title='new Date(started).toLocaleString()'
+            :title='fmt(started)'
             type='datetime-local'
             :edit='edit'
             :hover='edit'
@@ -23,7 +23,7 @@
         <CopyField
             :model-value='ended ? toLocalInput(ended) : ""'
             :display='ended ? timediff(ended) : "Open Ended"'
-            :title='ended ? new Date(ended).toLocaleString() : "Open Ended"'
+            :title='ended ? fmt(ended) : "Open Ended"'
             type='datetime-local'
             :edit='edit'
             :hover='edit'
@@ -34,6 +34,7 @@
 </template>
 
 <script setup lang='ts'>
+import { useFormatTime } from '../../../utils/time-settings.ts';
 import CopyField from '../util/CopyField.vue';
 import PropertyFactRow from '../util/PropertyFactRow.vue';
 import timediff from '../../../timediff';
@@ -65,4 +66,5 @@ function toLocalInput(iso: string): string {
 function validateStarted(value: string | number): false | string {
     return String(value) ? false : 'Started is required';
 }
+const fmt = useFormatTime();
 </script>

@@ -8,6 +8,9 @@
  * Styles:
  * - `full`     `2026-12-13 21:24 NZDT`. The year comes first, so it reads the same in every country
  * - `short`    `21:24` for today, `13 Dec 21:24` for another day of this year, `13 Dec 2025 21:24` otherwise
+ * - `date`     `2026-12-13`, the day without the time
+ * - `day`      `13 Dec` (`13 Dec 2025` in another year), the day for a heading
+ * - `time`     `21:24`, the time of day without the day or the zone
  * - `relative` `5 minutes ago`
  * - `iso`      `2026-12-13T08:24:28.510Z`, always UTC, for technical views
  *
@@ -16,7 +19,7 @@
  */
 import timediff from './timediff.ts';
 
-export type TimeStyle = 'full' | 'short' | 'relative' | 'iso';
+export type TimeStyle = 'full' | 'short' | 'date' | 'day' | 'time' | 'relative' | 'iso';
 export type TimeInput = string | number | Date;
 /** `Device Default` follows the device, the others are what the setting says */
 export type ClockSetting = 'Device Default' | '12 Hour' | '24 Hour';
@@ -157,8 +160,12 @@ export function formatTime(input: TimeInput, options: TimeOptions = {}): string 
         return `${p.year}-${p.month}-${p.day} ${clockText(p, twelve)} ${zoneLabel(date, options.timeZone)}`;
     }
 
-    // short: the day is read in the same zone as the time, so "today" is the viewer's today
+    if (style === 'date') return `${p.year}-${p.month}-${p.day}`;
+    if (style === 'time') return clockText(p, twelve);
+
+    // short and day: the day is read in the same zone as the time, so "today" is the viewer's today
     const now = parts(new Date(options.now ?? Date.now()), zone, twelve);
+    if (style === 'day') return p.year === now.year ? `${Number(p.day)} ${p.monthName}` : `${Number(p.day)} ${p.monthName} ${p.year}`;
     if (p.year === now.year && p.month === now.month && p.day === now.day) return clockText(p, twelve);
     const day = `${Number(p.day)} ${p.monthName}`;
     return p.year === now.year ? `${day} ${clockText(p, twelve)}` : `${day} ${p.year} ${clockText(p, twelve)}`;
