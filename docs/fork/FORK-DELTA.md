@@ -561,6 +561,104 @@ audit line. Apart from `app/plugin.ts`, upstream-owned files are untouched.
   the plugin repo, so the plugin must be merged there before the image is built.
 See [`../DEPLOYMENT_GUIDE.md`](../DEPLOYMENT_GUIDE.md#sar-travel-time-plugin-cloudtak-plugin-sar)
 for setup.
+### ExCheck relay (`/api/marti/excheck`)
+`api/stateless/routes/marti-excheck.ts`, `api/stateless/lib/excheck/{types,xml,progress,client}.ts`,
+`api/test/excheck.test.ts`, `api/test/marti-excheck.srv.test.ts`, `api/test/fixtures/excheck/`,
+`api/test/fixtures/get_schema.json`
+New files only, except the schema fixture and the docs. The relay serves TAK Server's ExCheck API
+(`/Marti/api/excheck`, the one the ExCheck plugins of ATAK and WinTAK use) as JSON, for the
+`cloudtak-plugin-excheck` plugin. node-tak has no ExCheck client
+(dfpc-coe/node-tak#43), so `lib/excheck/client.ts` calls `TAKAPI.fetch` directly. Its methods are the ones such a
+client would have, so it can move into node-tak. Tracked in TAK-NZ/CloudTAK#319.
+- **Identity.** A request goes out on the signed-in user's TAK connection (their certificate), so what a user
+  sees follows their channels. `clientUid` is `profileUid(username)` and the callsign is the profile's; both are
+  set on the server and never read from the request. A checklist or template created through the relay carries the
+  user as its creator whatever the body says. Only users can call these routes, not Layer or Connection tokens. Responses
+  carry `Cache-Control: no-store`.
+- **Checklists.** `GET /marti/excheck/checklist` (details of the active ones), `POST` (create from a full
+  definition, or update an existing one), `GET /marti/excheck/checklist/:checklist`, `.../progress`
+  (`{uid, name, total, done, overdue, read}`), `DELETE` (stop), `PUT`, `GET` and `DELETE`
+  `.../task/:task`, `PUT` and `DELETE` `.../mission/:mission` (link and unlink a Data Sync), and `GET` and `PUT`
+  `.../channels` (the channels that can see a checklist). `GET /marti/excheck/datasync/:name` gives a Data Sync's GUID and the UIDs of
+  the checklists linked to it (its external data), and `progress` also carries the Data Syncs the checklist says it is linked to.
+- **A checklist's Mission is looked up by name, not through `Mission.get`.** The Mission of a checklist is named with the checklist's UID, and
+  node-tak takes any name that looks like a UUID for a GUID and asks for `/Marti/api/missions/guid/<name>`, which is never found. The client
+  asks `/Marti/api/missions/<name>` itself and gives `Mission.update` the Mission's real GUID. (Reading or changing a checklist's channels
+  failed with a 404 until this.)
+- **Channels.** The ExCheck API takes the channels of the request, which are all of the user's, and has no parameter to choose.
+  `POST .../template/:template/start` takes `channels` (1 to 50 names): the checklist is started and then narrowed with
+  `Mission.update(guid, { group })`, and stopped again when that fails, so it is never left visible to all of the user's channels.
+  `PUT .../channels` does the same later. **Checked on a TAK Server 5.9 (Dev, five non-admin users in channels a, b and c):**
+  - A change of a Mission's channels needs the owner role, which the TAK Server takes from the token of the owner's own subscription
+    (`GET /Marti/api/missions/<uid>/subscription?uid=<clientUid>`, sent as `MissionAuthorization: Bearer <token>`). Without it the server
+    answers **200 and changes nothing**, so the client sends the token and reads the channels back, and answers 403 when they did not
+    change. The creator of a checklist has such a subscription (ExCheck's start makes it); a member has none, so a member cannot change them.
+  - With the token the Mission and its linked documents move to the new channels, a channel the owner is not in is refused with 403, and
+    afterwards only people in the new channels list, open or complete the checklist (the others get 403 or 404).
+  - A task that someone saves is stored with **that person's** channels, not the checklist's. With a checklist in a and b, a task ticked by
+    a user in only a is not seen as ticked by a user in only b, and the reverse: each sees the other's tick as Pending. Someone in a, b and c
+    stores a task in a, b and c. The `MissionUseGroupsForContents` setting (default false) would make saved tasks take the Mission's channels,
+    for every Mission.
+  - The Mission of a checklist is named with its UID, which node-tak takes for a GUID (`/missions/guid/<uid>` answers 404), so the client asks
+    for it by name and updates it by its GUID.
+- **Template channels.** The templates sit in one Mission, `exchecktemplates` (open to all channels, the Mission is not what separates
+  them), and each template file carries the channels of its creator. `POST /marti/excheck/template` takes `channels`: the template is then
+  not created through the ExCheck API but stored with the TAK Server's file upload (`POST /Marti/sync/upload` with `Groups`, which the server
+  checks against the user's own channels, and the metadata the ExCheck API gives its templates: `Tool=ExCheck`, `UID`, `Name`, `DownloadPath`,
+  `MIMEType`, `Keywords` = name, description, callsign) and added to `exchecktemplates` with `PUT /Marti/api/missions/exchecktemplates/contents`.
+  The file is removed again (`/Marti/sync/delete?hash=`) when it cannot be added. Checked on a TAK Server 5.9 with users who are not admins: the
+  upload stores the template in the chosen channels, adding it to the list is allowed (a user who is not subscribed to `exchecktemplates` has
+  the global default role `MISSION_SUBSCRIBER` there, which can write), and a channel the uploader is not in is refused (500). The file upload
+  hashes with `pgcrypto`, which the TAK Server 5.9 migrations no longer create, so the TAK database needs that extension. The upload checks name, description, callsign and channels against `MartiSafeString`, so
+  an apostrophe, semicolon, percent sign, question mark, quote or angle bracket is refused; the relay says so before asking, which the
+  ExCheck API does not. **The TAK Server does not say which channels a file is in** (not in the list of templates, the file search or the Mission's contents, and
+  there is no endpoint to read or change them), so the relay keeps what it set in the table `excheck_template_channel` (migration 0241) when it stores a
+  template, returns it with the list of templates and from `GET /marti/excheck/template/:template/channels` (only for a template the TAK Server opens
+  for the user), and forgets it when the template is deleted. A template made in ATAK or WinTAK, or before this, has none listed. The CSV upload
+  with `channels` is made through the ExCheck API first, because only that reads the CSV, then read back, stored again in the chosen channels under a
+  new UID and deleted from the first place: for a moment it is in all of the user's channels.
+  **The list of templates is not filtered by channel.** The Mission that lists them names every template to every user (checked on a TAK Server 5.9: a user
+  in none of a template's channels sees its name, description and callsign in the list, gets a 500 when opening it and a 404 when starting
+  from it). The relay therefore asks for each listed template and leaves out the ones the server refuses (404 or 500).
+- **The list of active checklists is behind on Data Syncs.** The TAK Server builds it from the newest header document of each checklist
+  that is linked to the checklist's Mission, and the newer header it saves when a Data Sync is added is stored but not linked (the same
+  defect as a new task). A full read of the checklist takes the newest header by UID and has the Data Sync, so the plugin takes the Data
+  Syncs of a checklist from `progress`, and the checklists of a Data Sync from `datasync/:name`.
+- **Templates.** `GET /marti/excheck/template`, `POST` (full definition), `POST .../template/csv`, `GET` and `DELETE
+  .../template/:template`, `POST .../template/:template/start`, and `PUT` and `DELETE`
+  `.../template/:template/task/:task`.
+- **Model.** The JSON is the XML of the server's `com.bbn.marti.excheck.checklist` classes with the `checklist` and
+  `column` prefixes dropped (`columnName` is `name`, a task's `value` list is `values`). Statuses are the strings the
+  clients use: `Pending`, `Complete`, `Complete (late)`, `Late`. `xml.ts` writes elements in the server's
+  `propOrder`, escapes text, drops control characters and writes a blank value as a single space, as the server
+  does. A document that is cut off or is not XML is a 502. Input limits: 2000 tasks, 50 columns, 50 values per task,
+  2 MB of CSV.
+- **Answers.** TAK Server's answer is mapped and its body is never forwarded (it can be an HTML error page):
+  | TAK Server | Relay |
+  |---|---|
+  | 2xx | the parsed answer |
+  | 404 | 404 `<thing> was not found on the TAK Server` |
+  | 400 | 400 `The TAK Server did not accept <thing>` |
+  | 401, 403 | 403 `The TAK Server refused <thing>` |
+  | anything else, or an answer that cannot be read | 502 |
+- **Behaviour of the TAK Server that callers must allow for.** Read from the 5.7 source and the 5.9 build:
+  a task `PUT` replaces the whole task and the last write wins, so a client re-reads the task and sends it all back.
+  Stopping a checklist deletes its documents and subscriptions and keeps no archive, and a Data Sync it was linked to
+  keeps its entry. A checklist is registered with one Data Sync at a time: linking it to a second moves it. A template
+  that exists cannot be created again, and its name, description and columns cannot be changed in place, only its
+  tasks. Templates have no list endpoint: they are the contents of the `exchecktemplates` mission, which is what
+  `client.templates()` reads. Access to a checklist follows the user's channels. A task `PUT` with a UID the checklist
+  does not have is stored by the TAK Server but not linked to the checklist, so it is never listed: a running
+  checklist keeps the tasks it started with, and tasks and phases belong in the template.
+- **Progress.** `done` counts `Complete` and `Complete (late)`. A task is overdue when it is not done and is `Late`
+  or its `dueDTG` has passed. `dueRelativeTime` is not used: how the clients write it has not been checked against a
+  real client. The TAK Server answers a checklist with one lookup per task, so ask for progress when a board or list is
+  shown, not on a timer.
+- **Not verified.** The fixtures are built from the server source and bytecode. No ATAK or WinTAK request has been
+  captured yet.
+- **Schema fixture.** `api/test/fixtures/get_schema.json` gained the ExCheck routes (regenerated with
+  `UPDATE=1 StackName=test npx tsx --test --test-force-exit test/schema.srv.test.ts`; the diff is additions only).
+  **On sync:** re-run that and keep upstream's keys.
 ### Plugin API: `feature.add` and `feature.remove`
 `app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
 `PluginAPI.feature` had only the read side (`list`, `stream`). The SAR plugin turns its result
@@ -1678,7 +1776,82 @@ stream, which did.
   `missions.active()` is the GUID of the Data Sync the user made active, or undefined.
 - Read only: a plugin cannot subscribe, unsubscribe or change the active Data Sync, and it still files markers with
   `feature.add(..., { mission })` or `draw.placePoint`.
+- `missions.changes(tool)` streams `{ guid, name, tool }` each time the TAK Server announces that the content of a Mission
+  with that tool changed (`t-x-m-c*`), for a plugin that shows such Missions. For `ExCheck` the `name` is the UID of the
+  checklist. The worker (`atlas-connection.ts`) used to drop these announcements; it now posts `Mission_Change_Tool` on
+  the `cloudtak` BroadcastChannel, and still shows no notification and stores nothing. Only Missions the user is
+  subscribed to are announced and a missed announcement is not repeated, so a plugin keeps a timer as well. The change
+  itself is not in the announcement.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.missions`.
+## Plugin API: tabs on the page of a Data Sync
+`app/plugin.ts`, `app/src/stores/modules/mission-tabs.ts`, `app/src/plugins/missions/{index.ts,MenuMission.vue,MissionPluginTab.vue}`,
+`app/src/stores/modules/mission-tabs.spec.ts`, `app/src/test/plugin-api.spec.ts`
+- `PluginAPI.missionTabs.add({ key, label, icon, component, match })` adds a tab after the app's own tabs on the page of a
+  Data Sync, and `remove(key)` takes it off. It follows `cotTabs`: a key that is one of the app's tab names (`info`, `users`,
+  `layers`, `contents`, `changes`, `logs`, `chats`, `ext`) or not safe in a URL is refused, a `match` that throws leaves the
+  tab out, and the component is drawn with a `mission` prop `{ guid, name, tool }`.
+- The tab is the route `/menu/missions/:mission/ext/:tab` (`home-menu-mission-plugin`), a child of the Data Sync route, which
+  draws the component of the plugin whose key is `:tab`. The pills of the page take their label and icon from the plugin, and the
+  tab labels collapse to icons by the number of tabs including these.
+- The pills only show for a Data Sync the user is subscribed to, as before.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself. A host without it has no `api.missionTabs`.
+## Plugin API: tabs on the page of an Event, and rows on the cards of the Event Board
+`app/plugin.ts`, `app/src/stores/modules/{event-tabs,event-card-rows}.ts` and their spec,
+`app/src/components/CloudTAK/CoreEntityView.vue`, `app/src/components/CloudTAK/util/StandardCoreEntity.vue` (and its spec),
+`app/src/components/EventBoard/ViewBoard.vue`
+- `PluginAPI.eventTabs.add({ key, label, icon, component, match })` adds a tab after the app's own tabs (Details, Timeline,
+  Channels, Assignments, Forms) on the page of an Event, in the board's modal too. It follows `cotTabs`: a key that is the name of
+  a tab of the app or not safe in a URL is refused and a `match` that throws leaves the tab out. The component is drawn with an
+  `event` prop `{ id, name, active, metadata, editable }`, where `editable` is whether the user may change the Event. The URL is
+  `/event/<id>/<key>`.
+- `PluginAPI.eventCardRows.add({ key, component, match })` adds a row below the line of an Event on its card on the Event Board.
+  The component gets an `event` prop `{ id, name, active, metadata }`. `StandardCoreEntity` has a new `footer` slot for it, drawn
+  inside the card, and its line of icon, name and badges is now inside its own `div` (the markup of the other users of the
+  component is unchanged). The list view of the board does not draw the rows.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself.
+## Event Board columns: plugin settings and rules
+`api/common/schema.ts`, `api/common/types.ts`, `api/migrations/0240_board_column_metadata.sql` (+ journal and snapshot),
+`api/stateless/lib/control/board.ts`, `api/stateless/routes/core-event-board.ts`, `api/test/core-event-board.srv.test.ts`,
+`api/derived-types.d.ts`, `app/plugin.ts`, `app/src/stores/modules/board-column-rules.ts` (+ spec), `app/src/utils/column-rules.ts`,
+`app/src/components/EventBoard/{ColumnRuleDialog,EditColumnModal,ViewBoard,ViewList}.vue` (+ specs)
+- **The only schema change of the fork so far:** `core_entity_board_column.metadata jsonb NOT NULL DEFAULT '{}'`, migration
+  `0240_board_column_metadata` (`ADD COLUMN IF NOT EXISTS`). A Column response carries `metadata`, and `POST` and `PATCH
+  /api/board/column` take it (at most 20 keys and 8 KB, and `PATCH` replaces the whole object, as the metadata of an Event does).
+  **On a sync:** if upstream has added a migration with the number 0240 or has used the table, renumber ours (file, `_journal.json`
+  idx and tag, snapshot `prevId`/`id`) and run `scripts/check-migrations.mjs`. The column is harmless to leave in place.
+- `PluginAPI.boardColumnRules.add({ key, settings, check })` adds a rule. `settings` is drawn in the editor of a Column (a component
+  with a `modelValue` that sends `update:modelValue`, undefined to remove it) and the setting is kept in the Column's metadata under
+  `key`. `check({ event, from, to, setting })` is called when an Event is moved to a Column that has a setting for the rule, before the
+  required Forms are asked for, and answers `{ title, component, props }` to refuse the move: the component is drawn in a dialog
+  (`ColumnRuleDialog.vue`) with `event`, `column`, `from` and the props, and emits `close`. A `check` that throws allows the move.
+- Moves are checked in `ViewBoard` (drag and drop, touch) and `ViewList` (the Column select). Nominating an Event is not checked.
+  **The rule is only made by this app:** ATAK, WinTAK, other clients and the API are not stopped by it, unlike required Forms, which the
+  server enforces.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself.
+## Plugin API: a section in the Details of an Event, a count on a tab, and `refresh`
+`app/plugin.ts`, `app/src/stores/modules/{event-sections,event-tabs}.ts` and their specs, `app/src/components/CloudTAK/CoreEntityView.vue`
+- `PluginAPI.eventSections.add({ key, component, match })` adds a section to the Details tab of an Event, after the Data Syncs and
+  before the External IDs, so a plugin's part is in the first thing seen on an Event and not only in a tab at the end of the row.
+  The component is drawn with the same `event` prop as a tab (`{ id, name, active, metadata, editable }`). The host has a
+  `PropertySection` (`util/PropertySection.vue`) that a plugin can use for the heading, the count and the buttons in the same style.
+- `eventTabs.add({ ..., count })`: `count(event)` gives a number that the tab shows as a badge after its label, as the Timeline tab does.
+  Nothing is shown for 0, and a `count` that throws leaves the badge out.
+- Tabs and sections are also given a `refresh` function prop that makes the page read the Event again (`refreshEvent`). A plugin that
+  changes the Event, such as its metadata, calls it so that the counts and the card of the board show the change at once.
+- Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself.
+## Plugin API: the Event Board page runs plugins that have a board entry
+`app/src/plugin-board.ts` and its spec, `app/src/pages/board/main.ts`, `app/plugin.ts` (`packages.channels`)
+- The Event Board is its own page (`board.html`) with no map and no atlas worker, and it never started plugins, so the tabs, card
+  rows and column rules that a plugin adds with `eventTabs`, `eventCardRows` and `boardColumnRules` were not there on it, only on the Event
+  page inside the app.
+- A plugin now takes part in the board page by having a file `board.ts` next to its `index.ts`, whose default export is a plugin as
+  usual (`install(app, api)` and `enable()`). The page finds them at build time (`plugins/*/board.ts`), loads the plugin API only when
+  there is one, and installs and enables each, leaving out one that fails. A plugin without a `board.ts` is not loaded on the page. The
+  entry should add only what the board offers: there is no map and no menu.
+- Without a worker, `PluginAPI.packages.channels()` reads the channels from the server (`GroupManager.list()`, as the worker does),
+  and the announcements of `missions.changes` come only when the app is open in another tab of the browser, so a plugin reads on a timer.
+- The board has no page for a plugin's own routes, and a new tab cannot open one either: the app sends an address it does not know to the map
+  before the plugins have added their routes. So the ExCheck plugin opens a checklist in a dialog on the board and offers no link to the app.
 ## Plugin API: icons
 `app/plugin.ts`, `app/src/test/plugin-api.spec.ts`
 - The images of an iconset are held in IndexedDB (`db.icon`) and drawn on the map from a sprite, so a plugin that shows
@@ -1782,6 +1955,34 @@ plugin's README.
 - It uses the marker tabs (`cotTabs`) of the fork's plugin API and nothing else. It adds no dependency to `app/package.json`.
 - **On a sync:** keep `cap` in `EXTENSION_ELEMENTS`, and the URL in both `webPlugins` strings.
 - **Image build:** the plugin must pass the app's `eslint` and `vue-tsc`, or the image build fails.
+## ExCheck plugin (cloudtak-plugin-excheck)
+`cdk/cdk.json`, `docs/DEPLOYMENT_GUIDE.md`
+Execution checklists (ExCheck) are a plugin in their own repository, `TAK-NZ/cloudtak-plugin-excheck` (AGPL-3.0), compiled
+into the web bundle through `webPlugins`. Tracked in TAK-NZ/CloudTAK#319. It talks to the ExCheck relay in this fork
+(`/api/marti/excheck`, see "ExCheck relay" above), so the checklists are those of the TAK Server and ATAK and WinTAK work on the
+same ones. It adds no dependency to `app/package.json`.
+- **What it has:** a Checklists menu entry with the active checklists (progress, overdue) and the templates; a checklist to work
+  through (tick, reopen, notes, editable columns, filters, phase headings, due times with a countdown, a time after the start
+  read from RelativeTime columns); start from a template, optionally in a Data Sync; link and unlink a Data Sync; a template editor
+  (a large window with tabs and a task grid on a desktop, a page on a phone); upload a template as CSV; download a record or a template as CSV; stop a checklist (it offers
+  the record first). A task cannot be added to a running checklist: the TAK Server stores it without linking it, so it is never
+  listed.
+- **Updates:** the app tells the plugin when the TAK Server announces a change in a checklist (`api.missions.changes('ExCheck')`), and
+  the plugin reads that checklist at once. A timer stays as a fallback.
+- **Where it shows up:** a Checklists tab on the page of a Data Sync (`api.missionTabs`), a Checklists tab on the page of an Event and
+  a progress row on its card on the board (`api.eventTabs`, `api.eventCardRows`), and a rule on Event Board Columns that an Event
+  moves there only when its checklists are complete (`api.boardColumnRules`). The link between an Event and its checklists is the
+  Event's `metadata.excheck.checklists`.
+- **Saving a task:** the TAK Server keeps the whole task as sent and the last write wins, so the plugin reads the task first and
+  sends nothing when someone else changed it since it was loaded. It refreshes the task and says so. When the TAK Server answers a
+  save with 404 (it does so when it cannot notify the Data Sync the checklist is linked to, after it has stored the task), the task
+  is read again and a change that was stored is kept.
+- **Mission changes of a checklist:** a checklist is a Mission with tool `ExCheck`, and the user is subscribed to the ones they start, so
+  the TAK Server announces every task change to their connection. `workers/atlas-connection.ts` shows no "File Added" notification and
+  does not refresh a Data Sync for them, and hands them to the plugin as `Mission_Change_Tool`.
+- **Only in the dev-test list:** `webPlugins` of `dev-test` lists it, `prod` does not, until it has been tried against ATAK and
+  WinTAK. **On a sync:** keep the URL in the `dev-test` string.
+- **Image build:** the plugin must pass the app's `eslint` and `vue-tsc` or the image build fails. It does.
 ---
 ## Notes for future syncs
 

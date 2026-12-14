@@ -269,6 +269,13 @@
                         @update:model-value='patch({ missions: $event })'
                     />
 
+                    <component
+                        :is='section.component'
+                        v-for='section in pluginSections'
+                        :key='`${event.id}-${section.key}`'
+                        :event='{ id: event.id, name: event.name, active: event.active, metadata: event.metadata, editable: is_editable }'
+                        :refresh='refreshEvent'
+                    />
                     <PropertyCoreEntityExternalId
                         :model-value='event.external_ids'
                         :edit='is_editable'
@@ -299,6 +306,17 @@
                     />
                 </div>
 
+                <div
+                    v-if='activePluginTab'
+                    class='pt-1'
+                >
+                    <component
+                        :is='activePluginTab.component'
+                        :key='`${event.id}-${activePluginTab.key}`'
+                        :event='{ id: event.id, name: event.name, active: event.active, metadata: event.metadata, editable: is_editable }'
+                        :refresh='refreshEvent'
+                    />
+                </div>
                 <div v-show='tab === "forms"'>
                     <PropertyCoreEntityForms
                         :event='event.id'
@@ -383,6 +401,8 @@ import type { CoreForm, CoreEntity, CoreEntityBoardSummary, CoreEntityFormRespon
 import { server } from '../../std.ts';
 import { db, liveQuery } from '../../database.ts';
 import { missingRequiredForms } from '../../utils/column-forms.ts';
+import { eventTabs } from '../../stores/modules/event-tabs.ts';
+import { eventSections } from '../../stores/modules/event-sections.ts';
 import { useMapStore } from '../../stores/map.ts';
 import { useNavigationStore } from '../../plugins/routes/navigation.ts';
 import { useEntityAccess } from '../../utils/entity-access.ts';
@@ -437,12 +457,34 @@ const formsRefresh = ref(0);
 const latest = ref<CoreEntityTimelineEntry | undefined>();
 const timelineTotal = ref(0);
 
+// Tabs that plugins add for this Event, after the tabs of the app
+const pluginTabs = computed(() => {
+    if (!event.value) return [];
+    return eventTabs.forEvent({ id: event.value.id, name: event.value.name, active: event.value.active, metadata: event.value.metadata });
+});
+// Sections that plugins add to the Details tab, after the Data Syncs
+const pluginSections = computed(() => {
+    if (!event.value) return [];
+    return eventSections.forEvent({ id: event.value.id, name: event.value.name, active: event.value.active, metadata: event.value.metadata });
+});
+/** The number a plugin tab shows, which the plugin works out from the Event. A plugin that throws shows none */
+function tabCount(tab: { key: string; count?: (event: { id: string; name: string; active: boolean; metadata: Record<string, unknown> }) => number }): number | undefined {
+    if (!event.value || !tab.count) return undefined;
+    try {
+        const count = tab.count({ id: event.value.id, name: event.value.name, active: event.value.active, metadata: event.value.metadata });
+        return Number.isFinite(count) && count > 0 ? count : undefined;
+    } catch (err) {
+        console.warn(`Event tab '${tab.key}' failed to count`, err);
+        return undefined;
+    }
+}
 const tabs = computed<Array<PropertyTab>>(() => [
     { value: 'details', label: 'Details', icon: IconListDetails },
     { value: 'timeline', label: 'Timeline', icon: IconClockEdit, count: timelineTotal.value },
     { value: 'channels', label: 'Channels', icon: IconAffiliate },
     { value: 'assignments', label: 'Assignments', icon: IconUserCheck },
     { value: 'forms', label: 'Forms', icon: IconForms },
+    ...pluginTabs.value.map((t) => ({ value: t.key, label: t.label, icon: t.icon, count: tabCount(t) })),
 ]);
 
 const tab = useRouteTab({
@@ -451,6 +493,7 @@ const tab = useRouteTab({
     fallback: 'details',
     embedded: () => embedded.value,
 });
+const activePluginTab = computed(() => pluginTabs.value.find((t) => t.key === tab.value));
 
 const { is_creator, is_editable, load: loadAccess } = useEntityAccess(event);
 

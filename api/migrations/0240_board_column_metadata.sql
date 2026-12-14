@@ -1,0 +1,1 @@
+ALTER TABLE "core_entity_board_column" ADD COLUMN IF NOT EXISTS "metadata" jsonb DEFAULT '{}'::jsonb NOT NULL;

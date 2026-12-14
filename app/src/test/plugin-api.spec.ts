@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store = vi.hoisted(() => ({
     worker: {
@@ -9,6 +9,7 @@ const store = vi.hoisted(() => ({
         profile: { creator: vi.fn(), loadChannels: vi.fn() },
     },
     refresh: vi.fn(),
+    workerStarted: true,
     mission: undefined as { guid: string } | undefined,
     draw: { start: vi.fn(), stop: vi.fn(), placePointAt: vi.fn(), mode: 'static' },
 }));
@@ -24,6 +25,8 @@ const stdMock = vi.hoisted(() => ({ std: vi.fn(), token: vi.fn() }));
 
 vi.mock('../stores/map.ts', () => ({ useMapStore: () => store }));
 vi.mock('../stores/float.ts', () => ({ useFloatStore: () => floatStore }));
+const groups = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../base/group.ts', () => ({ default: { list: groups.list } }));
 vi.mock('../database.ts', () => ({ db: { feature, subscription, icon } }));
 vi.mock('../std.ts', () => ({
     std: stdMock.std,
@@ -35,6 +38,7 @@ vi.mock('maplibre-gl', () => ({}));
 vi.mock('dexie', () => ({ liveQuery: (query: () => Promise<unknown>) => query() }));
 
 import { PluginAPI } from '../../plugin.ts';
+import { missionTabs } from '../stores/modules/mission-tabs.ts';
 import type { InputFeature } from '../../plugin.ts';
 
 function polygon(id: string): InputFeature {
@@ -151,6 +155,17 @@ describe('PluginAPI feature write side', () => {
     });
 });
 
+describe('PluginAPI missionTabs', () => {
+    it('adds a tab to the page of a Data Sync and removes it again', () => {
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        const mission = { guid: 'g1', name: 'Op Kauri', tool: 'public' };
+        api.missionTabs.add({ key: 'checklists', label: 'Checklists', component: { render: () => null } });
+        expect(missionTabs.forMission(mission).map((t) => t.label)).toEqual(['Checklists']);
+        api.missionTabs.remove('checklists');
+        expect(missionTabs.forMission(mission)).toEqual([]);
+    });
+});
+
 describe('PluginAPI missions', () => {
     let api: PluginAPI;
     beforeEach(() => {
@@ -176,6 +191,37 @@ describe('PluginAPI missions', () => {
         ]);
     });
 
+    describe('changes', () => {
+        class FakeChannel {
+            static all: FakeChannel[] = [];
+            onmessage: ((event: { data: unknown }) => void) | null = null;
+            closed = false;
+            constructor() { FakeChannel.all.push(this); }
+            close() { this.closed = true; }
+        }
+        beforeEach(() => {
+            FakeChannel.all = [];
+            vi.stubGlobal('BroadcastChannel', FakeChannel);
+        });
+        afterEach(() => vi.unstubAllGlobals());
+        const announce = (body: unknown, type = 'mission:change:tool') => FakeChannel.all[0].onmessage?.({ data: { type, body } });
+        it('streams the announcements of the tool asked for and nothing else', () => {
+            const seen: unknown[] = [];
+            api.missions.changes('ExCheck').subscribe((change) => seen.push(change));
+            announce({ guid: 'g1', name: 'checklist-1', tool: 'ExCheck' });
+            announce({ guid: 'g2', name: 'other', tool: 'public' });
+            announce({ guid: 'g3', name: '', tool: 'ExCheck' });
+            announce({ guid: 'g4', name: 'checklist-4', tool: 'ExCheck' }, 'mission:change:property');
+            announce(undefined);
+            expect(seen).toEqual([{ guid: 'g1', name: 'checklist-1', tool: 'ExCheck' }]);
+        });
+        it('closes the channel when the plugin stops listening', () => {
+            const sub = api.missions.changes('ExCheck').subscribe();
+            expect(FakeChannel.all[0].closed).toBe(false);
+            sub.unsubscribe();
+            expect(FakeChannel.all[0].closed).toBe(true);
+        });
+    });
     it('reports the active Data Sync, or none', () => {
         expect(api.missions.active()).toBeUndefined();
         store.mission = { guid: 'g-1' };
@@ -305,6 +351,20 @@ describe('PluginAPI packages', () => {
         ]);
         const api = new PluginAPI({} as never, {} as never, {} as never);
         expect(await api.packages.channels()).toEqual(['Ops']);
+    });
+    it('lists the channels from the server on a page with no worker, such as the Event Board', async () => {
+        store.workerStarted = false;
+        try {
+            groups.list.mockResolvedValue([
+                { name: 'Ops', active: true, direction: ['IN'] },
+                { name: 'ReadOnly', active: true, direction: ['OUT'] },
+            ]);
+            const api = new PluginAPI({} as never, {} as never, {} as never);
+            expect(await api.packages.channels()).toEqual(['Ops']);
+            expect(store.worker.profile.loadChannels).not.toHaveBeenCalled();
+        } finally {
+            store.workerStarted = true;
+        }
     });
     it('publishes a public package to the channels and returns where it is', async () => {
         stdMock.std.mockReset();

@@ -10,21 +10,29 @@ import type { BottomBarItemConfig } from './src/stores/modules/bottombar.ts';
 import type { ControlConfig, ControlBadge } from './src/stores/modules/controls.ts';
 import { radialItems, radialPlaceItems, type RadialItemConfig, type RadialFeature, type RadialPlaceItemConfig } from './src/stores/modules/radial.ts';
 import { cotTabs, type CoTTabConfig, type CoTTabFeature } from './src/stores/modules/cot-tabs.ts';
+import { missionTabs, type MissionTabConfig, type MissionTabMission } from './src/stores/modules/mission-tabs.ts';
+import { eventTabs, type EventTabConfig, type EventTabEvent, type EventExtensionEvent } from './src/stores/modules/event-tabs.ts';
+import { eventCardRows, type EventCardRowConfig } from './src/stores/modules/event-card-rows.ts';
+import { eventSections, type EventSectionConfig } from './src/stores/modules/event-sections.ts';
+import { boardColumnRules, type ColumnRuleConfig, type ColumnRuleBlock, type ColumnRuleContext } from './src/stores/modules/board-column-rules.ts';
 import { drawTools, type DrawToolConfig } from './src/stores/modules/draw-tools.ts';
 import { DrawToolMode, type PointBuilder, type PointBuild, type PlacedPoint } from './src/stores/modules/draw.ts';
 import { db, type DBFeature, type DBFeatureHistory, FeatureHistorySource } from './src/database.ts';
 import FeatureHistory, { type FeatureHistory_ListOptions } from './src/base/feature-history.ts';
 import ProfileConfig from './src/base/profile.ts';
+import GroupManager from './src/base/group.ts';
 import type { Profile, PluginSettingList } from './src/types.ts';
 import type { HistoryPopupRenderer, HistoryPointStyler, HistoryPointStyle } from './src/stores/modules/history.ts';
 import { liveQuery } from 'dexie';
-import { from, type Observable } from 'rxjs';
+import { from, Observable } from 'rxjs';
 import * as mapgl from 'maplibre-gl';
 import { std, stdurl, server, getRuntimeToken } from './src/std.ts';
 import type { InputFeature, Attachment } from './src/types.ts';
 import { OriginMode } from './src/base/cot.ts';
 import { mergeFeatures } from './src/utils/plugin-features.ts';
 import { hasPath } from './src/router.ts';
+import { WorkerMessageType } from './src/utils/events.ts';
+import type { MissionChangeToolBody, WorkerMessage } from './src/utils/events.ts';
 
 const FloatingGeneric = defineAsyncComponent(() => import('./src/components/CloudTAK/util/FloatingGeneric.vue'));
 
@@ -49,7 +57,17 @@ export type PluginMission = {
     /** The user may add and change markers in it */
     writable: boolean;
 };
+/** The TAK Server says a Mission with a tool of its own changed */
+export type PluginMissionChange = {
+    guid: string;
+    /** For an ExCheck checklist this is the UID of the checklist */
+    name: string;
+    tool: string;
+};
 export type { CoTTabConfig, CoTTabFeature };
+export type { MissionTabConfig, MissionTabMission };
+export type { EventTabConfig, EventTabEvent, EventExtensionEvent, EventCardRowConfig, EventSectionConfig };
+export type { ColumnRuleConfig, ColumnRuleBlock, ColumnRuleContext };
 export type { ControlConfig, ControlBadge };
 export type { DBFeature };
 export type { InputFeature };
@@ -288,6 +306,121 @@ export class PluginAPI {
         }
     }
     /**
+     * Tabs on the page of a Data Sync, after the tabs of the app
+     */
+    get missionTabs() {
+        return {
+            /**
+             * Add a tab to the page of the Data Syncs it matches, replacing any tab with the same key. The tab is drawn
+             * with a `mission` prop: `{ guid, name, tool }`
+             * @param tab The tab configuration
+             */
+            add: (tab: MissionTabConfig) => {
+                missionTabs.add(tab);
+            },
+            /**
+             * Remove a tab from the page of a Data Sync
+             * @param key The key of the tab to remove
+             */
+            remove: (key: string) => {
+                missionTabs.remove(key);
+            }
+        }
+    }
+
+    /**
+     * Tabs on the page of an Event, after the tabs of the app
+     */
+    get eventTabs() {
+        return {
+            /**
+             * Add a tab to the page of the Events it matches, replacing any tab with the same key. The tab is drawn with
+             * an `event` prop: `{ id, name, active, metadata, editable }`, where `editable` is whether the user may change the Event
+             * @param tab The tab configuration
+             */
+            add: (tab: EventTabConfig) => {
+                eventTabs.add(tab);
+            },
+            /**
+             * Remove a tab from the page of an Event
+             * @param key The key of the tab to remove
+             */
+            remove: (key: string) => {
+                eventTabs.remove(key);
+            }
+        }
+    }
+
+    /**
+     * Sections in the Details tab of the page of an Event, after the Data Syncs
+     */
+    get eventSections() {
+        return {
+            /**
+             * Add a section to the Details tab of the Events it matches, replacing any section with the same key. The section is
+             * drawn with an `event` prop: `{ id, name, active, metadata, editable }`, where `editable` is whether the user may change the Event
+             * @param section The section configuration
+             */
+            add: (section: EventSectionConfig) => {
+                eventSections.add(section);
+            },
+            /**
+             * Remove a section from the page of an Event
+             * @param key The key of the section to remove
+             */
+            remove: (key: string) => {
+                eventSections.remove(key);
+            }
+        }
+    }
+    /**
+     * Rows on the cards of the Event Board, below the line of the Event
+     */
+    get eventCardRows() {
+        return {
+            /**
+             * Add a row to the cards of the Events it matches, replacing any row with the same key. The row is drawn
+             * with an `event` prop: `{ id, name, active, metadata }`
+             * @param row The row configuration
+             */
+            add: (row: EventCardRowConfig) => {
+                eventCardRows.add(row);
+            },
+            /**
+             * Remove a row from the cards
+             * @param key The key of the row to remove
+             */
+            remove: (key: string) => {
+                eventCardRows.remove(key);
+            }
+        }
+    }
+
+    /**
+     * Rules for the Columns of the Event Board: a setting that the editor of a Column offers, and a check that is made when
+     * an Event is moved to a Column that has the setting
+     */
+    get boardColumnRules() {
+        return {
+            /**
+             * Add a rule, replacing any rule with the same key. The setting is kept in the metadata of the Column under the
+             * key of the rule. The check is made by this app only, and a check that throws allows the move
+             * @param rule The rule configuration
+             */
+            add: (rule: ColumnRuleConfig) => {
+                boardColumnRules.add(rule);
+            },
+            /**
+             * Remove a rule. The settings it left on Columns stay there
+             * @param key The key of the rule to remove
+             */
+            remove: (key: string) => {
+                boardColumnRules.remove(key);
+            }
+        }
+    }
+
+    /**
      * The Data Syncs the user is subscribed to, which a plugin needs to say where its markers are to be filed
      */
     get missions() {
@@ -308,6 +441,25 @@ export class PluginAPI {
                         }))
                         .sort((a, b) => a.name.localeCompare(b.name));
                 })) as Observable<PluginMission[]>;
+            },
+            /**
+             * Stream the announcements of the TAK Server that the content of a Mission with the given tool changed,
+             * for a plugin that shows one: `ExCheck` is a checklist, and `name` is its UID. Only a Mission the user is
+             * subscribed to is announced, and a missed announcement is not repeated, so a plugin still reads on a timer
+             * and uses this to read at once. The change itself is not in the announcement, and the app stores and shows
+             * nothing for these Missions
+             */
+            changes: (tool: string): Observable<PluginMissionChange> => {
+                return new Observable<PluginMissionChange>((subscriber) => {
+                    const channel = new BroadcastChannel('cloudtak');
+                    channel.onmessage = (event: MessageEvent<WorkerMessage>) => {
+                        if (event.data?.type !== WorkerMessageType.Mission_Change_Tool) return;
+                        const body = event.data.body as MissionChangeToolBody | undefined;
+                        if (!body || body.tool !== tool || !body.name) return;
+                        subscriber.next({ guid: body.guid, name: body.name, tool: body.tool });
+                    };
+                    return () => channel.close();
+                });
             },
             /**
              * GUID of the Data Sync the user has made active, which the app files the markers it draws in. Undefined when none
@@ -432,7 +584,11 @@ export class PluginAPI {
              * Create Data Package dialog offers
              */
             channels: async (): Promise<string[]> => {
-                const channels = await useMapStore(this.pinia).worker.profile.loadChannels();
+                // The Event Board page has no map and so no worker: the list is then read from the server, as the worker does
+                const mapStore = useMapStore(this.pinia);
+                const channels = mapStore.workerStarted
+                    ? await mapStore.worker.profile.loadChannels()
+                    : await GroupManager.list();
                 return channels.filter((channel) => channel.active && channel.direction.includes('IN')).map((channel) => channel.name);
             },
             /**

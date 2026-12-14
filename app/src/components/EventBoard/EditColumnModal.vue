@@ -104,6 +104,17 @@
                         </div>
                     </template>
                 </div>
+                <div
+                    v-for='rule in rules'
+                    :key='rule.key'
+                    class='col-12'
+                >
+                    <component
+                        :is='rule.settings'
+                        :model-value='settings[rule.key]'
+                        @update:model-value='setSetting(rule.key, $event)'
+                    />
+                </div>
             </div>
 
             <div class='d-flex mt-3'>
@@ -133,6 +144,7 @@ import type { CoreEntityBoardColumn } from '../../types.ts';
 import FormSelect from '../CloudTAK/util/FormSelect.vue';
 import type { FormAttachment } from '../CloudTAK/util/FormSelect.vue';
 import { IconCheck, IconSettings } from '@tabler/icons-vue';
+import { boardColumnRules } from '../../stores/modules/board-column-rules.ts';
 import {
     TablerAlert,
     TablerBadge,
@@ -156,6 +168,8 @@ const emit = defineEmits<{
         color: string;
         /** Omitted when the attached Forms could not be loaded - the existing attachments are then left untouched */
         forms?: Array<{ form: string; required: boolean }>;
+        /** The metadata of the Column with the settings of the rules of plugins changed. Omitted when no rule is added or none was changed */
+        metadata?: Record<string, unknown>;
     }): void;
     (e: 'close'): void;
 }>();
@@ -178,6 +192,17 @@ const config = ref({
     description: props.column.description,
     color: props.column.color,
 });
+
+// The settings that plugins keep on the Column, a copy that is only sent when the user changed one
+const rules = computed(() => boardColumnRules.rules.value);
+const settings = ref<Record<string, unknown>>({ ...(props.column.metadata ?? {}) });
+const settingsChanged = ref(false);
+
+function setSetting(key: string, value: unknown): void {
+    if (value === undefined || value === null) delete settings.value[key];
+    else settings.value[key] = value;
+    settingsChanged.value = true;
+}
 
 const forms = ref<Array<FormAttachment>>([]);
 const formsLoading = ref(true);
@@ -237,6 +262,7 @@ function save(): void {
         name: config.value.name.trim(),
         description: config.value.description,
         color: config.value.color,
+        ...(settingsChanged.value ? { metadata: { ...settings.value } } : {}),
         ...(formsLoading.value || formsError.value ? {} : {
             forms: forms.value.map((attachment) => {
                 return { form: attachment.form.id, required: attachment.required };

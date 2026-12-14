@@ -40,6 +40,7 @@ export function columnResponse(
         color: column.color,
         type: column.type,
         position: column.position,
+        metadata: column.metadata,
     };
 }
 

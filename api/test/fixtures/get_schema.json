@@ -1089,6 +1089,116 @@
         "query": false,
         "res": false
     },
+    "GET /marti/excheck/checklist": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "POST /marti/excheck/checklist": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "GET /marti/excheck/checklist/:checklist": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "GET /marti/excheck/checklist/:checklist/progress": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "GET /marti/excheck/checklist/:checklist/channels": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "PUT /marti/excheck/checklist/:checklist/channels": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "GET /marti/excheck/datasync/:name": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "DELETE /marti/excheck/checklist/:checklist": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "PUT /marti/excheck/checklist/:checklist/task/:task": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "GET /marti/excheck/checklist/:checklist/task/:task": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "DELETE /marti/excheck/checklist/:checklist/task/:task": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "PUT /marti/excheck/checklist/:checklist/mission/:mission": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "DELETE /marti/excheck/checklist/:checklist/mission/:mission": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "GET /marti/excheck/template": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "POST /marti/excheck/template": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "POST /marti/excheck/template/csv": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "GET /marti/excheck/template/:template": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "GET /marti/excheck/template/:template/channels": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "DELETE /marti/excheck/template/:template": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "POST /marti/excheck/template/:template/start": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "PUT /marti/excheck/template/:template/task/:task": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "DELETE /marti/excheck/template/:template/task/:task": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
     "POST /marti/export": {
         "body": true,
         "query": true,

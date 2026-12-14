@@ -47,6 +47,9 @@ export enum WorkerMessageType {
     // TAK Server 5.9+ Mission Property (key/value) set or removed - see
     // MissionChangePropertyBody for the payload
     Mission_Change_Property = 'mission:change:property',
+    // The TAK Server says the content of a Mission with a tool of its own (ExCheck) changed: nothing is stored
+    // or shown for it, it is handed to the plugin that owns the tool - see MissionChangeToolBody
+    Mission_Change_Tool = 'mission:change:tool',
     Mission_Invite = 'mission:invite',
 
     Channel_Change = 'channel:change',
@@ -97,6 +100,12 @@ export type MissionChangePropertyBody = {
     }>;
 };
 
+export type MissionChangeToolBody = {
+    guid: string;
+    /** For an ExCheck checklist this is the UID of the checklist */
+    name: string;
+    tool: string;
+};
 export type ContactOnlineChangeBody = {
     count: number;
 };

@@ -10,7 +10,7 @@ import { db, ChatStatusRank, ChatStatus } from '../database.ts';
 import TAKNotification, { NotificationType } from '../base/notification.ts';
 import { OriginMode } from '../base/cot.ts';
 import { WorkerMessageType } from '../utils/events.ts';
-import type { SyncTriggerReason, SyncTriggerBody } from '../utils/events.ts';
+import type { SyncTriggerReason, SyncTriggerBody, MissionChangeToolBody } from '../utils/events.ts';
 import type { SyncEvent } from './atlas-sync.ts';
 import type { Feature, Import, ChatEvent, Chatroom as APIChatroom } from '../types.ts';
 import { storeChat } from '../base/chatroom-chats.ts';
@@ -290,7 +290,19 @@ export default class AtlasConnection {
             } else if (body.type === 'task') {
                 const task = body.data as Feature;
 
-                if (task.properties.type.startsWith('t-x-m-c')) {
+                if (task.properties.type.startsWith('t-x-m-c') && task.properties.mission?.tool === 'ExCheck') {
+                    // The tasks of an ExCheck checklist are XML documents in a Mission, not Data Sync content: no
+                    // notification, and nothing to refresh in a Data Sync. The checklist is read by the ExCheck
+                    // plugin, which is told that it changed
+                    this.atlas.postMessage({
+                        type: WorkerMessageType.Mission_Change_Tool,
+                        body: {
+                            guid: task.properties.mission.guid ?? '',
+                            name: task.properties.mission.name ?? '',
+                            tool: task.properties.mission.tool ?? '',
+                        } satisfies MissionChangeToolBody,
+                    });
+                } else if (task.properties.type.startsWith('t-x-m-c')) {
                     if (task.properties.type === 't-x-m-c-l' && task.properties.mission) {
                         await TAKNotification.create(
                             NotificationType.Mission,

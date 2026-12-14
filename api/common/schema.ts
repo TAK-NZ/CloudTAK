@@ -133,6 +133,7 @@ export const CoreEventBoardColumn = pgTable('core_entity_board_column', {
     color: text().notNull().default(''), // Hex colour the Column is rendered with - ie: #ff0000
     type: text().$type<CoreEventBoardColumn_Type>().notNull().default(CoreEventBoardColumn_Type.CUSTOM),
     position: integer().notNull().default(0),
+    metadata: jsonb().$type<Record<string, unknown>>().notNull().default({}), // Settings that plugins keep on the Column, by plugin key
 }, (table) => {
     return {
         board_idx: index('core_entity_board_column_board_idx').on(table.board),
@@ -820,6 +821,17 @@ export const LayerMapping = pgTable('layer_mapping', {
         layer_idx: index('layer_mapping_layer_idx').on(table.layer),
         default_idx: uniqueIndex('layer_mapping_default_idx').on(table.layer, table.schema, table.destination).where(sql`query IS NULL`),
     };
+});
+
+/**
+ * The channels a checklist template was stored in. The TAK Server says which channels a file is in nowhere, so the relay keeps what it
+ * set when it stored the template, to show it again and to offer it when the template is edited. A template made elsewhere has no row
+ */
+export const ExCheckTemplateChannel = pgTable('excheck_template_channel', {
+    uid: text().primaryKey(),
+    created: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    username: text().notNull(),
+    channels: jsonb().$type<string[]>().notNull().default([]),
 });
 
 export const Setting = pgTable('settings', {

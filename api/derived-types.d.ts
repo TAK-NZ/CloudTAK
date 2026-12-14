@@ -25643,6 +25643,10 @@ export interface paths {
                                 type: "nominated" | "custom";
                                 /** @description Horizontal position of the Column relative to the other Columns of the Board */
                                 position: number;
+                                /** @description Settings that plugins keep on the Column, by plugin key */
+                                metadata: {
+                                    [key: string]: unknown;
+                                };
                             }[];
                         };
                     };
@@ -25744,6 +25748,10 @@ export interface paths {
                         color?: string;
                         /** @description Horizontal position of the Column - defaults to after the existing Columns */
                         position?: number;
+                        /** @description Settings that plugins keep on the Column, by plugin key. At most 20 keys and 8 KB - replaces the existing metadata object */
+                        metadata?: {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -25768,6 +25776,10 @@ export interface paths {
                             type: "nominated" | "custom";
                             /** @description Horizontal position of the Column relative to the other Columns of the Board */
                             position: number;
+                            /** @description Settings that plugins keep on the Column, by plugin key */
+                            metadata: {
+                                [key: string]: unknown;
+                            };
                         };
                     };
                 };
@@ -25981,6 +25993,10 @@ export interface paths {
                         /** @description Hex colour the Column is rendered with - ie: #ff0000 - or an empty string for the default */
                         color?: string;
                         position?: number;
+                        /** @description Settings that plugins keep on the Column, by plugin key. At most 20 keys and 8 KB - replaces the existing metadata object */
+                        metadata?: {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -26005,6 +26021,10 @@ export interface paths {
                             type: "nominated" | "custom";
                             /** @description Horizontal position of the Column relative to the other Columns of the Board */
                             position: number;
+                            /** @description Settings that plugins keep on the Column, by plugin key */
+                            metadata: {
+                                [key: string]: unknown;
+                            };
                         };
                     };
                 };

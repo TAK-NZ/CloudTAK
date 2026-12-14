@@ -37,6 +37,15 @@ export default async function router(schema: Schema, config: ConfigStateless) {
      * signals Map clients to refetch the Event - best effort, the next
      * scheduled cycle recovers a failed submit
      */
+    /** The most a plugin can keep on a Column, in bytes of JSON */
+    const MAX_COLUMN_METADATA = 8192;
+
+    function checkColumnMetadata(metadata: Record<string, unknown> | undefined): void {
+        if (metadata && Buffer.byteLength(JSON.stringify(metadata)) > MAX_COLUMN_METADATA) {
+            throw new Err(400, null, `Column metadata is limited to ${MAX_COLUMN_METADATA} bytes`);
+        }
+    }
+
     function rebroadcast(event: string): void {
         config.hub.coreEntitySubmit(event).catch((err) => {
             console.error(`not ok - failed to immediately submit Core Event ${event}:`, err);
@@ -183,11 +192,16 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 minimum: 0,
                 description: 'Horizontal position of the Column - defaults to after the existing Columns',
             })),
+            metadata: Type.Optional(Type.Record(Type.String(), Type.Unknown(), {
+                maxProperties: 20,
+                description: 'Settings that plugins keep on the Column, by plugin key. At most 20 keys and 8 KB - replaces the existing metadata object',
+            })),
         }),
         res: CoreEventBoardColumnResponse,
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
+            checkColumnMetadata(req.body.metadata);
 
             const board = await boardControl.boardAccess(user, req.body.board);
 
@@ -210,6 +224,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 color: req.body.color,
                 type: CoreEventBoardColumn_Type.CUSTOM,
                 position,
+                metadata: req.body.metadata,
             });
 
             const response = columnResponse(column);
@@ -241,11 +256,16 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 description: 'Hex colour the Column is rendered with - ie: #ff0000 - or an empty string for the default',
             })),
             position: Type.Optional(Type.Integer({ minimum: 0 })),
+            metadata: Type.Optional(Type.Record(Type.String(), Type.Unknown(), {
+                maxProperties: 20,
+                description: 'Settings that plugins keep on the Column, by plugin key. At most 20 keys and 8 KB - replaces the existing metadata object',
+            })),
         }),
         res: CoreEventBoardColumnResponse,
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
+            checkColumnMetadata(req.body.metadata);
 
             const access = await boardControl.columnAccess(user, req.params.column);
             let { column } = access;
