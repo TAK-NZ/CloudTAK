@@ -2010,6 +2010,17 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
   `GET /api/config/display` returns `time_zone` and `clock` with their options (every zone the server knows).
 - **Screens.** Settings, Display Preferences has Time Zone and Clock, with an example of how a time looks. Admin, Config, Display
   has a Time group.
+- **Stages 2 to 4: every time goes through it.** The ten screens that used `TablerEpoch` use `Time.vue` (prop `format`, not `style`,
+  which Vue reserves). Every `toLocaleString`, `toLocaleDateString` and `toLocaleTimeString` that wrote a date or a time (about
+  thirty places: admin tables, sessions, passkeys, the Event timeline, history and trail spans, chat, packages, Data Sync pages)
+  uses `formatTime`, `useFormatTime` or `formatWithSettings`. Three more styles serve them: `date` (`2026-12-13`), `time` (`21:24`)
+  and `day` (`13 Dec`). Not changed: number formatting, the Sun and Tides panels (they show the time of the place they ask about),
+  the Weather panel, payloads and CoT times (ISO, UTC), and the `datetime-local` inputs, which are always in the device's zone.
+  The default names that began with the UTC date (Data Sync package, GeoJSON import) use the zone of the settings.
+- **Lint rule (`app/eslint.config.js`).** In `src/` (not the plugins, which the image build lints with the same configuration)
+  `no-restricted-syntax` and `vue/no-restricted-syntax` refuse `.toLocaleDateString()`, `.toLocaleTimeString()` and
+  `new Date(...).toLocaleString()`, and `no-restricted-imports` refuses `TablerEpoch`. A `toLocaleString()` on a variable is not
+  caught, because that is also how numbers are formatted. **On a sync:** upstream code that uses these fails the lint; convert it.
 - **On a sync:** `api/derived-types.d.ts` was edited by hand for the new fields (regenerating it gives a large diff); keep them
   if the file is regenerated from a server that has this change. If upstream adds time settings of its own (dfpc-coe/CloudTAK#2156),
   prefer theirs and move these keys over.
