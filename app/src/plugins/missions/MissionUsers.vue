@@ -249,6 +249,7 @@
 </template>
 
 <script setup lang='ts'>
+import { formatWithSettings } from '../../utils/time-settings.ts';
 import { ref, onMounted, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { TablerAlert, TablerBadge, TablerNone, TablerInput, TablerDropdown, TablerIconButton, TablerDelete } from '@tak-ps/vue-tabler';
@@ -558,7 +559,7 @@ function clientLabel(sub: MissionSubscriptions[number]): string {
 
 function joinedLabel(sub: MissionSubscriptions[number]): string {
     const date = new Date(sub.createTime);
-    return isNaN(date.getTime()) ? '' : `Joined ${date.toLocaleDateString()}`;
+    return isNaN(date.getTime()) ? '' : `Joined ${formatWithSettings(date, 'date')}`;
 }
 
 type UserGroup = {

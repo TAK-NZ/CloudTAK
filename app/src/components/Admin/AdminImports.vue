@@ -96,7 +96,10 @@
                                     Created
                                 </div>
                                 <div class='datagrid-content'>
-                                    {{ new Date(imp.created).toLocaleString() }}
+                                    <Time
+                                        :date='imp.created'
+                                        format='short'
+                                    />
                                 </div>
                             </div>
                             <div class='datagrid-item'>
@@ -104,7 +107,10 @@
                                     Updated
                                 </div>
                                 <div class='datagrid-content'>
-                                    {{ new Date(imp.updated).toLocaleString() }}
+                                    <Time
+                                        :date='imp.updated'
+                                        format='short'
+                                    />
                                 </div>
                             </div>
                             <div class='datagrid-item'>
@@ -168,6 +174,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../util/Time.vue';
 import { ref, watch, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { stdurl, server, downloadUrl } from '../../std.ts';

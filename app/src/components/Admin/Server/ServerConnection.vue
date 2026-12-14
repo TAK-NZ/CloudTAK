@@ -152,19 +152,17 @@
                             <div class='datagrid-title'>
                                 Certificate Valid From
                             </div>
-                            <div
-                                class='datagrid-content'
-                                v-text='server.certificate.validFrom'
-                            />
+                            <div class='datagrid-content'>
+                                <Time :date='server.certificate.validFrom' />
+                            </div>
                         </div>
                         <div class='col-lg-3'>
                             <div class='datagrid-title'>
                                 Certificate Valid To
                             </div>
-                            <div
-                                class='datagrid-content'
-                                v-text='server.certificate.validTo'
-                            />
+                            <div class='datagrid-content'>
+                                <Time :date='server.certificate.validTo' />
+                            </div>
                         </div>
                         <div class='col-lg-3'>
                             <div class='datagrid-title'>
@@ -226,6 +224,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../../util/Time.vue';
 import { ref, onMounted } from 'vue';
 import type { Server, Server_Update } from '../../../types.ts';
 import ServerManager from '../../../base/server.ts';

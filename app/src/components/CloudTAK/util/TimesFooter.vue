@@ -11,7 +11,7 @@
             <span v-if='index > 0'>&middot;</span>
             <span
                 :class='index === 0 ? "text-truncate" : "flex-shrink-0"'
-                :title='new Date(entry.time).toLocaleString()'
+                :title='fmt(entry.time)'
                 v-text='text(entry)'
             />
         </template>
@@ -19,6 +19,7 @@
 </template>
 
 <script setup lang='ts'>
+import { useFormatTime } from '../../../utils/time-settings.ts';
 /** TimesFooter - the audit footer of a sidebar: a row of labelled timestamps toggling between relative and absolute */
 import { ref, onMounted, onUnmounted } from 'vue';
 import timediff from '../../../timediff';
@@ -42,7 +43,7 @@ let interval: ReturnType<typeof setInterval> | undefined;
 
 function text(entry: TimesFooterEntry): string {
     void currentTime.value;
-    const time = relative.value ? timediff(entry.time) : new Date(entry.time).toLocaleString();
+    const time = relative.value ? timediff(entry.time) : fmt(entry.time);
     return `${entry.label} ${time}${entry.suffix ? ` ${entry.suffix}` : ''}`;
 }
 
@@ -55,4 +56,5 @@ onMounted(() => {
 onUnmounted(() => {
     if (interval) clearInterval(interval);
 });
+const fmt = useFormatTime();
 </script>

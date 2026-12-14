@@ -1984,6 +1984,51 @@ same ones. It adds no dependency to `app/package.json`.
   WinTAK. **On a sync:** keep the URL in the `dev-test` string.
 - **Image build:** the plugin must pass the app's `eslint` and `vue-tsc` or the image build fails. It does.
 ---
+## Time display: time zone, clock and one formatter (TAK-NZ#323, stage 1)
+`app/src/time.ts`, `app/src/utils/time-settings.ts`, `app/src/components/util/Time.vue`, `api/common/time-zone.ts`,
+`api/common/enums.ts`, `api/common/types.ts`, `api/common/defaults.ts`, `api/stateless/lib/control/profile.ts`,
+`api/stateless/lib/control/user.ts`, `api/stateless/routes/profile.ts`, `api/stateless/routes/config.ts`,
+`app/src/plugins/settings/MenuSettingsDisplay.vue`, `app/src/components/Admin/AdminConfig/ConfigDisplay.vue`,
+`api/derived-types.d.ts`, `app/plugin.ts`
+CloudTAK showed times in many formats and mostly without a time zone. This is the first stage of one formatter for all of them,
+and the settings it reads. It changes no screen that shows a time yet: the screens move over in later stages.
+- **`formatTime(input, { style, timeZone, clock })` in `app/src/time.ts`** is the one place that turns a moment into text. Styles:
+  `full` (`2026-12-13 21:24 NZDT`: year first, zone always named), `short` (`21:24` today, `13 Dec 21:24`, `13 Dec 2025 21:24`),
+  `relative` (`timediff.ts`) and `iso` (UTC, with a `Z`). `formatTimeTitle` adds the same moment in UTC for a tooltip. It reads
+  no setting itself. `components/util/Time.vue` and `utils/time-settings.ts` (`useTimeSettings`, which follows the profile stored
+  on the device) bind it to the settings.
+- **Two settings, `display::time_zone` and `display::clock`.** Time zone: `Device Default`, `UTC` or a named zone such as
+  `Pacific/Auckland`. Clock: `Device Default`, `12 Hour` or `24 Hour`. No database change: the profile settings are key and value
+  rows (`profile_settings`), and the organisation default is a key in the `settings` table, as for the other `display::*` keys.
+- **They follow the organisation until the user chooses.** Unlike the other display settings, which are copied into a new
+  user's profile once ("New User Defaults"), a time zone or clock the user never chose is read from the organisation's setting
+  every time (`ProfileControl.from`), so a default that is set later reaches everyone who has not chosen. For that,
+  `ProfileControl.generate` and `UserControl.generate` do not write these two keys (`ORGANISATION_DEFAULT_KEYS`), and the
+  Display Preferences page sends one only when the user changed it (`withoutUnchangedTimeSettings`), because the page shows the
+  value that applies, which would otherwise be saved as the user's own choice.
+- **Validation.** `PATCH /api/profile` and `PUT /api/config` refuse a time zone the server does not know (`isTimeZone`).
+  `GET /api/config/display` returns `time_zone` and `clock` with their options (every zone the server knows).
+- **Screens.** Settings, Display Preferences has Time Zone and Clock, with an example of how a time looks. Admin, Config, Display
+  has a Time group.
+- **Stages 2 to 4: every time goes through it.** The ten screens that used `TablerEpoch` use `Time.vue` (prop `format`, not `style`,
+  which Vue reserves). Every `toLocaleString`, `toLocaleDateString` and `toLocaleTimeString` that wrote a date or a time (about
+  thirty places: admin tables, sessions, passkeys, the Event timeline, history and trail spans, chat, packages, Data Sync pages)
+  uses `formatTime`, `useFormatTime` or `formatWithSettings`. Three more styles serve them: `date` (`2026-12-13`), `time` (`21:24`)
+  and `day` (`13 Dec`). Not changed: number formatting, the Sun and Tides panels (they show the time of the place they ask about),
+  the Weather panel, payloads and CoT times (ISO, UTC), and the `datetime-local` inputs, which are always in the device's zone.
+  The default names that began with the UTC date (Data Sync package, GeoJSON import) use the zone of the settings.
+- **Plugins: `PluginAPI.time.format(input, format?)`** (`app/plugin.ts`) gives a plugin the same formatter and the same settings. A plugin
+  checks that `api.time` exists and keeps its own formatting otherwise, so it also works on a CloudTAK without it and can be
+  published before this change reaches the app. The ExCheck, WASP and Flood Hub plugins use it. The Avalanche, CAP-NZ and Weather
+  plugins and the Flood Hub chart show the time of the place on purpose.
+- **Lint rule (`app/eslint.config.js`).** In `src/` (not the plugins, which the image build lints with the same configuration)
+  `no-restricted-syntax` and `vue/no-restricted-syntax` refuse `.toLocaleDateString()`, `.toLocaleTimeString()` and
+  `new Date(...).toLocaleString()`, and `no-restricted-imports` refuses `TablerEpoch`. A `toLocaleString()` on a variable is not
+  caught, because that is also how numbers are formatted. **On a sync:** upstream code that uses these fails the lint; convert it.
+- **On a sync:** `api/derived-types.d.ts` was edited by hand for the new fields (regenerating it gives a large diff); keep them
+  if the file is regenerated from a server that has this change. If upstream adds time settings of its own (dfpc-coe/CloudTAK#2156),
+  prefer theirs and move these keys over.
+
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit

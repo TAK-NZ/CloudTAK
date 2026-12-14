@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 
 import TimesFooter from './TimesFooter.vue';
+import { formatTime } from '../../../time.ts';
 
 describe('TimesFooter', () => {
     const created = new Date(Date.now() - 2 * 60 * 1000).toISOString();
@@ -28,6 +29,7 @@ describe('TimesFooter', () => {
 
         await wrapper.trigger('click');
 
-        expect(wrapper.text()).toBe(`Updated ${new Date(updated).toLocaleString()}`);
+        // The absolute time is the one of the time settings, which are the device's here, with the zone named
+        expect(wrapper.text()).toBe(`Updated ${formatTime(updated, { style: 'full' })}`);
     });
 });

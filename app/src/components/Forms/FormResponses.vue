@@ -79,17 +79,15 @@
                             </td>
                             <td v-if='display.created'>
                                 <div v-text='timeDiff(item.created)' />
-                                <div
-                                    class='subheader'
-                                    v-text='item.created'
-                                />
+                                <div class='subheader'>
+                                    <Time :date='item.created' />
+                                </div>
                             </td>
                             <td v-if='display.updated'>
                                 <div v-text='timeDiff(item.updated)' />
-                                <div
-                                    class='subheader'
-                                    v-text='item.updated'
-                                />
+                                <div class='subheader'>
+                                    <Time :date='item.updated' />
+                                </div>
                             </td>
                             <td>
                                 <div
@@ -164,6 +162,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../util/Time.vue';
 /**
  * FormResponses - every Response submitted against a single Core Form,
  * expandable into a read-only render of the submitted values and each

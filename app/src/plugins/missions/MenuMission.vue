@@ -153,13 +153,14 @@
 
     <ShareToPackage
         v-if='shareToPackage.shown && subscription'
-        :name='`${new Date().toISOString().replace(/T.*/, "")} ${subscription ? subscription.meta.name : "Mission"}`'
+        :name='`${fmt(Date.now(), "date")} ${subscription ? subscription.meta.name : "Mission"}`'
         :feats='shareToPackage.features'
         @close='shareToPackage.shown = false'
     />
 </template>
 
 <script setup lang='ts'>
+import { useFormatTime } from '../../utils/time-settings.ts';
 import { ref, computed, triggerRef, onMounted, onBeforeUnmount, watch, useTemplateRef } from 'vue';
 import { useElementSize } from '@vueuse/core';
 import { std } from '../../std.ts';
@@ -407,6 +408,7 @@ async function fetchMission(reload = false): Promise<void> {
         if (seq === fetchSeq) loading.value = false;
     }
 }
+const fmt = useFormatTime();
 </script>
 
 <style scoped>

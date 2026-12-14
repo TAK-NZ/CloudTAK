@@ -1,3 +1,4 @@
+import { formatWithSettings } from '../../utils/time-settings.ts';
 import * as mapgl from 'maplibre-gl';
 import type { MapLayerMouseEvent, GeoJSONSourceDiff } from 'maplibre-gl';
 import type { FeatureCollection, Feature as GeoJSONFeature, Geometry as GeoJSONGeometry, Position } from 'geojson';
@@ -186,7 +187,7 @@ export function defaultPopup(row: DBFeatureHistory, typeName?: string): string {
 
     if (row.type) lines.push(`<div class='cloudtak-history-popup-muted'>${escapeHtml(typeName || row.type)}</div>`);
 
-    lines.push(`<div class='cloudtak-history-popup-time'>${escapeHtml(new Date(row.time).toLocaleString())}</div>`);
+    lines.push(`<div class='cloudtak-history-popup-time'>${escapeHtml(formatWithSettings(row.time, 'full'))}</div>`);
 
     const speed = row.properties.speed;
     const course = row.properties.course;

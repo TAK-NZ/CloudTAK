@@ -210,17 +210,15 @@
                             />
                             <td v-if='display.created'>
                                 <div v-text='timeDiff(form.created)' />
-                                <div
-                                    class='subheader'
-                                    v-text='form.created'
-                                />
+                                <div class='subheader'>
+                                    <Time :date='form.created' />
+                                </div>
                             </td>
                             <td v-if='display.updated'>
                                 <div v-text='timeDiff(form.updated)' />
-                                <div
-                                    class='subheader'
-                                    v-text='form.updated'
-                                />
+                                <div class='subheader'>
+                                    <Time :date='form.updated' />
+                                </div>
                             </td>
                             <td>
                                 <div
@@ -288,6 +286,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../util/Time.vue';
 /**
  * Forms - standalone page for managing the Core Forms that Events and Board
  * Columns use. Lists every Form visible to the user (authored or shared via

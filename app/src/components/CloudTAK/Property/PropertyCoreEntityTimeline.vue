@@ -91,6 +91,7 @@
 </template>
 
 <script setup lang='ts'>
+import { formatWithSettings } from '../../../utils/time-settings.ts';
 /**
  * PropertyCoreEntityTimeline - the dated narrative of a Core Event: a
  * composer for comments and the entries newest first
@@ -177,19 +178,11 @@ const groups = computed<Array<Group>>(() => {
 });
 
 function dayLabel(iso: string): string {
-    const date = new Date(iso);
-    const today = new Date();
-    const yesterday = new Date();
-    yesterday.setDate(today.getDate() - 1);
-
-    if (date.toDateString() === today.toDateString()) return 'Today';
-    if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
-
-    return date.toLocaleDateString([], {
-        month: 'short',
-        day: 'numeric',
-        year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric',
-    });
+    // Days are counted in the time zone of the settings
+    const day = formatWithSettings(iso, 'date');
+    if (day === formatWithSettings(Date.now(), 'date')) return 'Today';
+    if (day === formatWithSettings(Date.now() - 24 * 60 * 60 * 1000, 'date')) return 'Yesterday';
+    return formatWithSettings(iso, 'day');
 }
 
 function isOwn(entry: CoreEntityTimelineEntry): boolean {

@@ -65,7 +65,12 @@
                         class='ms-auto text-secondary small text-end'
                     >
                         <div>Certificate Expires</div>
-                        <div v-text='new Date(takserver.certificate.validTo).toLocaleDateString()' />
+                        <div>
+                            <Time
+                                :date='takserver.certificate.validTo'
+                                format='date'
+                            />
+                        </div>
                         <CertificateChannelsBadge
                             class='mt-1'
                             :certificate='takserver.certificate'
@@ -197,6 +202,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../util/Time.vue';
 import { ref, computed, onMounted, markRaw } from 'vue';
 import type { Component } from 'vue';
 import { useRouter } from 'vue-router';

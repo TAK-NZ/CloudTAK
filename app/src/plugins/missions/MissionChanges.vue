@@ -118,10 +118,9 @@
                         class='subheader'
                         v-text='change.type'
                     />
-                    <label
-                        class='subheader ms-auto'
-                        v-text='change.timestamp'
-                    />
+                    <label class='subheader ms-auto'>
+                        <Time :date='change.timestamp' />
+                    </label>
                 </div>
             </StandardItem>
             <div
@@ -140,6 +139,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../../components/util/Time.vue';
 import { ref, onMounted } from 'vue';
 import { from } from 'rxjs';
 import { liveQuery } from '../../database.ts';

@@ -91,9 +91,10 @@
                         />
                     </td>
                     <td>
-                        <span
+                        <Time
                             class='text-muted'
-                            v-text='new Date(row.placement.event.created).toLocaleString()'
+                            :date='row.placement.event.created'
+                            format='short'
                         />
                     </td>
                     <td @click.stop>
@@ -138,6 +139,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../util/Time.vue';
 /**
  * ViewList - spreadsheet rendering of an Event Board: every placed Event is a
  * row, ordered by its progression through the Board (Column order, then

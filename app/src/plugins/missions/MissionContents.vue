@@ -169,10 +169,9 @@
                                 <span
                                     class='subheader'
                                     v-text='content.submitter'
-                                /> - <span
-                                    class='subheader'
-                                    v-text='content.submissionTime'
-                                />
+                                /> - <span class='subheader'>
+                                    <Time :date='content.submissionTime' />
+                                </span>
                             </div>
                         </div>
                     </div>
@@ -212,6 +211,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../../components/util/Time.vue';
 import { ref, computed, onMounted, watch } from 'vue';
 import { Preferences } from '@capacitor/preferences';
 import { from } from 'rxjs';

@@ -143,7 +143,10 @@
                                     Created
                                 </div>
                                 <div class='datagrid-content'>
-                                    {{ new Date(event.created).toLocaleString() }}
+                                    <Time
+                                        :date='event.created'
+                                        format='short'
+                                    />
                                 </div>
                             </div>
                             <div class='datagrid-item'>
@@ -151,7 +154,10 @@
                                     Started
                                 </div>
                                 <div class='datagrid-content'>
-                                    {{ new Date(event.started).toLocaleString() }}
+                                    <Time
+                                        :date='event.started'
+                                        format='short'
+                                    />
                                 </div>
                             </div>
                             <div class='datagrid-item'>
@@ -159,7 +165,10 @@
                                     Updated
                                 </div>
                                 <div class='datagrid-content'>
-                                    {{ new Date(event.updated).toLocaleString() }}
+                                    <Time
+                                        :date='event.updated'
+                                        format='short'
+                                    />
                                 </div>
                             </div>
                             <div class='datagrid-item'>
@@ -167,7 +176,14 @@
                                     {{ event.active ? "Ends" : "Ended" }}
                                 </div>
                                 <div class='datagrid-content'>
-                                    {{ event.ended ? new Date(event.ended).toLocaleString() : "Open Ended" }}
+                                    <Time
+                                        v-if='event.ended'
+                                        :date='event.ended'
+                                        format='short'
+                                    />
+                                    <template v-else>
+                                        Open Ended
+                                    </template>
                                 </div>
                             </div>
                             <div class='datagrid-item'>
@@ -252,6 +268,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../../util/Time.vue';
 import { ref, computed, watch, onMounted } from 'vue';
 import { server } from '../../../std.ts';
 import type { CoreEntityList } from '../../../types.ts';

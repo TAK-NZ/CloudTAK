@@ -20,7 +20,7 @@
                     <span class='subheader text-primary'>Latest</span>
                     <span
                         class='small text-secondary text-truncate'
-                        :title='new Date(entry.occurred).toLocaleString()'
+                        :title='fmt(entry.occurred)'
                         v-text='`${timediff(entry.occurred)} · ${entry.author}`'
                     />
                 </div>
@@ -46,6 +46,7 @@
 </template>
 
 <script setup lang='ts'>
+import { useFormatTime } from '../../../utils/time-settings.ts';
 /** PropertyCoreEntityLatestActivity - the newest Timeline entry of a Core Event, as a jump to the Timeline tab */
 import timediff from '../../../timediff';
 import CountBadge from '../util/CountBadge.vue';
@@ -61,6 +62,7 @@ defineProps<{
 const emit = defineEmits<{
     (e: 'open'): void;
 }>();
+const fmt = useFormatTime();
 </script>
 
 <style scoped>

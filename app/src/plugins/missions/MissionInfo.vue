@@ -55,7 +55,7 @@
                             <div class='col-12 col-lg-6'>
                                 <small class='text-uppercase text-secondary d-block'>Created</small>
                                 <p class='fw-semibold p-0 mb-0'>
-                                    {{ props.subscription.meta.createTime.replace(/T/, " ").replace(/:[0-9]+\..*/, "") + " UTC" }}
+                                    <Time :date='props.subscription.meta.createTime' />
                                 </p>
                             </div>
                             <div class='col-12 col-lg-6'>
@@ -457,6 +457,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../../components/util/Time.vue';
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue';
 import type { MissionRoleType, MissionSubscriptions } from '../../types.ts';
 import { useRoute, useRouter } from 'vue-router';

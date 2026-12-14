@@ -19,18 +19,21 @@
                     :icon='icons[key]'
                     :title='labelForKey(key)'
                 >
-                    <div style='width: 12rem'>
+                    <div
+                        v-if='edit'
+                        style='width: 12rem'
+                    >
                         <CoordinateFormatSelect
-                            v-if='edit'
                             v-model='config[key]'
                             :options='displayOptions[key]'
                         />
-                        <span
-                            v-else
-                            class='fw-bold text-break'
-                            v-text='coordinateName(config[key])'
-                        />
                     </div>
+                    <!-- Not in the 12rem box, which would put the text at its left edge: the other rows end at the right edge -->
+                    <span
+                        v-else
+                        class='fw-bold text-break'
+                        v-text='coordinateName(config[key])'
+                    />
                 </ConfigRow>
                 <ConfigField
                     v-else
@@ -43,6 +46,22 @@
                     width='12rem'
                 />
             </template>
+        </ConfigGroup>
+        <ConfigGroup
+            label='Time'
+            description='The time zone and the clock that times are shown in, for everyone who has not chosen their own under Display Preferences. Every time says which zone it is in.'
+        >
+            <ConfigField
+                v-for='key in timeKeys'
+                :key='key'
+                v-model='config[key]'
+                :edit='edit'
+                :icon='icons[key]'
+                :title='labelForKey(key)'
+                :options='displayOptions[key]'
+                inline
+                width='16rem'
+            />
         </ConfigGroup>
     </ConfigPage>
 </template>
@@ -68,13 +87,15 @@ import {
     IconTextSize,
     IconRotate,
     IconRadioactive,
+    IconTimezone,
+    IconClockHour4,
 } from '@tabler/icons-vue';
 import ConfigPage from './util/ConfigPage.vue';
 import ConfigGroup from './util/ConfigGroup.vue';
 import ConfigRow from './util/ConfigRow.vue';
 import ConfigField from './util/ConfigField.vue';
 
-type DisplayKey = 'stale' | 'distance' | 'elevation' | 'area' | 'speed' | 'projection' | 'zoom' | 'style' | 'coordinate' | 'text' | 'icon_rotation' | 'radiation_dose';
+type DisplayKey = 'stale' | 'distance' | 'elevation' | 'area' | 'speed' | 'projection' | 'zoom' | 'style' | 'coordinate' | 'text' | 'icon_rotation' | 'radiation_dose' | 'time_zone' | 'clock';
 type DisplayConfigKey = `display::${DisplayKey}`;
 type DisplayResponse = paths['/api/config/display']['get']['responses']['200']['content']['application/json'];
 type DisplayConfig = {
@@ -98,6 +119,10 @@ const displayKeys: DisplayConfigKey[] = [
     'display::icon_rotation',
     'display::radiation_dose',
 ];
+const timeKeys: DisplayConfigKey[] = [
+    'display::time_zone',
+    'display::clock',
+];
 
 const icons: Record<DisplayConfigKey, Component> = {
     'display::stale': IconClockX,
@@ -112,6 +137,8 @@ const icons: Record<DisplayConfigKey, Component> = {
     'display::text': IconTextSize,
     'display::icon_rotation': IconRotate,
     'display::radiation_dose': IconRadioactive,
+    'display::time_zone': IconTimezone,
+    'display::clock': IconClockHour4,
 };
 
 function createDisplayConfig(): DisplayConfig {
@@ -128,6 +155,8 @@ function createDisplayConfig(): DisplayConfig {
         'display::text': 'Medium',
         'display::icon_rotation': true,
         'display::radiation_dose': 'sieverts',
+        'display::time_zone': 'Device Default',
+        'display::clock': 'Device Default',
     };
 }
 
@@ -145,6 +174,8 @@ function createDisplayOptions(): DisplayOptions {
         'display::text': [],
         'display::icon_rotation': [],
         'display::radiation_dose': [],
+        'display::time_zone': [],
+        'display::clock': [],
     };
 }
 
@@ -155,6 +186,7 @@ function labelForKey(key: DisplayConfigKey): string {
     if (key === 'display::icon_rotation') return 'Rotate Icons with Course';
     if (key === 'display::coordinate') return 'Coordinate Format';
     if (key === 'display::style') return 'Light / Dark Style';
+    if (key === 'display::time_zone') return 'Time Zone';
 
     return key
         .replace('display::', '')
@@ -198,6 +230,8 @@ async function fetch(): Promise<void> {
             'display::text': data.text.options,
             'display::icon_rotation': data.icon_rotation.options,
             'display::radiation_dose': data.radiation_dose.options,
+            'display::time_zone': data.time_zone.options,
+            'display::clock': data.clock.options,
         };
 
         config.value = {
@@ -213,6 +247,8 @@ async function fetch(): Promise<void> {
             'display::text': data.text.value,
             'display::icon_rotation': data.icon_rotation.value,
             'display::radiation_dose': data.radiation_dose.value,
+            'display::time_zone': data.time_zone.value,
+            'display::clock': data.clock.value,
         };
     } catch (error) {
         err.value = error instanceof Error ? error : new Error(String(error));

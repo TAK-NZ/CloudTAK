@@ -211,8 +211,9 @@
                                         v-else
                                         class='text-secondary small d-flex flex-wrap align-items-center gap-2'
                                     >
-                                        <span
-                                            v-text='mission.createTime.replace(/T.*/, "")'
+                                        <Time
+                                            :date='mission.createTime'
+                                            format='date'
                                         />
                                         <span class='text-white-50'>•</span>
                                         <span
@@ -270,8 +271,9 @@
                                     <Keywords :keywords='missionKeywords(mission)' />
 
                                     <div class='text-secondary small d-flex flex-wrap align-items-center gap-2'>
-                                        <span
-                                            v-text='mission.createTime.replace(/T.*/, "")'
+                                        <Time
+                                            :date='mission.createTime'
+                                            format='date'
                                         />
                                         <span class='text-white-50'>•</span>
                                         <span
@@ -300,6 +302,7 @@
 </template>
 
 <script setup lang='ts'>
+import Time from '../../components/util/Time.vue';
 import { ref, computed, onMounted, watch } from 'vue';
 import PendingInvites from './PendingInvites.vue';
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';

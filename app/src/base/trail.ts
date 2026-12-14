@@ -7,6 +7,7 @@
  * These helpers back the actions that put it back: see TrailActions.vue,
  * TrailPointBanner.vue and the trail click handling in stores/modules/history.ts.
  */
+import { formatWithSettings } from '../utils/time-settings.ts';
 import { db } from '../database.ts';
 import FeatureHistory from './feature-history.ts';
 
@@ -111,17 +112,16 @@ export function pointsLabel(points: number): string {
     return `${points} ${points === 1 ? 'point' : 'points'}`;
 }
 
-/** "03/11/2026 10:02 – 11:05" - the date is only repeated when the trail crosses midnight */
+/** "2026-11-03 10:02 – 11:05" - the date is only repeated when the trail crosses midnight */
 export function spanLabel(first: number, last: number): string {
     const a = new Date(first);
     const b = new Date(last);
-    const time = (date: Date) => date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-
-    if (a.toDateString() === b.toDateString()) {
-        return `${a.toLocaleDateString()} ${time(a)} – ${time(b)}`;
+    const time = (date: Date) => formatWithSettings(date, 'time');
+    // The day is the day in the zone shown
+    if (formatWithSettings(a, 'date') === formatWithSettings(b, 'date')) {
+        return `${formatWithSettings(a, 'date')} ${time(a)} – ${time(b)}`;
     }
-
-    return `${a.toLocaleString()} – ${b.toLocaleString()}`;
+    return `${formatWithSettings(a, 'full')} – ${formatWithSettings(b, 'full')}`;
 }
 
 /** The trail summary line: "123 points · 10:02 – 11:05", or why there are none */
