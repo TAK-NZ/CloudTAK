@@ -389,7 +389,7 @@ adds the plumbing to set that arg and the dependency the first plugin needs.
   upstream's, re-add `pdfjs-dist@4.10.38` with `npm install --save-exact`, and check
   `git diff` shows no unrelated lockfile changes.
 - **`cloudtak.webPlugins` in `cdk/cdk.json`** (TAK-NZ only, per environment). `dev-test`
-  lists the rubbersheet fork, `cloudtak-plugin-weather`, `cloudtak-plugin-sar`, `cloudtak-plugin-wasp`, `cloudtak-plugin-floodhub`, `cloudtak-plugin-avalanche` and `cloudtak-plugin-capnz`, and so does `prod`. The stack resolves the effective value
+  lists the rubbersheet fork, `cloudtak-plugin-weather`, `cloudtak-plugin-sar`, `cloudtak-plugin-wasp`, `cloudtak-plugin-floodhub`, `cloudtak-plugin-avalanche`, `cloudtak-plugin-capnz` and `cloudtak-plugin-excheck`, and so does `prod`. The stack resolves the effective value
   as `--context WebPlugins` (or `webPlugins`), then the `WEB_PLUGINS` env var, then
   `cdk.json`, validates it (https GitHub URLs only) and adds it to the main
   `CloudTAKDockerAsset` build args only when non-empty, so images without plugins keep
@@ -1958,7 +1958,7 @@ plugin's README.
 ## ExCheck plugin (cloudtak-plugin-excheck)
 `cdk/cdk.json`, `docs/DEPLOYMENT_GUIDE.md`
 Execution checklists (ExCheck) are a plugin in their own repository, `TAK-NZ/cloudtak-plugin-excheck` (AGPL-3.0), compiled
-into the web bundle through `webPlugins`. Tracked in TAK-NZ/CloudTAK#319. It talks to the ExCheck relay in this fork
+into the web bundle through `webPlugins`, in the `dev-test` and the `prod` list (the Android and iOS workflows read the `prod` list, so the apps have it too). Tracked in TAK-NZ/CloudTAK#319. It talks to the ExCheck relay in this fork
 (`/api/marti/excheck`, see "ExCheck relay" above), so the checklists are those of the TAK Server and ATAK and WinTAK work on the
 same ones. It adds no dependency to `app/package.json`.
 - **What it has:** a Checklists menu entry with the active checklists (progress, overdue) and the templates; a checklist to work

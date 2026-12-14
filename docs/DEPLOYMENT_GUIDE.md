@@ -261,8 +261,8 @@ relay. It reads and writes the `<wasp>` detail of a CoT, which the API carries a
 Adds Checklists to the side menu: the ExCheck execution checklists of the user's channels, shared with ATAK and WinTAK. It needs no
 environment variable. It uses the ExCheck relay of the API (`/api/marti/excheck`), which calls the TAK Server's ExCheck API with the
 signed-in user's certificate, so the TAK Server must answer `/Marti/api/excheck` on its API port.
-- **Plugin install:** `cdk/cdk.json` `dev-test` `webPlugins` lists `https://github.com/TAK-NZ/cloudtak-plugin-excheck.git`
-  (`prod` does not yet). The image build clones the default branch of that repo, so merge a plugin change to `main` of
+- **Plugin install:** `cdk/cdk.json` `dev-test` and `prod` `webPlugins` list `https://github.com/TAK-NZ/cloudtak-plugin-excheck.git`
+  (the Android and iOS builds read the `prod` list, so the apps have it too). The image build clones the default branch of that repo, so merge a plugin change to `main` of
   `TAK-NZ/cloudtak-plugin-excheck` **before** building the image. Then have users use Settings -> Refresh App.
 ### **Flood Hub plugin (cloudtak-plugin-floodhub)**
 Adds a Flood tab to the page of a Google Flood Hub gauge marker: the forecast chart with the three thresholds, the forecast
