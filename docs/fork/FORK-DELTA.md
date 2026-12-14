@@ -2019,8 +2019,8 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
   The default names that began with the UTC date (Data Sync package, GeoJSON import) use the zone of the settings.
 - **Plugins: `PluginAPI.time.format(input, format?)`** (`app/plugin.ts`) gives a plugin the same formatter and the same settings. A plugin
   checks that `api.time` exists and keeps its own formatting otherwise, so it also works on a CloudTAK without it and can be
-  published before this change reaches the app. The ExCheck, WASP and Flood Hub plugins use it. The Avalanche, CAP-NZ and Weather
-  plugins and the Flood Hub chart show the time of the place on purpose.
+  published before this change reaches the app. The ExCheck, WASP, Flood Hub, CAP-NZ and Avalanche
+  plugins use it. The Weather plugin has a time zone setting of its own (New Zealand, UTC or this device) for its timeline, and keeps it.
 - **Lint rule (`app/eslint.config.js`).** In `src/` (not the plugins, which the image build lints with the same configuration)
   `no-restricted-syntax` and `vue/no-restricted-syntax` refuse `.toLocaleDateString()`, `.toLocaleTimeString()` and
   `new Date(...).toLocaleString()`, and `no-restricted-imports` refuses `TablerEpoch`. A `toLocaleString()` on a variable is not
