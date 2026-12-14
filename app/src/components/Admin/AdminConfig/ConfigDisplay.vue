@@ -19,18 +19,21 @@
                     :icon='icons[key]'
                     :title='labelForKey(key)'
                 >
-                    <div style='width: 12rem'>
+                    <div
+                        v-if='edit'
+                        style='width: 12rem'
+                    >
                         <CoordinateFormatSelect
-                            v-if='edit'
                             v-model='config[key]'
                             :options='displayOptions[key]'
                         />
-                        <span
-                            v-else
-                            class='fw-bold text-break'
-                            v-text='coordinateName(config[key])'
-                        />
                     </div>
+                    <!-- Not in the 12rem box, which would put the text at its left edge: the other rows end at the right edge -->
+                    <span
+                        v-else
+                        class='fw-bold text-break'
+                        v-text='coordinateName(config[key])'
+                    />
                 </ConfigRow>
                 <ConfigField
                     v-else
