@@ -17,14 +17,15 @@ import { useTimeSettings } from '../../utils/time-settings.ts';
 
 const props = withDefaults(defineProps<{
     date: TimeInput;
-    style?: TimeStyle;
+    /** How the time looks: `full`, `short`, `relative` or `iso` (see `src/time.ts`) */
+    format?: TimeStyle;
 }>(), {
-    style: 'full',
+    format: 'full',
 });
 
 const settings = useTimeSettings();
 
-const options = computed(() => ({ style: props.style, timeZone: settings.timeZone.value, clock: settings.clock.value }));
+const options = computed(() => ({ style: props.format, timeZone: settings.timeZone.value, clock: settings.clock.value }));
 const text = computed(() => formatTime(props.date, options.value));
 const title = computed(() => formatTimeTitle(props.date, options.value));
 const iso = computed(() => {
