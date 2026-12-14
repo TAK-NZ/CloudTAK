@@ -1989,7 +1989,7 @@ same ones. It adds no dependency to `app/package.json`.
 `api/common/enums.ts`, `api/common/types.ts`, `api/common/defaults.ts`, `api/stateless/lib/control/profile.ts`,
 `api/stateless/lib/control/user.ts`, `api/stateless/routes/profile.ts`, `api/stateless/routes/config.ts`,
 `app/src/plugins/settings/MenuSettingsDisplay.vue`, `app/src/components/Admin/AdminConfig/ConfigDisplay.vue`,
-`api/derived-types.d.ts`
+`api/derived-types.d.ts`, `app/plugin.ts`
 CloudTAK showed times in many formats and mostly without a time zone. This is the first stage of one formatter for all of them,
 and the settings it reads. It changes no screen that shows a time yet: the screens move over in later stages.
 - **`formatTime(input, { style, timeZone, clock })` in `app/src/time.ts`** is the one place that turns a moment into text. Styles:
@@ -2017,6 +2017,10 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
   and `day` (`13 Dec`). Not changed: number formatting, the Sun and Tides panels (they show the time of the place they ask about),
   the Weather panel, payloads and CoT times (ISO, UTC), and the `datetime-local` inputs, which are always in the device's zone.
   The default names that began with the UTC date (Data Sync package, GeoJSON import) use the zone of the settings.
+- **Plugins: `PluginAPI.time.format(input, format?)`** (`app/plugin.ts`) gives a plugin the same formatter and the same settings. A plugin
+  checks that `api.time` exists and keeps its own formatting otherwise, so it also works on a CloudTAK without it and can be
+  published before this change reaches the app. The ExCheck, WASP and Flood Hub plugins use it. The Avalanche, CAP-NZ and Weather
+  plugins and the Flood Hub chart show the time of the place on purpose.
 - **Lint rule (`app/eslint.config.js`).** In `src/` (not the plugins, which the image build lints with the same configuration)
   `no-restricted-syntax` and `vue/no-restricted-syntax` refuse `.toLocaleDateString()`, `.toLocaleTimeString()` and
   `new Date(...).toLocaleString()`, and `no-restricted-imports` refuses `TablerEpoch`. A `toLocaleString()` on a variable is not

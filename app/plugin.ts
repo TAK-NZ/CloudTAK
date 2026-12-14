@@ -30,6 +30,8 @@ import { std, stdurl, server, getRuntimeToken } from './src/std.ts';
 import type { InputFeature, Attachment } from './src/types.ts';
 import { OriginMode } from './src/base/cot.ts';
 import { mergeFeatures } from './src/utils/plugin-features.ts';
+import { formatWithSettings } from './src/utils/time-settings.ts';
+import type { TimeInput, TimeStyle } from './src/time.ts';
 import { hasPath } from './src/router.ts';
 import { WorkerMessageType } from './src/utils/events.ts';
 import type { MissionChangeToolBody, WorkerMessage } from './src/utils/events.ts';
@@ -1161,6 +1163,23 @@ export class PluginAPI {
         }
     }
 
+    /**
+     * Times, shown the way the rest of the app shows them: in the time zone and on the clock of the user's settings
+     * (or the organisation's, when the user chose none), and with the zone named where it matters. A plugin that
+     * shows a time should use this, so that its times agree with the others. It is not there in a CloudTAK
+     * older than this, so a plugin checks that it exists and keeps its own formatting otherwise
+     */
+    get time() {
+        return {
+            /**
+             * A moment as text. A screen or a `computed` that calls it shows the new setting as soon as the user changes it
+             * @param input  An ISO string, milliseconds or a Date
+             * @param format `full` (`2026-12-13 21:24 NZDT`, the default), `short` (`21:24` today, `13 Dec 21:24`), `date`
+             *               (`2026-12-13`), `day` (`13 Dec`), `time` (`21:24`), `relative` (`5 minutes ago`) or `iso` (UTC)
+             */
+            format: (input: TimeInput, format: TimeStyle = 'full'): string => formatWithSettings(input, format),
+        };
+    }
     /**
      * JSON values the plugin keeps on the server and shares with every user.
      * Any signed-in user can read them, only System Administrators can write

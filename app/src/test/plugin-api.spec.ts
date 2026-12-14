@@ -34,6 +34,7 @@ vi.mock('../std.ts', () => ({
     stdurl: (path: string) => new URL(path, 'https://cloudtak.test'),
 }));
 vi.mock('maplibre-gl', () => ({}));
+vi.mock('../utils/time-settings.ts', () => ({ formatWithSettings: (input: unknown, format: string) => `${format}:${String(input)}` }));
 // A live query needs IndexedDB. Running the query once is enough to see what it holds
 vi.mock('dexie', () => ({ liveQuery: (query: () => Promise<unknown>) => query() }));
 
@@ -397,5 +398,12 @@ describe('PluginAPI profile creator', () => {
         store.worker.profile.creator.mockResolvedValue({ uid: 'ANDROID-me', callsign: 'TEAM-A.User', type: 'a-f-G-E-V-C', time: 'now' });
         const api = new PluginAPI({} as never, {} as never, {} as never);
         expect(await api.profile.creator()).toEqual({ uid: 'ANDROID-me', callsign: 'TEAM-A.User', type: 'a-f-G-E-V-C' });
+    });
+});
+describe('PluginAPI time', () => {
+    it('formats a moment with the settings of the user, in full unless the plugin says otherwise', () => {
+        const api = new PluginAPI({} as never, {} as never, {} as never);
+        expect(api.time.format('2026-12-13T08:24:28.510Z')).toBe('full:2026-12-13T08:24:28.510Z');
+        expect(api.time.format(1765614268510, 'short')).toBe('short:1765614268510');
     });
 });
