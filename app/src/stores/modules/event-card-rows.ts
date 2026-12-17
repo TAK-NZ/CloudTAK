@@ -5,7 +5,7 @@ import type { EventExtensionEvent } from './event-tabs.ts';
 export type EventCardRowConfig = {
     /** Unique identifier of the row */
     key: string;
-    /** Drawn below the Event on its card on the Event Board. It receives the Event as an `event` prop: `{ id, name, active, metadata }` */
+    /** Drawn below the Event on its card on the Event Board. It receives the Event as an `event` prop: `{ id, name, active, metadata, missions }` */
     component: Component;
     /** Decide whether the row is offered for an Event. Without it every card gets the row */
     match?: (event: EventExtensionEvent) => boolean;

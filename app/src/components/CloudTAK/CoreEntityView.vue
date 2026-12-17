@@ -273,7 +273,7 @@
                         :is='section.component'
                         v-for='section in pluginSections'
                         :key='`${event.id}-${section.key}`'
-                        :event='{ id: event.id, name: event.name, active: event.active, metadata: event.metadata, editable: is_editable }'
+                        :event='{ ...extensionEvent(event), editable: is_editable }'
                         :refresh='refreshEvent'
                     />
                     <PropertyCoreEntityExternalId
@@ -313,7 +313,7 @@
                     <component
                         :is='activePluginTab.component'
                         :key='`${event.id}-${activePluginTab.key}`'
-                        :event='{ id: event.id, name: event.name, active: event.active, metadata: event.metadata, editable: is_editable }'
+                        :event='{ ...extensionEvent(event), editable: is_editable }'
                         :refresh='refreshEvent'
                     />
                 </div>
@@ -401,7 +401,8 @@ import type { CoreForm, CoreEntity, CoreEntityBoardSummary, CoreEntityFormRespon
 import { server } from '../../std.ts';
 import { db, liveQuery } from '../../database.ts';
 import { missingRequiredForms } from '../../utils/column-forms.ts';
-import { eventTabs } from '../../stores/modules/event-tabs.ts';
+import { eventTabs, extensionEvent } from '../../stores/modules/event-tabs.ts';
+import type { EventExtensionEvent } from '../../stores/modules/event-tabs.ts';
 import { eventSections } from '../../stores/modules/event-sections.ts';
 import { useMapStore } from '../../stores/map.ts';
 import { useNavigationStore } from '../../plugins/routes/navigation.ts';
@@ -460,18 +461,18 @@ const timelineTotal = ref(0);
 // Tabs that plugins add for this Event, after the tabs of the app
 const pluginTabs = computed(() => {
     if (!event.value) return [];
-    return eventTabs.forEvent({ id: event.value.id, name: event.value.name, active: event.value.active, metadata: event.value.metadata });
+    return eventTabs.forEvent(extensionEvent(event.value));
 });
 // Sections that plugins add to the Details tab, after the Data Syncs
 const pluginSections = computed(() => {
     if (!event.value) return [];
-    return eventSections.forEvent({ id: event.value.id, name: event.value.name, active: event.value.active, metadata: event.value.metadata });
+    return eventSections.forEvent(extensionEvent(event.value));
 });
 /** The number a plugin tab shows, which the plugin works out from the Event. A plugin that throws shows none */
-function tabCount(tab: { key: string; count?: (event: { id: string; name: string; active: boolean; metadata: Record<string, unknown> }) => number }): number | undefined {
+function tabCount(tab: { key: string; count?: (event: EventExtensionEvent) => number }): number | undefined {
     if (!event.value || !tab.count) return undefined;
     try {
-        const count = tab.count({ id: event.value.id, name: event.value.name, active: event.value.active, metadata: event.value.metadata });
+        const count = tab.count(extensionEvent(event.value));
         return Number.isFinite(count) && count > 0 ? count : undefined;
     } catch (err) {
         console.warn(`Event tab '${tab.key}' failed to count`, err);

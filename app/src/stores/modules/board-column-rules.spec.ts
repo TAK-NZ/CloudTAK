@@ -3,7 +3,7 @@ import { BoardColumnRuleManager } from './board-column-rules.ts';
 import type { ColumnRuleContext } from './board-column-rules.ts';
 
 const Part = { render: () => null };
-const event = { id: 'e1', name: 'Flood', active: true, metadata: {} };
+const event = { id: 'e1', name: 'Flood', active: true, metadata: {}, missions: [] };
 const to = { id: 'c2', name: 'Closed', metadata: { gate: { on: true } } as Record<string, unknown> };
 const from = { id: 'c1', name: 'Active' };
 

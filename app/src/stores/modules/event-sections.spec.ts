@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventSectionManager } from './event-sections.ts';
 const Part = { render: () => null };
-const event = { id: 'e1', name: 'Flood', active: true, metadata: {} };
+const event = { id: 'e1', name: 'Flood', active: true, metadata: {}, missions: [] };
 describe('EventSectionManager', () => {
     let sections: EventSectionManager;
     beforeEach(() => {
