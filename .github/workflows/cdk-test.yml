@@ -1,6 +1,8 @@
 name: Test CDK code
 
-# This workflow is triggered on pull requests to the main branch.
+# This workflow is triggered on pull requests to the main branch, and to a release branch (release/**).
+# Several small changes that are meant to be deployed together are merged into a release branch one by one, and the release branch is
+# merged into main once, so that Demo Deployment runs once. The pull requests into the release branch are checked here as well.
 # It can also be triggered manually, and it is called by Demo Deployment and Production Deployment.
 # There is no push trigger: every push to main runs Demo Deployment, which calls this workflow.
 # It runs tests on the CDK code to ensure that it is functioning correctly.
@@ -10,6 +12,7 @@ on:
   pull_request:
     branches:
       - main
+      - 'release/**'
   workflow_call:
   workflow_dispatch:
 
