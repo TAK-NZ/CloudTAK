@@ -2037,6 +2037,14 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
   if the file is regenerated from a server that has this change. If upstream adds time settings of its own (dfpc-coe/CloudTAK#2156),
   prefer theirs and move these keys over.
 
+## Zoom To on a CoT goes closer each time
+`app/src/utils/zoom-steps.ts` (+ spec), `app/src/components/CloudTAK/CoTView.vue`
+- Zoom To on a point CoT goes to zoom 16 (or the CoT's own `minzoom`), as upstream does. Pressed again while the map is still on
+  the CoT (it is within 40 px of the middle of the map) it goes to 18, then 20, and stays at 20. If the map has been moved away it
+  starts again at 16. The next level is the one above the zoom the map is at, so a zoom set by hand counts. The button calls the
+  map from `CoTView.vue` for a point. A line or an area still goes through `cot.flyTo()` and is fitted in the view.
+- The Zoom To of the Event, the device and the feature viewer (`MenuFeatView.vue`) are unchanged.
+
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit

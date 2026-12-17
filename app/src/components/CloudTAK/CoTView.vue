@@ -68,7 +68,7 @@
 
                 <TablerIconButton
                     title='Zoom To'
-                    @click='cot.flyTo()'
+                    @click='zoomTo'
                 >
                     <IconZoomPan
                         :size='actionIconSize'
@@ -643,6 +643,7 @@ import PropertyAuthor from './Property/PropertyAuthor.vue';
 import PropertySpeed from './Property/PropertySpeed.vue';
 import Breadcrumb from './util/Breadcrumb.vue';
 import TrailClearDialog from './util/TrailClearDialog.vue';
+import { CENTERED_PX, nextZoom } from '../../utils/zoom-steps.ts';
 import PropertyElevation from './Property/PropertyElevation.vue';
 import PropertyAttachments from './Property/PropertyAttachments.vue';
 import PropertyLinks from './Property/PropertyLinks.vue';
@@ -1002,6 +1003,28 @@ async function entityAvailable(entity: CoreEntityRef): Promise<boolean> {
     }
 }
 
+/**
+ * Zoom To goes closer each time it is pressed while the map stays on the marker: 16 (or its own minimum zoom), 18, then 20. A line
+ * or an area is fitted in the view, as before
+ */
+function zoomTo(): void {
+    const c = cot.value;
+    if (!c) return;
+    const map = mapStore._map;
+    if (!map || c.geometry.type !== 'Point') {
+        void c.flyTo();
+        return;
+    }
+    const [lng, lat] = c.properties.center;
+    const on = map.project([lng, lat]);
+    const middle = map.project(map.getCenter());
+    const centered = Math.hypot(on.x - middle.x, on.y - middle.y) <= CENTERED_PX;
+    map.flyTo({
+        center: [lng, lat],
+        zoom: nextZoom({ current: map.getZoom(), centered, first: c.properties.minzoom || 16 }),
+        speed: Infinity,
+    });
+}
 async function load_cot() {
     username.value = undefined;
 
