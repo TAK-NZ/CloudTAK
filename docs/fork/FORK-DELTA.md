@@ -1802,12 +1802,15 @@ stream, which did.
 - `PluginAPI.eventTabs.add({ key, label, icon, component, match })` adds a tab after the app's own tabs (Details, Timeline,
   Channels, Assignments, Forms) on the page of an Event, in the board's modal too. It follows `cotTabs`: a key that is the name of
   a tab of the app or not safe in a URL is refused and a `match` that throws leaves the tab out. The component is drawn with an
-  `event` prop `{ id, name, active, metadata, editable }`, where `editable` is whether the user may change the Event. The URL is
+  `event` prop `{ id, name, active, metadata, missions, editable }`, where `editable` is whether the user may change the Event. The URL is
   `/event/<id>/<key>`.
 - `PluginAPI.eventCardRows.add({ key, component, match })` adds a row below the line of an Event on its card on the Event Board.
-  The component gets an `event` prop `{ id, name, active, metadata }`. `StandardCoreEntity` has a new `footer` slot for it, drawn
+  The component gets an `event` prop `{ id, name, active, metadata, missions }`. `StandardCoreEntity` has a new `footer` slot for it, drawn
   inside the card, and its line of icon, name and badges is now inside its own `div` (the markup of the other users of the
   component is unchanged). The list view of the board does not draw the rows.
+- `missions` is the list of Data Syncs of the Event, `{ name, guid }` each, empty when it has none. Every place that gives a plugin an
+  Event (tabs, sections, card rows, `count`, `match` and the rules of a Column) builds it with `extensionEvent()` in `event-tabs.ts`,
+  so they all carry it. A plugin that must also run on an older CloudTAK treats a missing `missions` as an empty list.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself.
 ## Event Board columns: plugin settings and rules
 `api/common/schema.ts`, `api/common/types.ts`, `api/migrations/0240_board_column_metadata.sql` (+ journal and snapshot),

@@ -290,6 +290,7 @@ import EditColumnModal from './EditColumnModal.vue';
 import ColumnRuleDialog from './ColumnRuleDialog.vue';
 import { blockingRule } from '../../utils/column-rules.ts';
 import type { ColumnRuleBlock, ColumnRuleColumn } from '../../stores/modules/board-column-rules.ts';
+import { extensionEvent } from '../../stores/modules/event-tabs.ts';
 import type { EventExtensionEvent } from '../../stores/modules/event-tabs.ts';
 import {
     IconPlus,
@@ -393,9 +394,8 @@ onUnmounted(() => {
 });
 
 /** The Event of a card as the plugins that add rows to it get it */
-function cardEvent(placement: CoreEntityBoardEvent): { id: string; name: string; active: boolean; metadata: Record<string, unknown> } {
-    const event = placement.event;
-    return { id: event.id, name: event.name, active: event.active, metadata: event.metadata };
+function cardEvent(placement: CoreEntityBoardEvent): EventExtensionEvent {
+    return extensionEvent(placement.event);
 }
 
 /** The rows that plugins add to the card of an Event */

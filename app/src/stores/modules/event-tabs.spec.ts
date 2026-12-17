@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { EventTabManager } from './event-tabs.ts';
+import { EventTabManager, extensionEvent } from './event-tabs.ts';
 import { EventCardRowManager } from './event-card-rows.ts';
 
 const Part = { render: () => null };
-const event = { id: 'e1', name: 'Flood', active: true, metadata: {} };
+const event = { id: 'e1', name: 'Flood', active: true, metadata: {}, missions: [] };
 
 describe('EventTabManager', () => {
     let tabs: EventTabManager;
@@ -65,5 +65,21 @@ describe('EventCardRowManager', () => {
         rows.add({ key: 'broken', component: Part, match: () => { throw new Error('boom'); } });
         expect(rows.rows.value.map((r) => r.key)).toEqual(['broken']);
         expect(rows.forEvent(event)).toEqual([]);
+    });
+});
+
+describe('extensionEvent', () => {
+    it('gives a plugin the name and GUID of each Data Sync of the Event, and nothing else of them', () => {
+        const mission = { name: 'NEL-USAR-1', guid: '11111111-1111-4111-8111-111111111111', extra: 'x' };
+        expect(extensionEvent({ id: 'e1', name: 'Flood', active: true, metadata: { a: 1 }, missions: [mission], remarks: 'ignored' } as never)).toEqual({
+            id: 'e1',
+            name: 'Flood',
+            active: true,
+            metadata: { a: 1 },
+            missions: [{ name: 'NEL-USAR-1', guid: '11111111-1111-4111-8111-111111111111' }],
+        });
+    });
+    it('gives an empty list for an Event that has no Data Syncs or comes without the list', () => {
+        expect(extensionEvent({ id: 'e1', name: 'Flood', active: true, metadata: {} }).missions).toEqual([]);
     });
 });

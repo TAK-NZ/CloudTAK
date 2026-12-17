@@ -154,6 +154,7 @@ import { missingRequiredForms } from '../../utils/column-forms.ts';
 import ColumnRuleDialog from './ColumnRuleDialog.vue';
 import { blockingRule } from '../../utils/column-rules.ts';
 import type { ColumnRuleBlock, ColumnRuleColumn } from '../../stores/modules/board-column-rules.ts';
+import { extensionEvent } from '../../stores/modules/event-tabs.ts';
 import type { EventExtensionEvent } from '../../stores/modules/event-tabs.ts';
 import FormWizard from '../CloudTAK/util/FormWizard.vue';
 import StatusDot from '../util/StatusDot.vue';
@@ -214,7 +215,7 @@ async function moveEvent(row: { column: BoardColumn; placement: CoreEntityBoardE
 
     try {
         // A rule of a plugin comes first, so that nobody fills in Forms for a move that is then refused
-        const event = { id: row.placement.event.id, name: row.placement.event.name, active: row.placement.event.active, metadata: row.placement.event.metadata };
+        const event = extensionEvent(row.placement.event);
         const refused = await blockingRule(target, event, row.column);
         if (refused) {
             ruleBlock.value = { block: refused, event, column: { id: target.id, name: target.name }, from: { id: row.column.id, name: row.column.name } };

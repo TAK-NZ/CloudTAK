@@ -8,7 +8,19 @@ export type EventExtensionEvent = {
     active: boolean;
     /** The metadata of the Event, which a plugin can keep its own keys in */
     metadata: Record<string, unknown>;
+    /** The Data Syncs of the Event: the name and GUID of each of its TAK Server Missions. Empty when it has none */
+    missions: Array<{ name: string; guid: string }>;
 };
+/** The Event as a tab, a section, a card row or a rule of a plugin gets it, from an Event or from a placement on the board */
+export function extensionEvent(event: { id: string; name: string; active: boolean; metadata: Record<string, unknown>; missions?: Array<{ name: string; guid: string }> }): EventExtensionEvent {
+    return {
+        id: event.id,
+        name: event.name,
+        active: event.active,
+        metadata: event.metadata,
+        missions: (event.missions ?? []).map((m) => ({ name: m.name, guid: m.guid })),
+    };
+}
 
 /** What a tab of the page of an Event gets: the Event, and whether the user may change it */
 export type EventTabEvent = EventExtensionEvent & {
@@ -21,7 +33,7 @@ export type EventTabConfig = {
     label: string;
     /** Icon component shown before the label, and alone when the row is too narrow for labels */
     icon?: Component;
-    /** Drawn as the tab's content. It receives the Event as an `event` prop: `{ id, name, active, metadata, editable }`, and a `refresh` function prop that reads the Event again, to call after the plugin changed it so the page shows the change */
+    /** Drawn as the tab's content. It receives the Event as an `event` prop: `{ id, name, active, metadata, missions, editable }`, and a `refresh` function prop that reads the Event again, to call after the plugin changed it so the page shows the change */
     component: Component;
     /** Decide whether the tab is offered for an Event. Without it every Event gets the tab */
     match?: (event: EventExtensionEvent) => boolean;

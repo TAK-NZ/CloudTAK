@@ -4,7 +4,7 @@ import type { EventTabEvent, EventExtensionEvent } from './event-tabs.ts';
 export type EventSectionConfig = {
     /** Unique identifier. Adding a section with the key of one that exists replaces it */
     key: string;
-    /** Drawn in the Details tab of the Event, after the Data Syncs. It receives the Event as an `event` prop: `{ id, name, active, metadata, editable }`, and a `refresh` function prop that reads the Event again, to call after the plugin changed it (its metadata, say) so the page shows the change */
+    /** Drawn in the Details tab of the Event, after the Data Syncs. It receives the Event as an `event` prop: `{ id, name, active, metadata, missions, editable }`, and a `refresh` function prop that reads the Event again, to call after the plugin changed it (its metadata, say) so the page shows the change */
     component: Component;
     /** Decide whether the section is offered for an Event. Without it every Event gets the section */
     match?: (event: EventExtensionEvent) => boolean;
