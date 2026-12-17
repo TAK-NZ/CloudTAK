@@ -135,6 +135,7 @@
                 <div class='ms-auto d-flex align-items-center flex-nowrap'>
                     <TablerDropdown
                         v-if='cot.geometry.type === "Point"'
+                        :key='breadcrumbMenu'
                         :width='260'
                     >
                         <TablerIconButton title='Breadcrumb'>
@@ -162,7 +163,7 @@
                                 <Breadcrumb
                                     :uid='cot.id'
                                     @live='breadcrumbLive = $event'
-                                    @clear='trailClearing = true'
+                                    @clear='confirmTrailClear'
                                 />
                             </div>
                         </template>
@@ -743,8 +744,16 @@ const mode = useRouteTab({
 });
 const activePluginTab = computed(() => pluginTabs.value.find((t) => t.key === mode.value));
 const breadcrumbLive = ref(false);
-// Confirming the clear of this CoT's trail, kept here because the dropdown that asks closes with the click
+// Confirming the clear of this CoT's trail, kept here because a dialog inside the dropdown would unmount with it
 const trailClearing = ref(false);
+// The dropdown is teleported to the body above the modals (z-index 9999) and stays open while the user is inside it, so the
+// confirmation would open under it, and on a phone the dropdown covers it. TablerDropdown cannot be closed from outside, and a
+// new key closes it, which is what a click outside it does
+const breadcrumbMenu = ref(0);
+function confirmTrailClear(): void {
+    breadcrumbMenu.value++;
+    trailClearing.value = true;
+}
 // A recorded trail exists for this CoT, even when it is no longer recording
 const breadcrumbTrail = ref(false);
 let breadcrumbTrailSubscription: { unsubscribe(): void } | undefined;

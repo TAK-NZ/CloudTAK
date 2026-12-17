@@ -1400,6 +1400,8 @@ the `ATAK-CloudTAK` platform.
   (`CoTView.vue`) or by the viewer banner, because the dropdown closes on any click outside
   its menu and the dialog is teleported to the body, so a `TablerDelete` inside the
   dropdown would be unmounted before the click on its confirm button is handled. The
+  host closes the dropdown (a new `key`) when Clear is pressed, because the dropdown floats
+  above the modals (z-index 9999) and would otherwise cover the confirmation on a phone. The
   Clear and Clear All buttons of the History menu use `TablerDelete`; the radial menu's
   trail clear still asks for nothing, like the radial delete of a CoT.
 - Clicking within 8px of the trail line opens the radial menu in a new `trail` mode
