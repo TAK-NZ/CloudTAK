@@ -39,6 +39,7 @@ import { initOfflineTiles } from './modules/offline-tiles.ts';
 import { FeatureVisibility } from './modules/feature-visibility.ts';
 import Subscription from '../base/subscription.ts';
 import { MinMaxFilter } from '../utils/styles.ts';
+import { ElevationStemLayer } from '../utils/elevation-stems.ts';
 import { renderMissionFeature } from '../base/subscription-feature.ts';
 import Filter from '../base/filter.ts';
 import { getRuntimeToken, serverUrl } from '../std.js';
@@ -1679,6 +1680,10 @@ export const useMapStore = defineStore('cloudtak', {
             map.once('load', async () => {
                 this.isMapLoaded = true;
                 map.setGlobalStateProperty('theme', useAppStore().resolvedTheme);
+                // Lines from elevated symbols down to the ground, see utils/elevation-stems.ts
+                map.addLayer(new ElevationStemLayer(
+                    () => OverlayManager.loaded.map((overlay) => `${overlay.id}-elevated-ground`)
+                ));
             });
 
             map.once('idle', async () => {
