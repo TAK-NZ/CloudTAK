@@ -61,20 +61,33 @@ test('start: mock OIDC IdP', async () => {
  * callback's redirect location
  */
 async function ssoLogin(): Promise<URL> {
-    const start = await fetch(`${flight.base}/api/login/oidc`, { redirect: 'manual' });
-    assert.equal(start.status, 302);
-
-    const idpLocation = new URL(String(start.headers.get('location')));
-    const state = idpLocation.searchParams.get('state');
-    assert.ok(state);
+    const { state, cookie } = await ssoStart();
 
     const cb = await fetch(
-        `${flight.base}/api/login/oidc/callback?code=test-code&state=${encodeURIComponent(String(state))}`,
-        { redirect: 'manual' },
+        `${flight.base}/api/login/oidc/callback?code=test-code&state=${encodeURIComponent(state)}`,
+        { redirect: 'manual', headers: { Cookie: cookie } },
     );
+
     assert.equal(cb.status, 302);
 
     return new URL(String(cb.headers.get('location')), flight.base);
+}
+
+/**
+ * Begin a login the way a browser does: the IdP redirect carries `state` and
+ * the response sets the cookie that binds the login to this browser
+ */
+async function ssoStart(query = ''): Promise<{ state: string; cookie: string; setCookie: string }> {
+    const start = await fetch(`${flight.base}/api/login/oidc${query}`, { redirect: 'manual' });
+    assert.equal(start.status, 302);
+
+    const state = new URL(String(start.headers.get('location'))).searchParams.get('state');
+    assert.ok(state);
+
+    const setCookie = start.headers.get('set-cookie');
+    assert.ok(setCookie, 'Expected /login/oidc to set the browser binding cookie');
+
+    return { state, setCookie, cookie: setCookie.split(';')[0] };
 }
 
 function ssoPayload(location: URL): {
@@ -172,6 +185,50 @@ test('GET: api/login/oidc/callback - invalid state is rejected', async () => {
     assert.ok(location.searchParams.get('sso_error'));
 });
 
+test('GET: api/login/oidc - binds the login to the browser with an httpOnly cookie', async () => {
+    const { setCookie } = await ssoStart();
+
+    assert.match(setCookie, /^cloudtak-oidc=[A-Za-z0-9_-]{43};/);
+    assert.match(setCookie, /HttpOnly/i);
+    assert.match(setCookie, /SameSite=Lax/i);
+    assert.match(setCookie, /Path=\/api\/login\/oidc(;|$)/);
+});
+
+test('GET: api/login/oidc/callback - rejects a state that was not started in this browser', async () => {
+    userinfoEmail = 'csrf@example.com';
+    userinfoGroups = [];
+
+    // A victim's browser is sent the attacker's callback URL: it holds no
+    // cookie, or one from some other login attempt
+    const { state } = await ssoStart();
+    const other = await ssoStart();
+
+    for (const headers of [{} as Record<string, string>, { Cookie: other.cookie }, { Cookie: 'cloudtak-oidc=' }]) {
+        const cb = await fetch(
+            `${flight.base}/api/login/oidc/callback?code=test-code&state=${encodeURIComponent(state)}`,
+            { redirect: 'manual', headers },
+        );
+
+        assert.equal(cb.status, 302);
+        const location = new URL(String(cb.headers.get('location')), flight.base);
+        assert.equal(location.pathname, '/login');
+        assert.equal(location.hash, '');
+        assert.match(String(location.searchParams.get('sso_error')), /not started in this browser/);
+    }
+});
+
+test('GET: api/login/oidc/callback - the binding cookie is cleared once the callback has run', async () => {
+    userinfoEmail = 'replay@example.com';
+    userinfoGroups = [];
+
+    const { state, cookie } = await ssoStart();
+    const url = `${flight.base}/api/login/oidc/callback?code=test-code&state=${encodeURIComponent(state)}`;
+
+    const cb = await fetch(url, { redirect: 'manual', headers: { Cookie: cookie } });
+    assert.ok(new URL(String(cb.headers.get('location')), flight.base).hash.startsWith('#sso='));
+    assert.match(String(cb.headers.get('set-cookie')), /cloudtak-oidc=;/);
+});
+
 /**
  * Mobile app flow: the app holds a verifier, the browser only sees its hash,
  * and the callback hands back a one-time code through the app's URL scheme
@@ -180,16 +237,15 @@ function appPkce(): { verifier: string; challenge: string } {
     const verifier = randomBytes(32).toString('base64url');
     return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') };
 }
-async function appSsoCallback(challenge: string): Promise<Response> {
-    const start = await fetch(`${flight.base}/api/login/oidc?app_challenge=${challenge}`, { redirect: 'manual' });
-    assert.equal(start.status, 302);
-    const state = new URL(String(start.headers.get('location'))).searchParams.get('state');
-    assert.ok(state);
+async function appSsoCallback(challenge: string, cookie?: string): Promise<Response> {
+    const start = await ssoStart(`?app_challenge=${challenge}`);
+
     return await fetch(
-        `${flight.base}/api/login/oidc/callback?code=test-code&state=${encodeURIComponent(String(state))}`,
-        { redirect: 'manual' },
+        `${flight.base}/api/login/oidc/callback?code=test-code&state=${encodeURIComponent(start.state)}`,
+        { redirect: 'manual', headers: { Cookie: cookie ?? start.cookie } },
     );
 }
+
 async function appCode(challenge: string): Promise<string> {
     const cb = await appSsoCallback(challenge);
     assert.equal(cb.status, 200, String(cb.headers.get('location')));
@@ -241,6 +297,18 @@ test('POST: api/login/oidc/exchange - rejects a code that was not issued by the 
     });
     assert.equal(res.status, 401);
 });
+test('GET: api/login/oidc/callback - app login without the browser cookie returns to the app with an error', async () => {
+    userinfoEmail = 'appuser@example.com';
+    userinfoGroups = [];
+
+    const cb = await appSsoCallback(appPkce().challenge, 'cloudtak-oidc=wrong');
+    assert.equal(cb.status, 200);
+
+    const html = await cb.text();
+    assert.match(html, /nz\.tak\.app:\/\/login\?sso_error=/);
+    assert.ok(!html.includes('code='), 'No login code may be issued');
+});
+
 test('GET: api/login/oidc/callback - app login failures return to the app, not the web page', async () => {
     process.env.LOCAL_ONLY_ACCOUNTS = 'localonly@example.com';
     userinfoEmail = 'localonly@example.com';

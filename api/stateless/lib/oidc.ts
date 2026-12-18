@@ -1,4 +1,16 @@
 import Err from '@openaddresses/batch-error';
+import { timingSafeEqual } from 'node:crypto';
+
+/**
+ * Binds an SSO login to the browser that started it: /login/oidc sets this
+ * cookie to a random nonce that is also signed into `state`, and the callback
+ * only proceeds when the two match. Without it, `state` alone is a bearer
+ * value, so an attacker could begin a login with their own IdP account and
+ * get a victim's browser to complete it (login CSRF).
+ */
+export const OIDC_COOKIE = 'cloudtak-oidc';
+export const OIDC_COOKIE_PATH = '/api/login/oidc';
+export const OIDC_STATE_MS = 10 * 60 * 1000;
 
 export type OIDCConfig = {
     discovery: string;
@@ -127,4 +139,28 @@ export async function userinfo(disc: OIDCDiscovery, accessToken: string): Promis
     if (!res.ok) throw new Err(401, null, `OIDC UserInfo request failed: ${res.status}`);
 
     return await res.json() as Record<string, unknown>;
+}
+
+/**
+ * Read a single cookie out of a raw Cookie header
+ */
+export function cookieValue(header: string | undefined, name: string): string | undefined {
+    for (const part of (header || '').split(';')) {
+        const idx = part.indexOf('=');
+        if (idx !== -1 && part.slice(0, idx).trim() === name) return part.slice(idx + 1).trim();
+    }
+
+    return undefined;
+}
+
+/**
+ * Constant time check that the nonce signed into `state` is the one in the browser's cookie
+ */
+export function nonceMatches(expected: unknown, actual: string | undefined): boolean {
+    if (typeof expected !== 'string' || !expected || !actual) return false;
+
+    const a = Buffer.from(expected);
+    const b = Buffer.from(actual);
+
+    return a.length === b.length && timingSafeEqual(a, b);
 }

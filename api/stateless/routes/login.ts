@@ -9,9 +9,9 @@ import Schema from '@openaddresses/batch-schema';
 import { Type } from '@sinclair/typebox';
 import Provider from '../lib/provider.js';
 import ProfileControl from '../lib/control/profile.js';
-import { X509Certificate, createHash, timingSafeEqual } from 'crypto';
+import { X509Certificate, createHash, randomBytes, timingSafeEqual } from 'crypto';
 import TAKServerControl from '../../common/control/takserver.js';
-import { discovery, authorizationUrl, exchangeCode, userinfo } from '../lib/oidc.js';
+import { discovery, authorizationUrl, exchangeCode, userinfo, cookieValue, nonceMatches, OIDC_COOKIE, OIDC_COOKIE_PATH, OIDC_STATE_MS } from '../lib/oidc.js';
 import type { OIDCConfig } from '../lib/oidc.js';
 import { sql } from 'drizzle-orm';
 import { LoginResponse, issueSession, refreshSession } from '../lib/user/session.js';
@@ -248,11 +248,24 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const oidc = oidcConfig(config);
             const disc = await discovery(oidc.discovery);
 
+            const nonce = randomBytes(32).toString('base64url');
             const state = jwt.sign({
                 t: 'oidc',
+                n: nonce,
                 ...(req.query.redirect ? { r: req.query.redirect } : {}),
                 ...(req.query.app_challenge ? { c: req.query.app_challenge } : {}),
-            }, config.SigningSecret, { expiresIn: '10m' });
+            }, config.SigningSecret, { expiresIn: OIDC_STATE_MS / 1000 });
+
+            // Lax still sends this on the IdP's top-level redirect back to the
+            // callback, but not on a cross-site subrequest. In the mobile app
+            // the system browser starts and finishes the login, so it holds it too.
+            res.cookie(OIDC_COOKIE, nonce, {
+                httpOnly: true,
+                sameSite: 'lax',
+                secure: config.API_URL.startsWith('https://'),
+                maxAge: OIDC_STATE_MS,
+                path: OIDC_COOKIE_PATH,
+            });
 
             res.redirect(authorizationUrl(disc, oidc, state));
         } catch (err) {
@@ -292,6 +305,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         // Set once the state proves this login began in the mobile app, so that
         // every outcome (including failures) returns to the app, not the web page
         let fromApp = false;
+        // Single use: whatever the outcome, this login attempt is over
+        res.clearCookie(OIDC_COOKIE, { path: OIDC_COOKIE_PATH });
         try {
             if (req.query.error) {
                 throw new Err(401, null, req.query.error_description || req.query.error);
@@ -299,14 +314,19 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(400, null, 'OIDC Callback is missing code or state');
             }
 
-            let state: { t?: string; r?: string; c?: string };
+            let state: { t?: string; n?: string; r?: string; c?: string };
             try {
-                state = jwt.verify(req.query.state, config.SigningSecret) as { t?: string; r?: string; c?: string };
+                state = jwt.verify(req.query.state, config.SigningSecret) as { t?: string; n?: string; r?: string; c?: string };
             } catch (err) {
                 throw new Err(401, err instanceof Error ? err : null, 'Invalid OIDC State - Please try logging in again');
             }
             if (state.t !== 'oidc') throw new Err(401, null, 'Invalid OIDC State - Please try logging in again');
             fromApp = typeof state.c === 'string' && state.c.length > 0;
+
+            // After fromApp is known so that a mismatch still returns to the app
+            if (!nonceMatches(state.n, cookieValue(req.headers.cookie, OIDC_COOKIE))) {
+                throw new Err(401, null, 'This login was not started in this browser - Please try logging in again');
+            }
 
             const oidc = oidcConfig(config);
             const disc = await discovery(oidc.discovery);
