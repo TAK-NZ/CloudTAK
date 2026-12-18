@@ -166,6 +166,48 @@ describe('Subscription', () => {
         expect(sub.role.type).toBe('MISSION_OWNER');
     });
 
+    describe('error messages', () => {
+        const calls: Array<{ name: string, method: 'POST' | 'PUT' | 'DELETE', run: (sub: Subscription) => Promise<unknown>, fallback: string }> = [
+            {
+                name: 'invite',
+                method: 'POST',
+                run: (sub) => sub.invite('ALPHA'),
+                fallback: 'Failed to invite user to mission, they may already be a member or have a pending invite',
+            },
+            {
+                name: 'change role',
+                method: 'PUT',
+                run: (sub) => sub.changeRole({ clientUid: 'client', username: 'user' }, 'MISSION_OWNER'),
+                fallback: 'Failed to change user role',
+            },
+            {
+                name: 'remove user',
+                method: 'DELETE',
+                run: (sub) => sub.removeUser('client'),
+                fallback: 'Failed to remove user from mission',
+            },
+        ];
+        for (const call of calls) {
+            it(`${call.name} reports the message from the API`, async () => {
+                server[call.method].mockResolvedValueOnce({ error: { message: 'validateRoleAssignment failed! Illegal attempt to assign role MISSION_READONLY_SUBSCRIBER' } });
+                const sub = await Subscription.from(GUID);
+                if (!sub) throw new Error('missing subscription');
+                await expect(call.run(sub)).rejects.toThrow('validateRoleAssignment failed! Illegal attempt to assign role MISSION_READONLY_SUBSCRIBER');
+            });
+            it(`${call.name} falls back to a generic message`, async () => {
+                server[call.method].mockResolvedValueOnce({ error: {} });
+                const sub = await Subscription.from(GUID);
+                if (!sub) throw new Error('missing subscription');
+                await expect(call.run(sub)).rejects.toThrow(call.fallback);
+            });
+        }
+        it('update reports the message from the API', async () => {
+            server.PATCH.mockResolvedValueOnce({ error: { message: 'Mission is read only' } });
+            const sub = await Subscription.from(GUID);
+            if (!sub) throw new Error('missing subscription');
+            await expect(sub.update({ subscribed: true, description: 'changed' })).rejects.toThrow('Mission is read only');
+        });
+    });
     it('propagates a refreshed role to live instances', async () => {
         const live = await Subscription.from(GUID, { live: true });
         const other = await Subscription.from(GUID);
