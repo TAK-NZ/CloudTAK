@@ -44,28 +44,6 @@ function announce(event: SubscriptionEvent): void {
 }
 
 /**
- * TAK Server errors reach us as a JSON document inside the message,
- * eg: {"status":"FORBIDDEN","code":10,"message":": validateRoleAssignment failed! ..."}
- * Return only the readable part
- */
-function serverMessage(error: { message?: string } | undefined, fallback: string): string {
-    const message = error?.message;
-    if (!message) return fallback;
-
-    try {
-        const parsed = JSON.parse(message);
-        if (parsed && typeof parsed.message === 'string') {
-            const inner = parsed.message.replace(/^[:\s]+/, '').trim();
-            if (inner) return inner;
-        }
-    } catch {
-        // Not JSON, use as is
-    }
-
-    return message;
-}
-
-/**
  * High Level Wrapper around the Data/Mission Sync API
  */
 export default class Subscription {
@@ -379,7 +357,7 @@ export default class Subscription {
                     body: patch
                 });
 
-                if (error) throw new Error(serverMessage(error, 'Failed to update mission'));
+                if (error) throw new Error(error.message || 'Failed to update mission');
 
                 if (data) {
                     Object.assign(this.meta, data as unknown as Mission);
@@ -638,7 +616,7 @@ export default class Subscription {
             }
         });
 
-        if (error) throw new Error(serverMessage(error, 'Failed to invite user to mission, they may already be a member or have a pending invite'));
+        if (error) throw new Error(error.message || 'Failed to invite user to mission, they may already be a member or have a pending invite');
     }
 
     /**
@@ -660,7 +638,7 @@ export default class Subscription {
             }
         });
 
-        if (error) throw new Error(serverMessage(error, 'Failed to change user role'));
+        if (error) throw new Error(error.message || 'Failed to change user role');
 
         await this.refreshRole();
     }
@@ -703,7 +681,7 @@ export default class Subscription {
             headers: Subscription.headers(this.missiontoken)
         });
 
-        if (error) throw new Error(serverMessage(error, 'Failed to remove user from mission'));
+        if (error) throw new Error(error.message || 'Failed to remove user from mission');
     }
 
     async subscriptions(): Promise<MissionSubscriptions> {
