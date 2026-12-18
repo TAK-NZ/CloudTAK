@@ -15,7 +15,8 @@ export interface TerrainMap {
 }
 
 export const ASSIGNED_TERRAIN_PREFIX = '__terrain__:';
-const EXAGGERATION = 1.5;
+/** Terrain exaggeration used for every terrain source; also published as the `terrainExaggeration` global state */
+export const TERRAIN_EXAGGERATION = 1.5;
 
 /**
  * Bring the map's terrain in line with the assigned source and whether the user has 3D on.
@@ -29,7 +30,8 @@ export function applyStandaloneTerrain(
 ): boolean {
     const current = map.getTerrain()?.source;
     if (enabled && source && map.getSource(source)) {
-        if (current !== source) map.setTerrain({ source, exaggeration: EXAGGERATION });
+        if (current !== source) map.setTerrain({ source, exaggeration: TERRAIN_EXAGGERATION });
+        map.setGlobalStateProperty('terrainExaggeration', TERRAIN_EXAGGERATION);
         map.setGlobalStateProperty('3d', true);
         if (opts.ease && map.getPitch() === 0) map.easeTo({ pitch: 45 });
         return true;

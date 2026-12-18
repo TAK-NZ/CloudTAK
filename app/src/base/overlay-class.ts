@@ -21,6 +21,7 @@ import {
 } from '../stores/modules/tilejson.ts';
 import { ensureSprite } from '../utils/overlay-sprite.ts';
 import { spriteFromTileJSON, terrainIdForBasemap, terrainTileJSONId } from '../utils/basemap-config.ts';
+import { TERRAIN_EXAGGERATION } from '../utils/standalone-terrain.ts';
 import { useMapStore } from '../stores/map.js';
 import ProfileConfig from './profile.ts';
 import { FeatureVisibility } from '../stores/modules/feature-visibility.ts';
@@ -240,8 +241,9 @@ export default class Overlay {
         const current = mapStore.map.getTerrain()?.source;
         const active = current === sourceId;
         if (this.visible && !this._error && mapStore.map.getSource(sourceId)) {
-            if (!active) mapStore.map.setTerrain({ source: sourceId, exaggeration: 1.5 });
+            if (!active) mapStore.map.setTerrain({ source: sourceId, exaggeration: TERRAIN_EXAGGERATION });
             mapStore.terrainEnabled = true;
+            mapStore.map.setGlobalStateProperty('terrainExaggeration', TERRAIN_EXAGGERATION);
             mapStore.map.setGlobalStateProperty('3d', true);
             if (opts.ease && mapStore.map.getPitch() === 0) mapStore.map.easeTo({ pitch: 45 });
         } else if (current === own || current === sourceId) {

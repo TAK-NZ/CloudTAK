@@ -21,6 +21,7 @@ describe('applyStandaloneTerrain', () => {
         expect(applyStandaloneTerrain(map, '__terrain__:5', true, { ease: true })).toBe(true);
         expect(map.setTerrain).toHaveBeenCalledWith({ source: '__terrain__:5', exaggeration: 1.5 });
         expect(map.setGlobalStateProperty).toHaveBeenCalledWith('3d', true);
+        expect(map.setGlobalStateProperty).toHaveBeenCalledWith('terrainExaggeration', 1.5);
         expect(map.easeTo).toHaveBeenCalledWith({ pitch: 45 });
     });
 

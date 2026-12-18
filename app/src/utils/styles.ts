@@ -34,7 +34,8 @@ function withElevation(layer: SymbolLayerSpecification): Array<SymbolLayerSpecif
         'symbol-height-offset': [
             'case',
             ['boolean', ['global-state', '3d'], false],
-            ['number', ['get', 'elevation'], 0],
+            // MapLibre scales terrain by its exaggeration but not an absolute height offset
+            ['*', ['number', ['get', 'elevation'], 0], ['number', ['global-state', 'terrainExaggeration'], 1]],
             0
         ],
         'symbol-height-anchor': 'absolute'
