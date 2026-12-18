@@ -18,6 +18,32 @@ export const MinMaxFilter: Array<mapgl.ExpressionSpecification> = [
     ],
 ]
 
+/**
+ * Symbols carrying an `elevation` (CoT HAE in meters) are rendered by a clone of the
+ * layer anchored at absolute height while terrain is on; everything else snaps to the ground.
+ */
+function withElevation(layer: SymbolLayerSpecification): Array<SymbolLayerSpecification> {
+    const ground: SymbolLayerSpecification = structuredClone(layer);
+    (ground.filter as Array<unknown>).push(['!', ['has', 'elevation']]);
+
+    const elevated: SymbolLayerSpecification = structuredClone(layer);
+    elevated.id = `${layer.id}-elevated`;
+    (elevated.filter as Array<unknown>).push(['has', 'elevation']);
+    elevated.layout = {
+        ...elevated.layout,
+        'symbol-height-offset': [
+            'case',
+            ['boolean', ['global-state', '3d'], false],
+            // MapLibre scales terrain by its exaggeration but not an absolute height offset
+            ['*', ['number', ['get', 'elevation'], 0], ['number', ['global-state', 'terrainExaggeration'], 1]],
+            0
+        ],
+        'symbol-height-anchor': 'absolute'
+    };
+
+    return [ground, elevated];
+}
+
 export default function styles(id: string, opts: {
     sourceLayer?: string;
     group?: boolean;
@@ -205,6 +231,45 @@ export default function styles(id: string, opts: {
     styles.push(circle);
 
     if (opts.icons) {
+        // Marks where an elevated symbol sits on the ground. Circle layers cannot take a
+        // height offset, so they stay draped on the terrain and are only shown while 3D is on.
+        const elevatedGround: CircleLayerSpecification = {
+            id: `${id}-elevated-ground`,
+            type: 'circle',
+            source: id,
+            filter: [
+                'all',
+                ['==', ['geometry-type'], 'Point'],
+                ['has', 'icon'],
+                ['has', 'elevation'],
+                ...MinMaxFilter
+            ],
+            layout: {},
+            paint: {
+                'circle-color': '#ffffff',
+                'circle-radius': 4,
+                'circle-stroke-color': '#000000',
+                'circle-stroke-width': 1.5,
+                'circle-pitch-alignment': 'map',
+                'circle-opacity': [
+                    'case',
+                    ['boolean', ['global-state', '3d'], false],
+                    ['*', ['number', ['get', 'marker-opacity'], 1], 0.8],
+                    0
+                ],
+                'circle-stroke-opacity': [
+                    'case',
+                    ['boolean', ['global-state', '3d'], false],
+                    ['number', ['get', 'marker-opacity'], 1],
+                    0
+                ]
+            }
+        }
+        if (opts.sourceLayer) {
+            elevatedGround['source-layer'] = opts.sourceLayer;
+        }
+        styles.push(elevatedGround);
+
         const icon: SymbolLayerSpecification = {
             id: `${id}-icon`,
             type: 'symbol',
@@ -247,7 +312,7 @@ export default function styles(id: string, opts: {
             icon['source-layer'] = opts.sourceLayer;
         }
 
-        styles.push(icon);
+        styles.push(...withElevation(icon));
     }
 
     if (opts.course) {
@@ -306,7 +371,7 @@ export default function styles(id: string, opts: {
             course['source-layer'] = opts.sourceLayer;
         }
 
-        styles.push(course);
+        styles.push(...withElevation(course));
     }
 
     if (opts.group) {
@@ -391,7 +456,7 @@ export default function styles(id: string, opts: {
             labels['source-layer'] = opts.sourceLayer;
         }
 
-        styles.push(labels);
+        styles.push(...withElevation(labels));
 
         const labelsLine: SymbolLayerSpecification = {
             id: `${id}-text-line`,
