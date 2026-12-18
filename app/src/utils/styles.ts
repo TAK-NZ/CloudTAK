@@ -231,6 +231,45 @@ export default function styles(id: string, opts: {
     styles.push(circle);
 
     if (opts.icons) {
+        // Marks where an elevated symbol sits on the ground. Circle layers cannot take a
+        // height offset, so they stay draped on the terrain and are only shown while 3D is on.
+        const elevatedGround: CircleLayerSpecification = {
+            id: `${id}-elevated-ground`,
+            type: 'circle',
+            source: id,
+            filter: [
+                'all',
+                ['==', ['geometry-type'], 'Point'],
+                ['has', 'icon'],
+                ['has', 'elevation'],
+                ...MinMaxFilter
+            ],
+            layout: {},
+            paint: {
+                'circle-color': '#ffffff',
+                'circle-radius': 4,
+                'circle-stroke-color': '#000000',
+                'circle-stroke-width': 1.5,
+                'circle-pitch-alignment': 'map',
+                'circle-opacity': [
+                    'case',
+                    ['boolean', ['global-state', '3d'], false],
+                    ['*', ['number', ['get', 'marker-opacity'], 1], 0.8],
+                    0
+                ],
+                'circle-stroke-opacity': [
+                    'case',
+                    ['boolean', ['global-state', '3d'], false],
+                    ['number', ['get', 'marker-opacity'], 1],
+                    0
+                ]
+            }
+        }
+        if (opts.sourceLayer) {
+            elevatedGround['source-layer'] = opts.sourceLayer;
+        }
+        styles.push(elevatedGround);
+
         const icon: SymbolLayerSpecification = {
             id: `${id}-icon`,
             type: 'symbol',
