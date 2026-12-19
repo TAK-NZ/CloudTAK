@@ -3,6 +3,7 @@ import assert from 'node:assert';
 import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
+import jwt from 'jsonwebtoken';
 import Sinon from 'sinon';
 import Flight from './flight.js';
 import AuthentikProvider from '../stateless/lib/authentik-provider.js';
@@ -185,6 +186,69 @@ test('GET: api/login/oidc/callback - invalid state is rejected', async () => {
     assert.ok(location.searchParams.get('sso_error'));
 });
 
+/** A state as /login/oidc signs it, that ran out `ago` seconds ago */
+function expiredState(payload: Record<string, unknown>, ago = 1800, secret = flight.config!.SigningSecret): string {
+    return jwt.sign({ t: 'oidc', n: 'nonce', ...payload }, secret, { expiresIn: -ago });
+}
+async function callbackWith(state: string): Promise<URL> {
+    const res = await fetch(
+        `${flight.base}/api/login/oidc/callback?code=test-code&state=${encodeURIComponent(state)}`,
+        { redirect: 'manual' },
+    );
+    assert.equal(res.status, 302);
+    return new URL(String(res.headers.get('location')), flight.base);
+}
+test('GET: api/login/oidc/callback - an expired state starts the login again instead of failing', async () => {
+    const location = await callbackWith(expiredState({ r: '/menu/settings' }));
+    assert.equal(location.pathname, '/api/login/oidc');
+    assert.equal(location.searchParams.get('redirect'), '/menu/settings');
+    assert.equal(location.searchParams.get('sso_error'), null);
+    assert.equal(location.searchParams.get('app_challenge'), null);
+});
+test('GET: api/login/oidc/callback - an expired state without a destination restarts without one', async () => {
+    const location = await callbackWith(expiredState({}));
+    assert.equal(location.pathname + location.search, '/api/login/oidc');
+});
+test('GET: api/login/oidc/callback - the login started again from an expired state completes', async () => {
+    userinfoEmail = 'restart@example.com';
+    userinfoGroups = [];
+    const restart = await callbackWith(expiredState({ r: '/menu/settings' }));
+    const { state, cookie } = await ssoStart(restart.search);
+    const cb = await fetch(
+        `${flight.base}/api/login/oidc/callback?code=test-code&state=${encodeURIComponent(state)}`,
+        { redirect: 'manual', headers: { Cookie: cookie } },
+    );
+    assert.equal(cb.status, 302);
+    const payload = ssoPayload(new URL(String(cb.headers.get('location')), flight.base));
+    assert.equal(payload.email, 'restart@example.com');
+    assert.equal(payload.redirect, '/menu/settings');
+});
+test('GET: api/login/oidc/callback - an expired app login starts again with the same challenge', async () => {
+    const challenge = appPkce().challenge;
+    const location = await callbackWith(expiredState({ c: challenge }));
+    assert.equal(location.pathname, '/api/login/oidc');
+    assert.equal(location.searchParams.get('app_challenge'), challenge);
+    assert.equal(location.searchParams.get('sso_error'), null);
+});
+test('GET: api/login/oidc/callback - an expired state that is not ours still fails', async () => {
+    const location = await callbackWith(expiredState({}, 1800, 'some-other-secret'));
+    assert.equal(location.pathname, '/login');
+    assert.ok(location.searchParams.get('sso_error'));
+});
+test('GET: api/login/oidc/callback - an expired token of another kind does not restart a login', async () => {
+    const location = await callbackWith(expiredState({ t: 'oidc-app' }));
+    assert.equal(location.pathname, '/login');
+    assert.ok(location.searchParams.get('sso_error'));
+});
+test('GET: api/login/oidc/callback - an IdP error is still reported when the state has expired', async () => {
+    const res = await fetch(
+        `${flight.base}/api/login/oidc/callback?error=access_denied&state=${encodeURIComponent(expiredState({}))}`,
+        { redirect: 'manual' },
+    );
+    const location = new URL(String(res.headers.get('location')), flight.base);
+    assert.equal(location.pathname, '/login');
+    assert.equal(location.searchParams.get('sso_error'), 'access_denied');
+});
 test('GET: api/login/oidc - binds the login to the browser with an httpOnly cookie', async () => {
     const { setCookie } = await ssoStart();
 

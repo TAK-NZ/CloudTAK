@@ -318,6 +318,20 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             try {
                 state = jwt.verify(req.query.state, config.SigningSecret) as { t?: string; n?: string; r?: string; c?: string };
             } catch (err) {
+                // TAK-NZ: the login was started more than OIDC_STATE_MS ago - a tab that sent itself to the IdP when
+                // its session ran out and waited there until the person came back. The signature still has to be
+                // ours. The code is discarded and the login is started again with the same destination (and app
+                // challenge): the IdP session the person has just made answers at once, so it costs no second sign-in.
+                if (err instanceof jwt.TokenExpiredError) {
+                    const expired = jwt.verify(req.query.state, config.SigningSecret, { ignoreExpiration: true }) as { t?: string; r?: string; c?: string };
+                    if (expired.t === 'oidc') {
+                        const restart = new URLSearchParams();
+                        if (typeof expired.r === 'string' && expired.r) restart.set('redirect', expired.r);
+                        if (typeof expired.c === 'string' && expired.c) restart.set('app_challenge', expired.c);
+                        console.error('OIDC login state had expired, starting the login again');
+                        return res.redirect(`/api/login/oidc${restart.size ? `?${restart}` : ''}`);
+                    }
+                }
                 throw new Err(401, err instanceof Error ? err : null, 'Invalid OIDC State - Please try logging in again');
             }
             if (state.t !== 'oidc') throw new Err(401, null, 'Invalid OIDC State - Please try logging in again');
