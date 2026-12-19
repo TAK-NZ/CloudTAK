@@ -263,6 +263,10 @@ routes answer 403. Any other token, including a System Administrator's, answers 
 token opens nothing else. The routes authenticate themselves, like SCIM (`sessionManagerAuth`). The user
 routes and the session manager routes share `SessionControl`, so both answer alike. A session is only ended
 when it belongs to the user named in the path (404 otherwise).
+Each session carries `last_used`: when it was last refreshed (each time an app starts or its token runs out), or
+when it was made if it never was. `sort=last_used` orders by it, newest first with `order=desc`; the default sort
+stays `created` (ascending), so a caller that sends no `sort` is not affected. The CloudTAK sessions list asks for
+`sort=last_used&order=desc`. TAKTeamManager can do the same.
 
 ### Certificate lifecycle
 

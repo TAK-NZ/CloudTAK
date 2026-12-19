@@ -64983,8 +64983,8 @@ export interface paths {
                     page: number;
                     /** @description Order in which results are returned based on the "sort" query param */
                     order: "asc" | "desc";
-                    /** @description No Description */
-                    sort: "id" | "username" | "created" | "ip" | "device_type" | "browser" | "os" | "user_agent" | "refresh_hash" | "refresh_previous_hash" | "refresh_expires" | "last_refreshed" | "push_token" | "enableRLS";
+                    /** @description `last_used` is not a column, it orders by when the session was last used */
+                    sort: "id" | "username" | "created" | "ip" | "device_type" | "browser" | "os" | "user_agent" | "refresh_hash" | "refresh_previous_hash" | "refresh_expires" | "last_refreshed" | "push_token" | "enableRLS" | "last_used";
                 };
                 header?: never;
                 path: {
@@ -65007,6 +65007,8 @@ export interface paths {
                                 id: string;
                                 username: string;
                                 created: string;
+                                /** @description When the session was last used: the last time it was refreshed (each time the app starts or its token runs out), or when it was made if it never was */
+                                last_used: string;
                                 ip: string;
                                 device_type: string;
                                 browser: string;

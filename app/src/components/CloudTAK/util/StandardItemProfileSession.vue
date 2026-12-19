@@ -24,10 +24,10 @@
                     {{ client.detail }}
                 </div>
                 <div class='text-muted small text-truncate'>
-                    <Time
-                        :date='session.created'
-                        format='short'
-                    />
+                    <span
+                        :title='tooltip'
+                        data-test='session-used'
+                    >Used {{ used }}</span>
                     <template v-if='address'>
                         &middot; {{ address }}
                     </template>
@@ -47,7 +47,6 @@
     </StandardItem>
 </template>
 <script setup lang='ts'>
-import Time from '../../util/Time.vue';
 import { computed } from 'vue';
 import StandardItem from './StandardItem.vue';
 import StatusDot from '../../util/StatusDot.vue';
@@ -60,6 +59,7 @@ import {
     IconTrash,
 } from '@tabler/icons-vue';
 import { sessionAddress, sessionClient } from '../../../utils/session-client.ts';
+import { useFormatTime } from '../../../utils/time-settings.ts';
 import type { SessionClientKind } from '../../../utils/session-client.ts';
 const emit = defineEmits<{
     terminate: [id: string];
@@ -69,6 +69,7 @@ const props = defineProps<{
         id: string;
         username: string;
         created: string;
+        last_used: string;
         ip: string;
         device_type: string;
         browser: string;
@@ -86,4 +87,13 @@ const ICONS: Record<SessionClientKind, typeof IconBrowser> = {
 const client = computed(() => sessionClient(props.session));
 const clientIcon = computed(() => ICONS[client.value.kind]);
 const address = computed(() => sessionAddress(props.session.ip));
+const fmt = useFormatTime();
+const used = computed(() => fmt(props.session.last_used || props.session.created, 'short'));
+// The full times, the row only has room for the short one
+const tooltip = computed(() => {
+    return [
+        `Last used ${fmt(props.session.last_used || props.session.created, 'full')}`,
+        `Signed in ${fmt(props.session.created, 'full')}`,
+    ].join('\n');
+});
 </script>

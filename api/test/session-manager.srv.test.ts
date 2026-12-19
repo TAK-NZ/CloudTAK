@@ -67,7 +67,7 @@ test('GET: api/session-manager/user/:username/session lists the sessions of that
 
     for (const item of list.items) {
         assert.deepEqual(Object.keys(item).sort(), [
-            'active', 'browser', 'created', 'device_type', 'id', 'ip', 'os', 'push', 'user_agent', 'username',
+            'active', 'browser', 'created', 'device_type', 'id', 'ip', 'last_used', 'os', 'push', 'user_agent', 'username',
         ]);
         assert.equal(item.username, 'user@example.com');
         assert.equal(item.push, false);

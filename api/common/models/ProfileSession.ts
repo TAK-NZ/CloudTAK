@@ -1,7 +1,7 @@
 import Modeler from '@openaddresses/batch-generic';
 import type { GenericListInput } from '@openaddresses/batch-generic';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import { sql, eq, and, ne, inArray, isNotNull } from 'drizzle-orm';
+import { sql, eq, and, ne, inArray, isNotNull, asc, desc } from 'drizzle-orm';
 import { ProfileSession } from '../schema.js';
 
 export default class ProfileSessionModel extends Modeler<typeof ProfileSession> {
@@ -11,11 +11,38 @@ export default class ProfileSessionModel extends Modeler<typeof ProfileSession> 
         super(pool, ProfileSession);
     }
 
+    /**
+     * When the session was last used: it is refreshed every time the app starts or its token runs out, so
+     * `last_refreshed` is the last time, and a session that was never refreshed was last used when it was made
+     */
+    get lastUsed() {
+        return sql<string>`COALESCE(${this.generic.last_refreshed}, ${this.generic.created})`;
+    }
+
+    /**
+     * List the sessions of a user. `sort: 'last_used'` is not a column and orders by `lastUsed`, a plain
+     * sort on `last_refreshed` would put the sessions that were never refreshed first in a descending order
+     */
     async listFor(username: string, query: Omit<GenericListInput, 'where'> = {}) {
-        return await this.list({
-            ...query,
-            where: eq(this.generic.username, username),
-        });
+        const where = eq(this.generic.username, username);
+        if (query.sort !== 'last_used') return await this.list({ ...query, where });
+
+        const order = query.order === 'desc' ? desc : asc;
+        const limit = query.limit || 10;
+        const rows = await this.readPool.select({
+            count: sql<string>`count(*) OVER()`.as('count'),
+            generic: this.generic,
+        }).from(this.generic)
+            .where(where)
+            .orderBy(order(this.lastUsed), desc(this.generic.created))
+            .limit(limit)
+            .offset((query.page || 0) * limit);
+
+        if (!rows.length) return { total: 0, items: [] };
+        return {
+            total: parseInt(rows[0].count),
+            items: rows.map((row) => row.generic),
+        };
     }
 
     async idsFor(username: string): Promise<string[]> {

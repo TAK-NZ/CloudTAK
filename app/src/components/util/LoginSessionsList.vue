@@ -49,6 +49,7 @@ interface Session {
     id: string;
     username: string;
     created: string;
+    last_used: string;
     ip: string;
     device_type: string;
     browser: string;
@@ -57,7 +58,7 @@ interface Session {
     active: boolean;
 }
 
-type SessionSort = 'id' | 'username' | 'created' | 'ip' | 'device_type' | 'browser' | 'os' | 'user_agent' | 'enableRLS';
+type SessionSort = 'id' | 'username' | 'created' | 'last_used' | 'ip' | 'device_type' | 'browser' | 'os' | 'user_agent' | 'enableRLS';
 
 const loading = ref(false);
 const err = ref<Error | null>(null);
@@ -65,7 +66,8 @@ const list = ref<{ total: number; items: Session[] }>({ total: 0, items: [] });
 const paging = ref({
     limit: 10,
     page: 0,
-    sort: 'created' as SessionSort,
+    // Newest use first: a session opened every day should not sink below ones made and forgotten
+    sort: 'last_used' as SessionSort,
     order: 'desc' as 'asc' | 'desc',
 });
 
