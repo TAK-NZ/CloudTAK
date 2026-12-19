@@ -595,6 +595,43 @@ export default class AuthentikProvider {
         };
     }
 
+    /**
+     * Whether a person's account is active in Authentik, and the names of the groups the person is in.
+     * Returns null when Authentik has no such user.
+     *
+     * The `username` filter is an exact match, and CloudTAK stores usernames in lowercase while Authentik keeps
+     * their case, so a miss is tried again with a search and compared without regard to case.
+     *
+     * @throws when Authentik does not answer or refuses the token, which is not the same as the user being gone
+     */
+    async lookupUser(username: string): Promise<{ active: boolean; groups: string[] } | null> {
+        const creds = await this.auth();
+        const ask = async (param: 'username' | 'search'): Promise<AuthentikUser[]> => {
+            const url = new URL('/api/v3/core/users/', this.authentikUrl);
+            url.searchParams.set(param, username);
+            url.searchParams.set('include_groups', 'true');
+            url.searchParams.set('page_size', '50');
+            const response = await fetch(url, {
+                headers: {
+                    Authorization: `Bearer ${creds.token}`,
+                    Accept: 'application/json',
+                },
+                signal: AbortSignal.timeout(5000),
+            });
+            if (!response.ok) throw new Err(502, new Error(await response.text()), `Authentik user lookup failed: ${response.status}`);
+            const data = await response.json() as AuthentikPage<AuthentikUser>;
+            return Array.isArray(data.results) ? data.results : [];
+        };
+        const wanted = username.trim().toLowerCase();
+        let user = (await ask('username')).find(u => u.username.toLowerCase() === wanted);
+        if (!user) user = (await ask('search')).find(u => u.username.toLowerCase() === wanted);
+        if (!user) return null;
+        const groupsObj = Array.isArray(user.groups_obj) ? user.groups_obj as Array<{ name?: unknown }> : [];
+        return {
+            active: user.is_active !== false,
+            groups: groupsObj.map(g => g.name).filter((n): n is string => typeof n === 'string'),
+        };
+    }
     async fetchMachineUser(uid: number, email: string): Promise<Static<typeof MachineUser>> {
         const creds = await this.auth();
 

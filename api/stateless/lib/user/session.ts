@@ -11,6 +11,7 @@ import type Config from '../../../common/config.js';
 import type { HubClient } from '../../../common/hub/index.js';
 import Provider from '../provider.js';
 import { isWebSession, sessionDeadline, webSessionHours } from '../../../common/session-lifetime.js';
+import { checkIdentity } from './identity-check.js';
 
 // Accepting the previous refresh token this soon after a rotation is a lost
 // race between two tabs, not a replay - reject it without revoking the session
@@ -157,7 +158,7 @@ export async function refreshSession(
         throw new Err(401, null, 'Session has expired');
     }
 
-    const profile = await config.models.Profile.from(session.username);
+    let profile = await config.models.Profile.from(session.username);
     if (profile.disabled) throw new Err(401, null, 'User is disabled');
 
     const deadline = await sessionDeadline(config, session);
@@ -165,6 +166,14 @@ export async function refreshSession(
         await revokeSessions(config, [session.id]);
         throw new Err(401, null, 'Session has expired');
     }
+
+    // TAK-NZ: roles and account state follow Authentik, see identity-check.ts
+    const identity = await checkIdentity(config, profile);
+    if (identity.inactive) {
+        await revokeSessions(config, await config.models.ProfileSession.idsFor(session.username));
+        throw new Err(401, null, 'User is no longer active');
+    }
+    profile = identity.profile;
 
     const hours = await expiries(config);
     const seconds = lifetimes(hours, deadline);

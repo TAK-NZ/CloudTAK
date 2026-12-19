@@ -11,7 +11,7 @@ import Provider from '../lib/provider.js';
 import ProfileControl from '../lib/control/profile.js';
 import { X509Certificate, createHash, randomBytes, timingSafeEqual } from 'crypto';
 import TAKServerControl from '../../common/control/takserver.js';
-import { discovery, authorizationUrl, exchangeCode, userinfo, cookieValue, nonceMatches, OIDC_COOKIE, OIDC_COOKIE_PATH, OIDC_STATE_MS } from '../lib/oidc.js';
+import { discovery, authorizationUrl, exchangeCode, userinfo, rolesFromGroups, cookieValue, nonceMatches, OIDC_COOKIE, OIDC_COOKIE_PATH, OIDC_STATE_MS } from '../lib/oidc.js';
 import type { OIDCConfig } from '../lib/oidc.js';
 import { sql } from 'drizzle-orm';
 import { LoginResponse, issueSession, refreshSession } from '../lib/user/session.js';
@@ -370,18 +370,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             // mapping is attached to the OAuth2 provider (see the OIDC setup
             // Lambda / CDK construct).
             const groups: string[] = Array.isArray(claims.groups) ? claims.groups as string[] : [];
-            const systemAdminGroup = process.env.OIDC_SYSTEM_ADMIN_GROUP || 'CloudTAKSystemAdmin';
-            const agencyAdminPrefix = process.env.OIDC_AGENCY_ADMIN_GROUP_PREFIX || 'CloudTAKAgency';
-
-            const isSystemAdmin = groups.includes(systemAdminGroup);
-            const agencyAdminIdSet = new Set<number>();
-            for (const group of groups) {
-                if (group.startsWith(agencyAdminPrefix)) {
-                    const agencyId = parseInt(group.substring(agencyAdminPrefix.length), 10);
-                    if (!isNaN(agencyId) && agencyId > 0) agencyAdminIdSet.add(agencyId);
-                }
-            }
-            const agencyAdminIds: number[] = [...agencyAdminIdSet];
+            const { system_admin: isSystemAdmin, agency_admin: agencyAdminIds } = rolesFromGroups(groups);
 
             const profileControl = new ProfileControl(config);
             let profile;
