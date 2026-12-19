@@ -117,6 +117,20 @@ export class RetentionService extends Construct {
 
     connectionStringSecret.grantRead(executionRole);
     signingSecret.grantRead(executionRole);
+    // The secrets above are encrypted with the stack's KMS key, whose key policy only delegates to
+    // IAM. Without this ECS cannot inject them, so the task never starts and never logs anything
+    executionRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ['kms:Decrypt'],
+        resources: [kmsKey.keyArn],
+        conditions: {
+          StringEquals: {
+            'kms:ViaService': `secretsmanager.${cdk.Stack.of(this).region}.amazonaws.com`,
+          },
+        },
+      }),
+    );
 
     // Task definition — 256 CPU / 512 MB (upstream fixed values)
     const taskDefinition = new ecs.FargateTaskDefinition(
