@@ -265,6 +265,93 @@ export function channelGroupName(prefix: string, baseName: string, access: strin
     }
 }
 
+/**
+ * The TAK Server client uid of the certificate CloudTAK enrols for a person.
+ *
+ * ONE form for every way a person can be enrolled. TAK Server treats a newer certificate as a replacement of an older
+ * one only when both carry the same client uid and user DN, so a second form leaves the first certificate active
+ * beside the new one. That happened when the app-password fallback used node-tak's `Credentials.generate()`, which
+ * signs as `<username> (ETL)`, while the token exchange signed as `<username> (Web)`. Service accounts (the
+ * `etl-` machine users) keep `(ETL)`: they are enrolled through `Credentials.generate()` only.
+ */
+export function humanCertClientUid(username: string): string {
+    return `${username} (Web)`;
+}
+
+type CsrFactory = (options: { organization?: string; organizationUnit?: string; commonName: string }) => Promise<{ csr: string; clientKey: string }>;
+
+/**
+ * Builds a CSR for a person from TAK Server's `/Marti/api/tls/config` answer and has TAK Server sign it as
+ * `humanCertClientUid(username)`. Shared by the token exchange and the app-password fallback so the two cannot
+ * drift apart again. The caller supplies the config XML and the Authorization header for the signing request,
+ * because the two paths authenticate differently.
+ *
+ * `label` prefixes every error so the log says which path failed. Throws on any failure.
+ */
+export async function signHumanClientCertificate(
+    opts: {
+        takServerUrl: string;
+        username: string;
+        configXml: string;
+        authorization: string;
+        label: string;
+    },
+    deps: { fetchFn?: typeof fetch; createCsr?: CsrFactory } = {},
+): Promise<{ cert: string; key: string; ca: string[] }> {
+    const fetchFn = deps.fetchFn ?? fetch;
+    const createCsr: CsrFactory = deps.createCsr ?? ((options) => pem.promisified.createCSR(options));
+    const { takServerUrl, username, configXml, authorization, label } = opts;
+    let parsedConfig: {
+        'ns2:certificateConfig'?: {
+            nameEntries?: { nameEntry?: Array<{ _attributes?: { name?: string; value?: string } }> };
+        };
+    };
+    try {
+        parsedConfig = xmljs.xml2js(configXml, { compact: true }) as typeof parsedConfig;
+    } catch (err) {
+        throw new Err(500, err instanceof Error ? err : null, `${label} Failed to parse /tls/config XML for ${username}: ${configXml.slice(0, 500)}`);
+    }
+    let organization: string | undefined;
+    let organizationUnit: string | undefined;
+    const nameEntries = parsedConfig['ns2:certificateConfig']?.nameEntries;
+    if (nameEntries?.nameEntry) {
+        for (const ne of nameEntries.nameEntry) {
+            if (ne._attributes?.name === 'O') organization = ne._attributes.value;
+            if (ne._attributes?.name === 'OU') organizationUnit = ne._attributes.value;
+        }
+    }
+    const { csr, clientKey } = await createCsr({
+        organization,
+        organizationUnit,
+        commonName: username,
+    });
+    const signUrl = new URL('/Marti/api/tls/signClient/v2', takServerUrl);
+    signUrl.searchParams.append('clientUid', humanCertClientUid(username));
+    signUrl.searchParams.append('version', '3');
+    const signResponse = await fetchFn(signUrl, {
+        method: 'POST',
+        headers: {
+            Accept: 'application/json',
+            Authorization: authorization,
+        },
+        body: csr,
+    });
+    const signBody = await signResponse.text();
+    if (!signResponse.ok) {
+        throw new Err(500, null, `${label} TAK Server signClient/v2 rejected the credentials (${signResponse.status}): ${signBody}`);
+    }
+    let signed: { signedCert: string; [ca: `ca${number}`]: string | undefined };
+    try {
+        signed = JSON.parse(signBody);
+    } catch {
+        throw new Err(500, null, `${label} TAK Server signClient/v2 response was not valid JSON: ${signBody}`);
+    }
+    let cert = '-----BEGIN CERTIFICATE-----\n' + signed.signedCert;
+    if (!signed.signedCert.endsWith('\n')) cert += '\n';
+    cert += '-----END CERTIFICATE-----';
+    return { cert, key: clientKey, ca: caChain(signed) };
+}
+
 export default class AuthentikProvider {
     config: Config;
     authentikUrl: string;
@@ -963,68 +1050,15 @@ export default class AuthentikProvider {
             throw new Err(500, null, `[M2M] TAK Server /tls/config rejected bearer token (${configResponse.status}): ${await configResponse.text()}`);
         }
         const configXml = await configResponse.text();
-
-        let parsedConfig: {
-            'ns2:certificateConfig'?: {
-                nameEntries?: { nameEntry?: Array<{ _attributes?: { name?: string; value?: string } }> };
-            };
-        };
-        try {
-            parsedConfig = xmljs.xml2js(configXml, { compact: true }) as typeof parsedConfig;
-        } catch (err) {
-            throw new Err(500, err instanceof Error ? err : null, `[M2M] Failed to parse /tls/config XML for ${username}: ${configXml.slice(0, 500)}`);
-        }
-
-        let organization: string | undefined;
-        let organizationUnit: string | undefined;
-        const nameEntries = parsedConfig['ns2:certificateConfig']?.nameEntries;
-        if (nameEntries?.nameEntry) {
-            for (const ne of nameEntries.nameEntry) {
-                if (ne._attributes?.name === 'O') organization = ne._attributes.value;
-                if (ne._attributes?.name === 'OU') organizationUnit = ne._attributes.value;
-            }
-        }
-
-        const { csr, clientKey } = await pem.promisified.createCSR({
-            organization,
-            organizationUnit,
-            commonName: username,
+        const enrolled = await signHumanClientCertificate({
+            takServerUrl,
+            username,
+            configXml,
+            authorization: `Bearer ${exchangedToken}`,
+            label: '[M2M]',
         });
-
-        const signUrl = new URL('/Marti/api/tls/signClient/v2', takServerUrl);
-        signUrl.searchParams.append('clientUid', `${username} (Web)`);
-        signUrl.searchParams.append('version', '3');
-
-        const signResponse = await fetch(signUrl, {
-            method: 'POST',
-            headers: {
-                Accept: 'application/json',
-                Authorization: `Bearer ${exchangedToken}`,
-            },
-            body: csr,
-        });
-
-        const signBody = await signResponse.text();
-        if (!signResponse.ok) {
-            throw new Err(500, null, `[M2M] TAK Server signClient/v2 rejected bearer token (${signResponse.status}): ${signBody}`);
-        }
-
-        let signed: { signedCert: string; [ca: `ca${number}`]: string | undefined };
-        try {
-            signed = JSON.parse(signBody);
-        } catch {
-            throw new Err(500, null, `[M2M] TAK Server signClient/v2 response was not valid JSON: ${signBody}`);
-        }
-
-        let cert = '-----BEGIN CERTIFICATE-----\n' + signed.signedCert;
-        if (!signed.signedCert.endsWith('\n')) cert += '\n';
-        cert += '-----END CERTIFICATE-----';
-
-        const ca = caChain(signed);
-
         console.log(`[M2M] Cert enrollment succeeded for ${username} via bearer token exchange`);
-
-        return { cert, key: clientKey, ca };
+        return enrolled;
     }
 
     async enrollUserCertificate(
@@ -1075,8 +1109,20 @@ export default class AuthentikProvider {
             return await withAppPasswordToken(this.authentikUrl, creds.token, user, async (appPassword) => {
                 const takAuth = new APIAuthPassword(user.username, appPassword);
                 const takApi = await TAKAPI.init(new URL(takServerUrl), takAuth);
-                const enrollment = await takApi.Credentials.generate();
-                return { cert: enrollment.cert, key: enrollment.key, ca: enrollment.ca || [] };
+                // Not node-tak's Credentials.generate(): it signs every certificate as `<username> (ETL)`, so a person
+                // enrolled through this fallback would hold a different TAK Server client uid than the same person
+                // enrolled by the token exchange, and TAK Server (which only treats a newer certificate with the SAME
+                // client uid as a replacement) would keep both certificates active. Both paths sign through
+                // signHumanClientCertificate. The TLS config is still read through the logged-in TAK client, and the
+                // signing request still uses Basic auth, exactly as generate() did.
+                const configXml = await takApi.Credentials.config();
+                return await signHumanClientCertificate({
+                    takServerUrl,
+                    username: user.username,
+                    configXml,
+                    authorization: 'Basic ' + btoa(`${user.username}:${appPassword}`),
+                    label: '[app-password]',
+                });
             });
         });
     }

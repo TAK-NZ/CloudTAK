@@ -200,7 +200,8 @@ and renews it for existing users whose certificate is expired or expiring within
    `Invalid grant_type for provider`) and the CloudTAK and WebTAK providers in
    `jwt_federation_providers`. The setup Lambda sets both on every deploy.
 2. **App-password fallback.** Creates a short-lived Authentik app password (a token of intent
-   `app_password`, 10 minutes) for the user, logs into TAK Server with it, signs the CSR and deletes the
+   `app_password`, 10 minutes) for the user, logs into TAK Server with it, signs the CSR (as `<username> (Web)`, the same client uid as path 1, so
+   a later enrolment replaces an earlier one) and deletes the
    token. People can bind to TAK Server's LDAP with app passwords only, so a password set on the account
    would be refused. Wrapped in a Postgres advisory lock keyed on the username, so concurrent logins for
    the same user enrol one certificate at a time. See `docs/fork/README-CERT-ENROLLMENT-RACE.md`.
