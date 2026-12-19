@@ -285,6 +285,28 @@ refuses and deletes a session past it. The per-request check in `auth.ts` does t
 run out yet and closes the session's WebSocket clients. The setting is kept for 5 seconds per API process.
 A token near the deadline lives only until it, so the client refreshes again at each halving of what is left
 (about ten refreshes in the last hours); the last one fails and the client goes to the login page.
+### Role re-check at refresh
+`api/stateless/lib/user/identity-check.ts`, `api/stateless/lib/user/session.ts`,
+`AuthentikProvider.lookupUser()` in `api/stateless/lib/authentik-provider.ts`, `rolesFromGroups()` in
+`api/stateless/lib/oidc.ts`
+System Administrator and agency administrator come from the person's Authentik groups, but were read only at an SSO
+login. `refreshSession()` now asks Authentik (`GET /api/v3/core/users/?username=&include_groups=true`, the token
+CloudTAK already has: `view_user`) whether the account is active and which groups it is in:
+- inactive, or no longer in Authentik: every session of the person is ended (websockets closed) and the refresh
+  answers 401 "User is no longer active". The profile is not disabled, so a reactivated account signs in again
+- groups changed: `system_admin` and `agency_admin` are rewritten with the same rule the SSO login uses
+  (`rolesFromGroups()`), and the new token carries them. The per request check already reads access from the
+  profile, so the person's other sessions follow at once
+- Authentik not answering, or refusing the token: nothing changes and the refresh goes on, so an outage signs
+  nobody out and changes no role. Only an answer that says the account is inactive or missing ends the sessions
+Applies when SSO is on (`OIDC_ENABLED`), `AUTHENTIK_URL` and `AUTHENTIK_API_TOKEN_SECRET_ARN` are set, and the account
+is not in `LOCAL_ONLY_ACCOUNTS`: the same accounts whose System Administrator flag the identity provider owns
+(`isSystemAdminIdpManaged`). A person who was checked in the last 5 minutes is not asked about again.
+It only runs at a refresh: the apps refresh at every launch and when their token is about to run out, a browser
+when its token is about to run out. A token that is used without refreshing is not looked at until it expires.
+Authentik usernames keep their case and CloudTAK's are lowercase, so a miss on the exact filter is retried with a
+search and compared without regard to case. The groups are those a user is directly in, which is what the `groups`
+scope mapping of the OIDC provider sends at login (`ak_groups`), so login and refresh agree.
 ### Certificate lifecycle
 
 `api/stateless/lib/cert-health.ts`, `api/stateless/routes/connection.ts`,

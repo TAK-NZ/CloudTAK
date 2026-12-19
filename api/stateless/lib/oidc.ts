@@ -164,3 +164,26 @@ export function nonceMatches(expected: unknown, actual: string | undefined): boo
 
     return a.length === b.length && timingSafeEqual(a, b);
 }
+
+/**
+ * CloudTAK roles of a user from the names of the Authentik groups the user is in: membership of the
+ * System Administrator group (`OIDC_SYSTEM_ADMIN_GROUP`, default `CloudTAKSystemAdmin`) makes the user a System
+ * Administrator, and each group named `<OIDC_AGENCY_ADMIN_GROUP_PREFIX><id>` (default `CloudTAKAgency<id>`)
+ * makes the user an administrator of that agency.
+ *
+ * Used when the user logs in and again when the session is refreshed, so both agree on what a group means.
+ */
+export function rolesFromGroups(groups: string[]): { system_admin: boolean; agency_admin: number[] } {
+    const systemAdminGroup = process.env.OIDC_SYSTEM_ADMIN_GROUP || 'CloudTAKSystemAdmin';
+    const agencyAdminPrefix = process.env.OIDC_AGENCY_ADMIN_GROUP_PREFIX || 'CloudTAKAgency';
+    const agencies = new Set<number>();
+    for (const group of groups) {
+        if (!group.startsWith(agencyAdminPrefix)) continue;
+        const id = parseInt(group.substring(agencyAdminPrefix.length), 10);
+        if (!isNaN(id) && id > 0) agencies.add(id);
+    }
+    return {
+        system_admin: groups.includes(systemAdminGroup),
+        agency_admin: [...agencies],
+    };
+}
