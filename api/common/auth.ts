@@ -150,6 +150,11 @@ export const SECURITY_SCHEMES: Record<string, object> = {
         scheme: 'bearer',
         description: 'SCIM token configured by a System Administrator (`scim::token`)',
     },
+    sessionManagerAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        description: 'Session manager token (`SESSION_MANAGER_TOKEN`) - lists and ends login sessions and nothing else',
+    },
 };
 
 for (const scheme of SCHEME_KINDS) {
@@ -194,6 +199,8 @@ export function securityHandlers(config: Config): Record<string, (req: Request, 
     const handlers: Record<string, (req: Request, scopes: Array<string>) => Promise<AuthResource | AuthUser | true>> = {
         // SCIM errors use the SCIM envelope, so SCIM routes authenticate themselves
         scimAuth: async () => true,
+        // The session manager routes check their own token, like SCIM
+        sessionManagerAuth: async () => true,
         anonymousAuth: async () => true,
     };
 

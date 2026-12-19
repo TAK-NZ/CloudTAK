@@ -2024,6 +2024,16 @@
         "query": false,
         "res": true
     },
+    "GET /session-manager/user/:username/session": {
+        "body": false,
+        "query": true,
+        "res": true
+    },
+    "DELETE /session-manager/user/:username/session/:session": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
     "GET /schema": {
         "body": false,
         "query": true,

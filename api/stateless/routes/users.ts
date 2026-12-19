@@ -3,14 +3,14 @@ import { getTableColumns } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth, { isSystemAdminIdpManaged } from '../../common/auth.js';
-import { revokeSessions } from '../lib/user/session.js';
 import { StandardResponse, ProfileResponse, ProfileListResponse, CertificateResponse } from '../../common/types.js';
 import type ConfigStateless from '../config.js';
 import { TAKRole, TAKGroup } from '@tak-ps/node-tak/lib/api/types';
-import { Profile, ProfileSession } from '../../common/schema.js';
+import { Profile } from '../../common/schema.js';
 import * as Default from '../lib/constants.js';
 import ProfileControl from '../lib/control/profile.js';
 import UserControl from '../lib/control/user.js';
+import SessionControl, { LoginSessionListQuery, LoginSessionListResponse } from '../lib/control/session-manager.js';
 import Provider from '../lib/provider.js';
 import { canonicalUsername } from '../../common/models/Profile.js';
 
@@ -40,6 +40,7 @@ type UserPatchValue = UserPatchBodyType[keyof UserPatchBodyType];
 export default async function router(schema: Schema, config: ConfigStateless) {
     const profileControl = new ProfileControl(config);
     const userControl = new UserControl(config);
+    const sessions = new SessionControl(config);
 
     await schema.get('/user', {
         name: 'List Users',
@@ -254,30 +255,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         params: Type.Object({
             username: Type.String(),
         }),
-        query: Type.Object({
-            limit: Default.Limit,
-            page: Default.Page,
-            order: Default.Order,
-            sort: Type.String({
-                default: 'created',
-                enum: Object.keys(ProfileSession),
-            }),
-        }),
-        res: Type.Object({
-            total: Type.Integer(),
-            items: Type.Array(Type.Object({
-                id: Type.String(),
-                username: Type.String(),
-                created: Type.String(),
-                ip: Type.String(),
-                device_type: Type.String(),
-                browser: Type.String(),
-                os: Type.String(),
-                user_agent: Type.String(),
-                active: Type.Boolean(),
-                push: Type.Boolean({ description: 'The device of this session receives push notifications' }),
-            })),
-        }),
+        query: LoginSessionListQuery,
+        res: LoginSessionListResponse,
     }, async (req, res) => {
         try {
             const username = canonicalUsername(req.params.username);
@@ -287,31 +266,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(403, null, 'Only a System Administrator can list login sessions for another user');
             }
 
-            const list = await config.models.ProfileSession.listFor(username, {
-                limit: req.query.limit,
-                page: req.query.page,
-                sort: req.query.sort,
-                order: req.query.order,
-            });
-
-            const presence = await config.hub.wsPresence([username]);
-            const activeSessions = new Set<string>(presence[username].sessions);
-
-            res.json({
-                total: list.total,
-                items: list.items.map(item => ({
-                    id: item.id,
-                    username: item.username,
-                    created: item.created,
-                    ip: item.ip,
-                    device_type: item.device_type,
-                    browser: item.browser,
-                    os: item.os,
-                    user_agent: item.user_agent,
-                    active: activeSessions.has(item.id),
-                    push: !!item.push_token,
-                })),
-            });
+            res.json(await sessions.list(username, req.query));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -374,10 +329,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(403, null, 'Only a System Administrator can terminate login sessions for another user');
             }
 
-            const session = await config.models.ProfileSession.from(req.params.session);
-            if (session.username !== username) throw new Err(404, null, 'Session not found');
-
-            await revokeSessions(config, [session.id]);
+            await sessions.terminate(username, req.params.session);
 
             res.json({
                 status: 200,
