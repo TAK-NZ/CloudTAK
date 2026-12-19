@@ -53,6 +53,11 @@ export interface CloudTakApiProps {
    */
   scimToken?: secretsmanager.ISecret;
   /**
+   * Token of the session manager (set when cloudtak.sessionManagerEnabled is true). Injected as
+   * `SESSION_MANAGER_TOKEN`; without it the `/api/session-manager` routes answer 403.
+   */
+  sessionManagerToken?: secretsmanager.ISecret;
+  /**
    * Internal hub ALB DNS name. Set once the stateless/stateful split is wired;
    * the stateless tier calls the hub for anything needing a TAK Server
    * connection. Omit to run the container in single-service `both` mode.
@@ -99,6 +104,7 @@ export class CloudTakApi extends Construct {
       oidcClientId,
       oidcClientSecret,
       scimToken,
+      sessionManagerToken,
       hubAlbDnsName
     } = props;
 
@@ -448,6 +454,9 @@ export class CloudTakApi extends Construct {
     if (scimToken) {
       scimToken.grantRead(executionRole);
     }
+    if (sessionManagerToken) {
+      sessionManagerToken.grantRead(executionRole);
+    }
 
 
 
@@ -560,6 +569,9 @@ export class CloudTakApi extends Construct {
         }),
         ...(scimToken && {
           'SCIM_TOKEN': ecs.Secret.fromSecretsManager(scimToken),
+        }),
+        ...(sessionManagerToken && {
+          'SESSION_MANAGER_TOKEN': ecs.Secret.fromSecretsManager(sessionManagerToken),
         })
       }
     };

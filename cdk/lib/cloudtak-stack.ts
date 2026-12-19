@@ -425,6 +425,17 @@ export class CloudTakStack extends cdk.Stack {
       scimToken = oidcSetup.scimToken;
     }
     
+    // The token of the session manager (TAKTeamManager): good for listing and ending login sessions and nothing else.
+    // TAKTeamManager imports the secret's ARN from the export below.
+    let sessionManagerToken: cdk.aws_secretsmanager.ISecret | undefined;
+    if (envConfig.cloudtak.sessionManagerEnabled) {
+      sessionManagerToken = new cdk.aws_secretsmanager.Secret(this, 'SessionManagerToken', {
+        secretName: `TAK-${envConfig.stackName}-CloudTAK-SessionManagerToken`,
+        description: 'Bearer token of the session manager (TAKTeamManager) for the CloudTAK session manager API',
+        generateSecretString: { passwordLength: 48, excludePunctuation: true },
+        encryptionKey: kmsKey,
+      });
+    }
     // Create Application Load Balancer with HTTPS (plain TLS termination —
     // OIDC authentication happens inside the CloudTAK application, not at the ALB)
     const loadBalancer = new LoadBalancer(this, 'LoadBalancer', {
@@ -506,6 +517,7 @@ export class CloudTakStack extends cdk.Stack {
       oidcClientId,
       oidcClientSecret,
       scimToken,
+      sessionManagerToken,
       hubAlbDnsName: hubLoadBalancer.alb.loadBalancerDnsName
     });
 
@@ -679,6 +691,12 @@ export class CloudTakStack extends cdk.Stack {
       exportName: `TAK-${envConfig.stackName}-CloudTAK-MediaUrl`
     });
 
+    if (sessionManagerToken) {
+      new cdk.CfnOutput(this, 'SessionManagerTokenSecretArn', {
+        value: sessionManagerToken.secretArn,
+        exportName: `TAK-${envConfig.stackName}-CloudTAK-SessionManagerTokenSecretArn`
+      });
+    }
     new cdk.CfnOutput(this, 'EtlRoleArn', {
       value: etlRoleArn,
       exportName: `TAK-${envConfig.stackName}-CloudTAK-etl-role`

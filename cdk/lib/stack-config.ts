@@ -46,6 +46,13 @@ export interface ContextEnvironmentConfig {
      * Authentik SCIM provider on the CloudTAK application. Requires `oidcEnabled`. Defaults to false.
      */
     scimEnabled?: boolean;
+    /**
+     * Let TAKTeamManager list and end the login sessions of the person using it. Creates a generated bearer token in
+     * Secrets Manager, hands it to the CloudTAK API as `SESSION_MANAGER_TOKEN` and exports the secret's ARN
+     * (`TAK-<stack>-CloudTAK-SessionManagerTokenSecretArn`) for TAKTeamManager to import. The token is accepted by the
+     * two `/api/session-manager/...` routes and by nothing else. Defaults to false.
+     */
+    sessionManagerEnabled?: boolean;
     authentikUrl?: string;
     authentikAppSlug?: string;
     syncAuthentikAttributesOnLogin?: boolean;

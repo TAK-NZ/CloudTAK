@@ -248,6 +248,22 @@ with the same person's device certificate.
   container, and the OIDC setup Lambda creates the Authentik `TAK-CloudTAK-SCIM` provider with it. See
   `docs/OIDC_AUTHENTICATION.md`.
 - On a future upstream sync, keep the `settings()` method and its single call in `auth()`.
+### Session manager token (`/api/session-manager`)
+`api/stateless/routes/session-manager.ts`, `api/stateless/lib/control/session-manager.ts`
+TAKTeamManager shows a person's CloudTAK login sessions on its My Devices card and lets the person end
+them. It has no CloudTAK account, and the routes under `/api/user/:username/session` take a user token
+(a person's own, or a System Administrator's). A System Administrator token would give a service every
+administrator power, so there are two routes that take a token of their own:
+`GET /api/session-manager/user/:username/session` (same list and response as the user route) and
+`DELETE /api/session-manager/user/:username/session/:session` (same effect: the login and refresh tokens are
+revoked and the WebSocket clients are closed). The token is `SESSION_MANAGER_TOKEN`, a generated Secrets
+Manager secret (`cloudtak.sessionManagerEnabled`, on in `cdk.json`); the secret's ARN is exported as
+`TAK-<stack>-CloudTAK-SessionManagerTokenSecretArn` for TAKTeamManager to import. Without the variable the
+routes answer 403. Any other token, including a System Administrator's, answers 401, and the session manager
+token opens nothing else. The routes authenticate themselves, like SCIM (`sessionManagerAuth`). The user
+routes and the session manager routes share `SessionControl`, so both answer alike. A session is only ended
+when it belongs to the user named in the path (404 otherwise).
+
 ### Certificate lifecycle
 
 `api/stateless/lib/cert-health.ts`, `api/stateless/routes/connection.ts`,
