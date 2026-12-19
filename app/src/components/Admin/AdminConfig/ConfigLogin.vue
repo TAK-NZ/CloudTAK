@@ -138,7 +138,7 @@
                 :edit='edit'
                 :icon='IconHourglass'
                 title='Web Session Lifetime'
-                description='A web browser session must log in again this long after it started, however often it is refreshed. 0 for no limit. The mobile apps and scripts are not limited. Enabling it ends the web sessions that are already older than this.'
+                description='A web browser session must log in again this long after it started, however often it is refreshed. 0 for no limit. The mobile apps and scripts are not limited. Default 16 hours. Lowering it ends the web sessions that are already older than this.'
                 type='number'
                 :min='0'
                 unit='hours'
@@ -207,7 +207,7 @@ const config = ref<LoginConfig>({
     'passkey::enabled': true,
     'login::token::expiry': 192,
     'login::refresh::expiry': 720,
-    'login::web::expiry': 0,
+    'login::web::expiry': 16,
 });
 
 onMounted(() => {
@@ -240,7 +240,7 @@ async function fetch(): Promise<void> {
             'passkey::enabled': data['passkey::enabled'] ?? true,
             'login::token::expiry': data['login::token::expiry'] ?? 192,
             'login::refresh::expiry': data['login::refresh::expiry'] ?? 720,
-            'login::web::expiry': data['login::web::expiry'] ?? 0,
+            'login::web::expiry': data['login::web::expiry'] ?? 16,
         };
     } catch (error) {
         err.value = error instanceof Error ? error : new Error(String(error));

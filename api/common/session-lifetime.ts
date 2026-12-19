@@ -3,7 +3,7 @@ import type Config from './config.js';
 /**
  * TAK-NZ: absolute lifetime of web browser sessions.
  *
- * `login::web::expiry` (hours, 0 = no limit) is the longest a browser session can last since its
+ * `login::web::expiry` (hours, 16 unless set, 0 = no limit) is the longest a browser session can last since its
  * login, however often it is refreshed. The native apps and scripts keep the sliding lifetime of
  * `login::refresh::expiry`: the apps post their background location with the stored token, which a
  * short lifetime would silently stop.
@@ -42,8 +42,8 @@ let cached: { at: number; hours: number } | undefined;
  */
 export async function webSessionHours(config: Config): Promise<number> {
     if (cached && Date.now() - cached.at < CACHE_MS) return cached.hours;
-    const settings = await config.models.Setting.typedMany({ 'login::web::expiry': 0 });
-    const hours = Number(settings['login::web::expiry']) || 0;
+    const settings = await config.models.Setting.typedMany({ 'login::web::expiry': 16 });
+    const hours = Number(settings['login::web::expiry']) || 0; // a stored 0 means no limit
     cached = { at: Date.now(), hours };
     return hours;
 }

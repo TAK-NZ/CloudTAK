@@ -61,11 +61,11 @@ async function refreshExpiresInHours(session: string): Promise<number> {
     return Number(row.hours);
 }
 
-test('POST: api/login - a browser session has no limit until login::web::expiry is set', async () => {
+test('POST: api/login - a browser session is limited to 16 hours unless login::web::expiry is set', async () => {
     try {
         const res = await login(BROWSER);
-        assert.equal(lifetime(res.token), 192 * 3600);
-        assert.ok(await refreshExpiresInHours(res.session) > 719);
+        assert.equal(lifetime(res.token), 16 * 3600);
+        assert.ok(await refreshExpiresInHours(res.session) <= 16);
     } catch (err) {
         assert.ifError(err);
     }
@@ -245,6 +245,9 @@ test('PUT: api/config - setting login::web::expiry back to 0 removes the limit',
             auth: { bearer: browser.token },
         }, false);
         assert.equal(res.status, 200);
+
+        const next = await login(BROWSER);
+        assert.equal(lifetime(next.token), 192 * 3600);
     } catch (err) {
         assert.ifError(err);
     }

@@ -270,13 +270,14 @@ stays `created` (ascending), so a caller that sends no `sort` is not affected. T
 
 ### Web session lifetime (`login::web::expiry`)
 `api/common/session-lifetime.ts`, `api/common/auth.ts`, `api/stateless/lib/user/session.ts`
-Hours after which a web browser session must log in again, however often it is refreshed (0 = no limit, the
-default). `login::refresh::expiry` slides forward at every refresh, so without this an active session never has
+Hours after which a web browser session must log in again, however often it is refreshed (16 unless set, 0 = no
+limit; 16 matches the Authentik session of the SSO login). `login::refresh::expiry` slides forward at every refresh, so without this an active session never has
 to log in again. The native apps and scripts are not limited: the apps post their background location with the
 stored token, which a shorter lifetime would silently stop.
 The deadline is `created + login::web::expiry`, worked out when needed from the stored `user_agent` and the
 setting, with no column of its own. It therefore applies to the sessions that exist when the setting is turned
-on: those already older than the limit end at their next request. What counts as a web session is `isWebSession()`
+on or lowered, and to every session when this default first deploys: those already older than the limit end at
+their next request. What counts as a web session is `isWebSession()`
 (the same rules as `sessionClient()` in `app/src/utils/session-client.ts`, keep them in step). The user agent is
 set by the client, so this limits a stolen token only as far as the thief logs in with a browser user agent.
 `issueSession()` and `refreshSession()` cut the token and the refresh window at the deadline, and `refreshSession()`
