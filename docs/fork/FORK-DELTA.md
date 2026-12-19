@@ -104,6 +104,14 @@ lowercasing risks merging two distinct accounts), falling back to a lowercased
 `email` only if `preferred_username` is absent. The callback still 400s if
 userinfo returns neither claim.
 
+**A login that took longer than 10 minutes starts again.** The `state` that `GET /login/oidc` hands to the IdP
+is a JWT valid for `OIDC_STATE_MS` (10 minutes). When a session ends in a tab that is left open, forced SSO sends
+the tab to the IdP at once and it waits there, so the person can come back hours later, sign in, and reach the
+callback with an expired state ("jwt expired"). The callback now accepts an expired state that carries our
+signature and `t: 'oidc'` as a reason to start over, not as an error: it discards the code and redirects to
+`/api/login/oidc` with the same `redirect` and `app_challenge`. The IdP session the person has just made answers
+at once, so there is no second sign-in. A state with another signature or kind, or an `error` from the IdP, still
+fails as before.
 This replaced an earlier ALB-based design where the load balancer performed the
 OIDC handshake and injected JWT headers. Two consequences of that move are easy
 to misread as unnecessary:
