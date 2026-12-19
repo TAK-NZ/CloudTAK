@@ -17,6 +17,7 @@ export const LoginSessionResponse = Type.Object({
     id: Type.String(),
     username: Type.String(),
     created: Type.String(),
+    last_used: Type.String({ description: 'When the session was last used: the last time it was refreshed (each time the app starts or its token runs out), or when it was made if it never was' }),
     ip: Type.String(),
     device_type: Type.String(),
     browser: Type.String(),
@@ -37,7 +38,8 @@ export const LoginSessionListQuery = Type.Object({
     order: Default.Order,
     sort: Type.String({
         default: 'created',
-        enum: Object.keys(ProfileSession),
+        description: '`last_used` is not a column, it orders by when the session was last used',
+        enum: [...Object.keys(ProfileSession), 'last_used'],
     }),
 });
 
@@ -100,6 +102,7 @@ export default class SessionControl {
                 id: item.id,
                 username: item.username,
                 created: item.created,
+                last_used: item.last_refreshed || item.created,
                 ip: item.ip,
                 device_type: item.device_type,
                 browser: item.browser,

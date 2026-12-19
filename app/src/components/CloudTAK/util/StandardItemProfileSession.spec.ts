@@ -6,29 +6,26 @@ vi.mock('@tak-ps/vue-tabler', () => ({
     TablerIconButton: { name: 'TablerIconButton', emits: ['click'], render: () => h('button') },
 }));
 
+// Shows which style was asked for, the real one follows the time settings of the profile
+vi.mock('../../../utils/time-settings.ts', () => ({
+    useFormatTime: () => (input: string, style = 'full') => `${style}:${input}`,
+}));
 import StandardItemProfileSession from './StandardItemProfileSession.vue';
 
-/* eslint-disable vue/one-component-per-file */
 const StandardItem = defineComponent({
     setup(_props, { slots }) {
         return () => h('div', slots.default?.());
     },
 });
 
-const Time = defineComponent({
-    props: { date: { type: String, required: true } },
-    setup(props) {
-        return () => h('time', props.date);
-    },
-});
-
-const stubs = { StandardItem, StatusDot: true, Time };
+const stubs = { StandardItem, StatusDot: true };
 
 function session(overrides: Record<string, unknown> = {}) {
     return {
         id: '1',
         username: 'me@example.com',
-        created: '2026-12-12T16:41:00Z',
+        created: '2026-11-29T23:45:00Z',
+        last_used: '2026-12-19T03:23:00Z',
         ip: '2001:db8:2800:6380::29ef, 10.0.0.33',
         device_type: 'mobile',
         browser: 'Chrome WebView 158.0.0.0',
@@ -55,9 +52,22 @@ describe('StandardItemProfileSession', () => {
         expect(wrapper.text()).not.toContain('10.0.0.33');
     });
 
-    it('shows the date before the address so a long address cannot push it out', () => {
-        const text = render().text();
-        expect(text.indexOf('2026-12-12')).toBeLessThan(text.indexOf('2001:db8'));
+    it('shows when the session was last used before the address so a long address cannot push it out', () => {
+        const wrapper = render();
+        const used = wrapper.find('[data-test=session-used]').text();
+        expect(used).toBe('Used short:2026-12-19T03:23:00Z');
+        const text = wrapper.text();
+        expect(text.indexOf(used)).toBeLessThan(text.indexOf('2001:db8'));
+    });
+
+    it('falls back to when the session was made', () => {
+        const wrapper = render({ last_used: '' });
+        expect(wrapper.find('[data-test=session-used]').text()).toBe('Used short:2026-11-29T23:45:00Z');
+    });
+
+    it('has the full times of the last use and of the login as the tooltip', () => {
+        const tooltip = render().find('[data-test=session-used]').attributes('title');
+        expect(tooltip).toBe('Last used full:2026-12-19T03:23:00Z\nSigned in full:2026-11-29T23:45:00Z');
     });
 
     it('names a browser and gives the browser as detail', () => {
