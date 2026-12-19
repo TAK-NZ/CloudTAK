@@ -18,6 +18,8 @@ import {
     channelGroupName,
     isDuplicateUsernameError,
     withAppPasswordToken,
+    humanCertClientUid,
+    signHumanClientCertificate,
 } from '../stateless/lib/authentik-provider.js';
 
 /**
@@ -365,4 +367,106 @@ test('withAppPasswordToken: an answer without a key is an error, and the app pas
     const { calls, fetchFn } = fakeAuthentik({ viewBody: {} });
     await assert.rejects(withAppPasswordToken('https://account.example.test', 't', { pk: 1, username: 'u' }, async () => 1, { fetchFn }));
     assert.equal(calls.at(-1)!.method, 'DELETE');
+});
+
+/**
+ * A person can be enrolled two ways (the token exchange and the app-password fallback). Both must sign with the
+ * SAME TAK Server client uid, because TAK Server only treats a newer certificate as a replacement of an older one
+ * when the client uid matches. The fallback used to go through node-tak's Credentials.generate(), which signs as
+ * `<username> (ETL)`, so a person enrolled by both paths held two active certificates: `(ETL)` from the fallback
+ * and `(Web)` from the exchange.
+ */
+const CONFIG_XML = '<ns2:certificateConfig><nameEntries><nameEntry name="O" value="TAK"/><nameEntry name="OU" value="TAK Unit"/></nameEntries></ns2:certificateConfig>';
+function fakeTakServer(opts: { status?: number; body?: string } = {}) {
+    const requests: { url: URL; method?: string; headers: Record<string, string>; body?: string }[] = [];
+    const fetchFn = (async (input: URL | string, init: RequestInit = {}) => {
+        requests.push({ url: new URL(String(input)), method: init.method, headers: init.headers as Record<string, string>, body: init.body as string });
+        return new Response(opts.body ?? JSON.stringify({ signedCert: 'SIGNED', ca0: 'CA0', ca1: 'CA1' }), { status: opts.status ?? 200 });
+    }) as typeof fetch;
+    const csrCalls: { organization?: string; organizationUnit?: string; commonName: string }[] = [];
+    const createCsr = async (options: { organization?: string; organizationUnit?: string; commonName: string }) => {
+        csrCalls.push(options);
+        return { csr: 'THE-CSR', clientKey: 'THE-KEY' };
+    };
+    return { requests, fetchFn, createCsr, csrCalls };
+}
+test('humanCertClientUid: a person is always signed as "<username> (Web)"', () => {
+    assert.equal(humanCertClientUid('chris@example.test'), 'chris@example.test (Web)');
+});
+test('signHumanClientCertificate: signs the CSR as the Web client uid with the caller\'s Authorization header', async () => {
+    const { requests, fetchFn, createCsr, csrCalls } = fakeTakServer();
+    const result = await signHumanClientCertificate({
+        takServerUrl: 'https://tak.example.test:8446', username: 'chris@example.test', configXml: CONFIG_XML,
+        authorization: 'Bearer abc', label: '[M2M]',
+    }, { fetchFn, createCsr });
+    assert.deepEqual(csrCalls, [{ organization: 'TAK', organizationUnit: 'TAK Unit', commonName: 'chris@example.test' }]);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url.pathname, '/Marti/api/tls/signClient/v2');
+    assert.equal(requests[0].url.searchParams.get('clientUid'), 'chris@example.test (Web)');
+    assert.equal(requests[0].url.searchParams.get('version'), '3');
+    assert.equal(requests[0].method, 'POST');
+    assert.equal(requests[0].headers.Authorization, 'Bearer abc');
+    assert.equal(requests[0].body, 'THE-CSR');
+    assert.deepEqual(result, {
+        cert: '-----BEGIN CERTIFICATE-----\nSIGNED\n-----END CERTIFICATE-----',
+        key: 'THE-KEY',
+        ca: ['CA0', 'CA1'],
+    });
+});
+test('signHumanClientCertificate: the token exchange and the app-password fallback sign with the same client uid', async () => {
+    const uids: (string | null)[] = [];
+    for (const authorization of ['Bearer exchanged-token', 'Basic ' + btoa('chris@example.test:app-password')]) {
+        const { requests, fetchFn, createCsr } = fakeTakServer();
+        await signHumanClientCertificate({
+            takServerUrl: 'https://tak.example.test:8446', username: 'chris@example.test', configXml: CONFIG_XML, authorization, label: 'x',
+        }, { fetchFn, createCsr });
+        assert.equal(requests[0].headers.Authorization, authorization);
+        uids.push(requests[0].url.searchParams.get('clientUid'));
+    }
+    assert.deepEqual(uids, ['chris@example.test (Web)', 'chris@example.test (Web)']);
+});
+test('signHumanClientCertificate: never signs a person as (ETL)', async () => {
+    const { requests, fetchFn, createCsr } = fakeTakServer();
+    await signHumanClientCertificate({
+        takServerUrl: 'https://tak.example.test:8446', username: 'someone', configXml: CONFIG_XML, authorization: 'Basic x', label: 'x',
+    }, { fetchFn, createCsr });
+    assert.doesNotMatch(String(requests[0].url.searchParams.get('clientUid')), /\(ETL\)/);
+});
+test('signHumanClientCertificate: a refusal from TAK Server is an error that names the path and carries the status', async () => {
+    const { fetchFn, createCsr } = fakeTakServer({ status: 401, body: 'nope' });
+    await assert.rejects(
+        signHumanClientCertificate({ takServerUrl: 'https://tak.example.test', username: 'u', configXml: CONFIG_XML, authorization: 'Basic x', label: '[app-password]' }, { fetchFn, createCsr }),
+        /\[app-password\] TAK Server signClient\/v2 rejected the credentials \(401\): nope/,
+    );
+});
+test('signHumanClientCertificate: an answer that is not JSON is an error', async () => {
+    const { fetchFn, createCsr } = fakeTakServer({ body: '<html>login</html>' });
+    await assert.rejects(
+        signHumanClientCertificate({ takServerUrl: 'https://tak.example.test', username: 'u', configXml: CONFIG_XML, authorization: 'Basic x', label: '[M2M]' }, { fetchFn, createCsr }),
+        /\[M2M\] TAK Server signClient\/v2 response was not valid JSON/,
+    );
+});
+test('signHumanClientCertificate: a config answer that is not XML is an error and no certificate is requested', async () => {
+    const { requests, fetchFn, createCsr } = fakeTakServer();
+    await assert.rejects(
+        signHumanClientCertificate({ takServerUrl: 'https://tak.example.test', username: 'u', configXml: '<a><b></a>', authorization: 'Basic x', label: '[M2M]' }, { fetchFn, createCsr }),
+        /Unexpected close tag/,
+    );
+    assert.equal(requests.length, 0);
+});
+test('enrolment guard: only the machine-user renewal still calls node-tak Credentials.generate()', () => {
+    // Credentials.generate() signs as "<username> (ETL)". Service accounts keep that on purpose; a person must go
+    // through signHumanClientCertificate. The source is read as text, so a person-enrolment path that goes back to
+    // generate() fails here with the offending text named.
+    const source = readFileSync(new URL('../stateless/lib/authentik-provider.ts', import.meta.url), 'utf8');
+    const renewalAt = source.indexOf('async renewConnectionCertificate(');
+    assert.ok(renewalAt > 0, 'renewConnectionCertificate not found: this guard needs updating');
+    // Comments are stripped first: they legitimately explain why generate() is not used.
+    const personPaths = source.slice(0, renewalAt).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    assert.equal(
+        personPaths.includes('Credentials.generate('),
+        false,
+        'A person-enrolment path calls Credentials.generate(), which signs as "<username> (ETL)". Use signHumanClientCertificate so every person has one client uid.',
+    );
+    assert.ok(source.slice(renewalAt).includes('Credentials.generate('), 'the machine-user renewal no longer uses Credentials.generate(): this guard needs updating');
 });

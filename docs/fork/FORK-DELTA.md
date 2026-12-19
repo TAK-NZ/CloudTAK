@@ -138,7 +138,7 @@ See [`README-OIDC.md`](README-OIDC.md) and
 `enrollUserCertificate(username, takServerUrl)` first tries the bearer-token (M2M)
 exchange, then falls back to a short-lived Authentik **app password** for the user
 (`withAppPasswordToken`: create a token of intent `app_password`, read its key, log in to
-TAK Server with it via `APIAuthPassword` + `Credentials.generate()`, delete it in a
+TAK Server with it via `APIAuthPassword`, sign the CSR through `signHumanClientCertificate`, delete it in a
 `finally` block). The v13 port dropped certificate provisioning entirely, leaving
 every OIDC user with an empty `auth` — restoring it is why this exists.
 **The fallback no longer sets an account password.** TAK Server logs in people through an
@@ -161,6 +161,17 @@ deliberately.** They used to share one, so a cert-enrollment failure aborted the
 block before the callsign/group/role sync ran at all — the sync was never
 reached, let alone failed. Do not recombine them.
 
+**Both enrollment paths sign a person as `<username> (Web)`, through one function.** The
+app-password fallback used to call node-tak's `Credentials.generate()`, which hard-codes the
+TAK Server client uid `<username> (ETL)`. TAK Server only treats a newer certificate as a
+replacement of an older one when the client uid (and user DN) match, so a person enrolled by
+the fallback during a token-exchange outage and by the exchange afterwards held two active
+certificates, `(ETL)` and `(Web)`. Both paths now call `signHumanClientCertificate` (CSR from
+TAK Server's `/tls/config`, `signClient/v2` with `humanCertClientUid(username)`); they differ only
+in the `Authorization` header (bearer vs. Basic with the app password). `Credentials.generate()` stays
+for service accounts (`renewConnectionCertificate`), where `(ETL)` is correct, and a test fails if a
+person-enrolment path calls it again. Certificates issued before this change keep the old uid until
+they are revoked or expire.
 **Both enrollment paths must resolve the real Authentik `username` before using
 it as the certificate CN/clientUid.** The M2M path
 (`enrollUserCertificateViaM2M`) now calls `findUserByEmailOrUsername()` up front,
