@@ -3955,6 +3955,8 @@ export interface paths {
                             "login::token::expiry"?: number;
                             /** @description Hours of inactivity after which a session expires - each refresh extends the session by this much */
                             "login::refresh::expiry"?: number;
+                            /** @description Hours after which a web browser session must log in again, however often it is refreshed - 0 for no limit. The mobile apps and scripts are not limited */
+                            "login::web::expiry"?: number;
                             /** @description Enable incoming SCIM 2.0 user provisioning at /api/scim/v2 */
                             "scim::enabled"?: boolean;
                             /** @description Bearer token an Identity Provider must present to the SCIM API */
@@ -4255,6 +4257,8 @@ export interface paths {
                         "login::token::expiry"?: number;
                         /** @description Hours of inactivity after which a session expires - each refresh extends the session by this much */
                         "login::refresh::expiry"?: number;
+                        /** @description Hours after which a web browser session must log in again, however often it is refreshed - 0 for no limit. The mobile apps and scripts are not limited */
+                        "login::web::expiry"?: number;
                         /** @description Enable incoming SCIM 2.0 user provisioning at /api/scim/v2 */
                         "scim::enabled"?: boolean;
                         /** @description Bearer token an Identity Provider must present to the SCIM API */
@@ -4480,6 +4484,8 @@ export interface paths {
                             "login::token::expiry"?: number;
                             /** @description Hours of inactivity after which a session expires - each refresh extends the session by this much */
                             "login::refresh::expiry"?: number;
+                            /** @description Hours after which a web browser session must log in again, however often it is refreshed - 0 for no limit. The mobile apps and scripts are not limited */
+                            "login::web::expiry"?: number;
                             /** @description Enable incoming SCIM 2.0 user provisioning at /api/scim/v2 */
                             "scim::enabled"?: boolean;
                             /** @description Bearer token an Identity Provider must present to the SCIM API */

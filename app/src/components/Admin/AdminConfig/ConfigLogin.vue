@@ -133,6 +133,17 @@
                 unit='hours'
                 inline
             />
+            <ConfigField
+                v-model='config["login::web::expiry"]'
+                :edit='edit'
+                :icon='IconHourglass'
+                title='Web Session Lifetime'
+                description='A web browser session must log in again this long after it started, however often it is refreshed. 0 for no limit. The mobile apps and scripts are not limited. Enabling it ends the web sessions that are already older than this.'
+                type='number'
+                :min='0'
+                unit='hours'
+                inline
+            />
         </ConfigGroup>
     </ConfigPage>
 </template>
@@ -176,6 +187,7 @@ interface LoginConfig {
     'passkey::enabled': boolean;
     'login::token::expiry': number;
     'login::refresh::expiry': number;
+    'login::web::expiry': number;
 }
 
 const loading = ref<boolean>(false);
@@ -195,6 +207,7 @@ const config = ref<LoginConfig>({
     'passkey::enabled': true,
     'login::token::expiry': 192,
     'login::refresh::expiry': 720,
+    'login::web::expiry': 0,
 });
 
 onMounted(() => {
@@ -227,6 +240,7 @@ async function fetch(): Promise<void> {
             'passkey::enabled': data['passkey::enabled'] ?? true,
             'login::token::expiry': data['login::token::expiry'] ?? 192,
             'login::refresh::expiry': data['login::refresh::expiry'] ?? 720,
+            'login::web::expiry': data['login::web::expiry'] ?? 0,
         };
     } catch (error) {
         err.value = error instanceof Error ? error : new Error(String(error));
@@ -243,6 +257,7 @@ async function save(): Promise<void> {
                 ...config.value,
                 'login::token::expiry': Number(config.value['login::token::expiry']),
                 'login::refresh::expiry': Number(config.value['login::refresh::expiry']),
+                'login::web::expiry': Number(config.value['login::web::expiry']),
             }
         });
         if (error) throw new Error(error.message);

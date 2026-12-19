@@ -56,6 +56,7 @@ export const FullConfigDefaults: Partial<Static<typeof FullConfig>> = {
     'passkey::enabled': true,
     'login::token::expiry': 192,
     'login::refresh::expiry': 720,
+    'login::web::expiry': 0,
     'external::applications': [],
     'core::event::types': [],
 };

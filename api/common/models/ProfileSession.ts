@@ -97,6 +97,8 @@ export default class ProfileSessionModel extends Modeler<typeof ProfileSession> 
         const [session] = await this.pool.select({
             id: this.generic.id,
             username: this.generic.username,
+            created: this.generic.created,
+            user_agent: this.generic.user_agent,
             expired: sql<boolean>`${this.generic.refresh_expires} IS NULL OR ${this.generic.refresh_expires} < Now()`,
         })
             .from(this.generic)

@@ -10,6 +10,7 @@ import type ConfigStateless from '../../config.js';
 import type Config from '../../../common/config.js';
 import type { HubClient } from '../../../common/hub/index.js';
 import Provider from '../provider.js';
+import { isWebSession, sessionDeadline, webSessionHours } from '../../../common/session-lifetime.js';
 
 // Accepting the previous refresh token this soon after a rotation is a lost
 // race between two tabs, not a replay - reject it without revoking the session
@@ -72,12 +73,24 @@ async function expiries(config: ConfigStateless): Promise<{ token: number; refre
     };
 }
 
-function signToken(config: ConfigStateless, profile: InferSelectModel<typeof Profile>, session: string, hours: number): string {
+function signToken(config: ConfigStateless, profile: InferSelectModel<typeof Profile>, session: string, seconds: number): string {
     return jwt.sign(
         { access: accessFor(profile), email: profile.username, s: session },
         config.SigningSecret,
-        { expiresIn: `${hours}h` },
+        { expiresIn: Math.max(1, Math.floor(seconds)) },
     );
+}
+
+/**
+ * Lifetimes for a token pair minted now, in seconds. A web session cannot outlive its absolute deadline, so
+ * neither its token nor its refresh window runs past it
+ */
+function lifetimes(hours: { token: number; refresh: number }, deadline: Date | null): { token: number; refresh: number } {
+    const left = deadline ? Math.max(0, (deadline.getTime() - Date.now()) / 1000) : Infinity;
+    return {
+        token: Math.min(hours.token * 3600, left),
+        refresh: Math.min(hours.refresh * 3600, left),
+    };
 }
 
 /**
@@ -92,6 +105,8 @@ export async function issueSession(
     const refresh = randomBytes(32).toString('base64url');
     const userAgent = req.headers['user-agent'] || '';
     const ua = UAParser(userAgent);
+    const web = isWebSession(userAgent) ? await webSessionHours(config) : 0;
+    const seconds = lifetimes(hours, web ? new Date(Date.now() + web * 3600 * 1000) : null);
 
     const session = await config.models.ProfileSession.generate({
         username: profile.username,
@@ -102,14 +117,14 @@ export async function issueSession(
         os: [ua.os.name, ua.os.version].filter(Boolean).join(' ') || 'Unknown',
         user_agent: userAgent,
         refresh_hash: hashRefresh(refresh),
-        refresh_expires: new Date(Date.now() + hours.refresh * 3600 * 1000).toISOString(),
+        refresh_expires: new Date(Date.now() + seconds.refresh * 1000).toISOString(),
     });
 
     return {
         access: accessFor(profile),
         email: profile.username,
         session: session.id,
-        token: signToken(config, profile, session.id, hours.token),
+        token: signToken(config, profile, session.id, seconds.token),
         refresh,
     };
 }
@@ -145,13 +160,20 @@ export async function refreshSession(
     const profile = await config.models.Profile.from(session.username);
     if (profile.disabled) throw new Err(401, null, 'User is disabled');
 
+    const deadline = await sessionDeadline(config, session);
+    if (deadline && deadline.getTime() <= Date.now()) {
+        await revokeSessions(config, [session.id]);
+        throw new Err(401, null, 'Session has expired');
+    }
+
     const hours = await expiries(config);
+    const seconds = lifetimes(hours, deadline);
     const next = randomBytes(32).toString('base64url');
 
     await config.models.ProfileSession.commit(session.id, {
         refresh_hash: hashRefresh(next),
         refresh_previous_hash: hash,
-        refresh_expires: new Date(Date.now() + hours.refresh * 3600 * 1000).toISOString(),
+        refresh_expires: new Date(Date.now() + seconds.refresh * 1000).toISOString(),
         last_refreshed: new Date().toISOString(),
     });
 
@@ -159,7 +181,7 @@ export async function refreshSession(
         access: accessFor(profile),
         email: profile.username,
         session: session.id,
-        token: signToken(config, profile, session.id, hours.token),
+        token: signToken(config, profile, session.id, seconds.token),
         refresh: next,
         ...await certificateStatus(config, profile),
     };
