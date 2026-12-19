@@ -1102,6 +1102,7 @@ export const FullConfig = Type.Object({
     'passkey::enabled': Type.Boolean({ description: 'Enable Passkey Authentication' }),
     'login::token::expiry': Type.Integer({ minimum: 1, description: 'Lifetime of a login token in hours' }),
     'login::refresh::expiry': Type.Integer({ minimum: 1, description: 'Hours of inactivity after which a session expires - each refresh extends the session by this much' }),
+    'login::web::expiry': Type.Integer({ minimum: 0, description: 'Hours after which a web browser session must log in again, however often it is refreshed - 0 for no limit. The mobile apps and scripts are not limited' }),
     'scim::enabled': Type.Boolean({ description: 'Enable incoming SCIM 2.0 user provisioning at /api/scim/v2' }),
     'scim::token': Type.String({ description: 'Bearer token an Identity Provider must present to the SCIM API' }),
     'provider::url': Type.String(),

@@ -9,6 +9,7 @@ import { CoordinateSystem, coordinateSystems, isCoordinateMode } from '../../com
 import { isTimeZone } from '../../common/time-zone.js';
 import { PublicConfigKeys, UserConfigKeys, GeofenceConfigKeys } from '../../common/defaults.js';
 import { Basemap_Type } from '../../common/enums.js';
+import { resetWebSessionHours } from '../../common/session-lifetime.js';
 import { vpcAddresses } from '../lib/aws/lambda.js';
 import process from 'node:process';
 
@@ -154,6 +155,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 return final[k.value.key as keyof Static<typeof FullConfig>] = k.value.value as never;
             });
 
+            if (updatedKeys.includes('login::web::expiry')) resetWebSessionHours();
             if (refreshGeofence) {
                 await config.hub.geofenceRefresh();
             }

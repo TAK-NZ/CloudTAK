@@ -6,6 +6,8 @@ import { InferSelectModel } from 'drizzle-orm';
 import type { Profile, Connection, ConnectionToken, Layer } from './schema.js';
 import { authenticatedProfile, type AuthenticatedProfile } from './control/profile.js';
 import { canonicalUsername } from './models/Profile.js';
+import { sessionDeadline } from './session-lifetime.js';
+import type { HubClient } from './hub/index.js';
 
 export type AnyRequest = Pick<Request, 'headers' | 'header' | 'socket'> & { query?: unknown };
 
@@ -631,6 +633,17 @@ export async function tokenParser(
             }
 
             if (profileSession.username !== email) throw new Err(401, null, 'Session does not exist');
+            // TAK-NZ: a web session past its absolute lifetime ends even though its token has not run out
+            const deadline = await sessionDeadline(config, profileSession);
+            if (deadline && deadline.getTime() <= Date.now()) {
+                await config.models.ProfileSession.deleteMany([profileSession.id]);
+                try {
+                    await (config as Config & { hub?: HubClient }).hub?.wsRevoke([profileSession.id]);
+                } catch (err) {
+                    console.error('Error: Failed to close WebSocket clients of an expired session:', err);
+                }
+                throw new Err(401, null, 'Session has expired');
+            }
 
             // Session tokens live long enough that the profile, not the claim, decides access
             const profile = await config.models.Profile.from(email);
