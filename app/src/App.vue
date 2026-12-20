@@ -46,7 +46,7 @@
             </span>
             <button
                 class='btn btn-sm btn-warning py-0'
-                @click='appStore.sessionExpired'
+                @click='signInAgain'
             >
                 Sign In Again
             </button>
@@ -231,6 +231,12 @@ function checkSessionExpiry() {
         sessionExpiredHandled = true;
         void appStore.sessionExpired();
     }
+}
+
+// The button of the expiry warning. A refresh that extends the session makes the warning go away at once
+async function signInAgain(): Promise<void> {
+    await appStore.signInAgain();
+    checkSessionExpiry();
 }
 
 // A rejected TAK certificate is renewed in place, anything else needs a new login
