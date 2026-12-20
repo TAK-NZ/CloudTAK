@@ -128,6 +128,17 @@ http {
 
     access_log  /var/log/nginx/access.log  main;
 
+    # TAK.NZ: compress text responses. The API returns uncompressed JSON (the overlay list
+    # alone is 134 KB, about 16 KB gzipped) and the mobile apps use slow links. HTML is
+    # always compressed once gzip is on. Tiles, images, archives and WebSocket traffic are
+    # deliberately left out.
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_comp_level 5;
+    gzip_min_length 256;
+    gzip_types application/json application/geo+json application/javascript application/xml image/svg+xml text/css text/plain text/xml;
+
     server {
         listen 5000;
         listen [::]:5000;
