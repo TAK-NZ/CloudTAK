@@ -88,6 +88,7 @@
             v-if='mapStore.channelChange'
             @close='mapStore.channelChange = false'
         />
+        <CertificateRenewalModal v-if='appStore.certificatePrompt && route.name !== "login"' />
         <NotificationToast
             v-for='n in toastNotifications'
             :id='n.id'
@@ -114,6 +115,7 @@ import {
     TablerError
 } from '@tak-ps/vue-tabler';
 import ChannelChangeModal from './plugins/channels/ChannelChangeModal.vue';
+import CertificateRenewalModal from './components/util/CertificateRenewalModal.vue';
 import NotificationToast from './components/CloudTAK/util/NotificationToast.vue';
 import TAKNotification, { NotificationType } from './base/notification.ts';
 import { supportsServiceWorker, addBackButtonListener, minimizeApp } from './utils/capacitor.ts';
@@ -163,10 +165,14 @@ const SESSION_CHECK_INTERVAL_MS = 30 * 1000;
 // banner is only reached when refreshing has failed
 const SESSION_REFRESH_MS = 24 * 60 * 60 * 1000;
 
+// Every launch reports the certificate status, this covers sessions left open
+const CERTIFICATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
+
 const sessionRemainingMs = ref<number | null>(null);
 const sessionWarningDismissed = ref(false);
 
 let sessionExpiryTimer: ReturnType<typeof setInterval> | undefined;
+let certificateTimer: ReturnType<typeof setInterval> | undefined;
 let sessionExpiredHandled = false;
 
 const sessionWarningShown = computed<boolean>(() => {
@@ -227,6 +233,12 @@ function checkSessionExpiry() {
     }
 }
 
+// A rejected TAK certificate is renewed in place, anything else needs a new login
+async function handleUnauthorized(): Promise<void> {
+    if (appStore.user && await appStore.checkCertificate()) return;
+    await appStore.routeLogin();
+}
+
 onErrorCaptured((err) => {
     const e = err instanceof Error ? err : new Error(String(err));
 
@@ -235,11 +247,7 @@ onErrorCaptured((err) => {
     }
 
     if (e.message === '401') {
-        // Popup Modal if reauthenticating vs initial login
-
-        if (route.name !== 'login') {
-            void appStore.routeLogin();
-        }
+        if (route.name !== 'login') void handleUnauthorized();
     } else if (String(e) === 'Error: Authentication Required') {
         void appStore.routeLogin();
     } else {
@@ -298,6 +306,10 @@ onMounted(async () => {
 
     checkSessionExpiry();
     sessionExpiryTimer = setInterval(checkSessionExpiry, SESSION_CHECK_INTERVAL_MS);
+
+    certificateTimer = setInterval(() => {
+        if (appStore.user) void appStore.checkCertificate();
+    }, CERTIFICATE_CHECK_INTERVAL_MS);
 });
 
 onUnmounted(() => {
@@ -310,6 +322,8 @@ onUnmounted(() => {
         clearInterval(sessionExpiryTimer);
         sessionExpiryTimer = undefined;
     }
+
+    clearInterval(certificateTimer);
 
     appStore.teardown();
 });

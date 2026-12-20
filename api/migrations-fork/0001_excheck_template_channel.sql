@@ -1,4 +1,4 @@
-CREATE TABLE "excheck_template_channel" (
+CREATE TABLE IF NOT EXISTS "excheck_template_channel" (
 	"uid" text PRIMARY KEY NOT NULL,
 	"created" timestamp with time zone DEFAULT Now() NOT NULL,
 	"username" text NOT NULL,

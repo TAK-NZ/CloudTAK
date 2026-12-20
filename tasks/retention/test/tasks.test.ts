@@ -5,7 +5,7 @@ import { tasks, type RetentionTaskConfig } from '../src/tasks.js';
 test('retention tasks are registered', () => {
     assert.deepStrictEqual(
         tasks.map(task => task.name),
-        ['connection-feature', 'chat', 'import', 'feature', 'event', 'session'],
+        ['connection-feature', 'chat', 'import', 'feature', 'event', 'session', 'blob'],
     );
 });
 

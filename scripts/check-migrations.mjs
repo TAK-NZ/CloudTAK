@@ -18,6 +18,11 @@
  *
  *   POSTGRES='postgres://...' node scripts/check-migrations.mjs
  *
+ * The fork's own migrations have their own journal and table, audit them with
+ *
+ *   MIGRATIONS_JOURNAL=api/migrations-fork/meta/_journal.json MIGRATIONS_TABLE=__drizzle_migrations_fork \
+ *     POSTGRES='postgres://...' node scripts/check-migrations.mjs
+ *
  * In AWS the database is not reachable directly; go through the running task:
  *
  *   aws ecs execute-command --cluster <cluster> --task <id> --container api \
@@ -65,15 +70,17 @@ try {
 const entries = JSON.parse(fs.readFileSync(journalPath, 'utf8')).entries;
 const byWhen = new Map(entries.map((e) => [Number(e.when), e]));
 
+// The fork's own migrations (api/migrations-fork) are tracked in a second table: set MIGRATIONS_TABLE=__drizzle_migrations_fork
+const migrationsTable = process.env.MIGRATIONS_TABLE || '__drizzle_migrations';
 const sql = postgres(process.env.POSTGRES, { idle_timeout: 5, max: 1 });
 
 let applied;
 try {
     applied = (await sql`
-        select created_at from drizzle.__drizzle_migrations order by created_at asc
+        select created_at from drizzle.${sql(migrationsTable)} order by created_at asc
     `).map((r) => Number(r.created_at));
 } catch (err) {
-    console.error(`could not read drizzle.__drizzle_migrations: ${err.message ?? err}`);
+    console.error(`could not read drizzle.${migrationsTable}: ${err.message ?? err}`);
     await sql.end();
     process.exit(2);
 }

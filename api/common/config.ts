@@ -4,6 +4,7 @@ import SecretsManager from '@aws-sdk/client-secrets-manager';
 import { Pool, GenerateUpsert } from '@openaddresses/batch-generic';
 import type { Server } from './schema.js';
 import { type InferSelectModel, sql } from 'drizzle-orm';
+import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import Models from './models.js';
 import process from 'node:process';
 import * as pgtypes from './schema.js';
@@ -14,6 +15,8 @@ import { resolveChannelFolderSeparator } from './channel-folder-separator.js';
 
 /** What prompted an admin certificate reload */
 export type AdminCertReloadReason = 'interval' | 'rejected';
+// Table that records the migrations of migrations-fork/ (upstream's are in drizzle.__drizzle_migrations)
+export const FORK_MIGRATIONS_TABLE = '__drizzle_migrations_fork';
 const ADMIN_CERT_REJECTED_COOLDOWN = 60_000;
 export type ServerMode = 'both' | 'api' | 'hub';
 
@@ -291,6 +294,15 @@ export default class Config {
             ssl: process.env.StackName === 'test' ? undefined : { rejectUnauthorized: false },
             migrationsFolder: opts.migrate ? (new URL('../migrations', import.meta.url)).pathname : undefined,
         });
+
+        if (opts.migrate) {
+            // TAK-NZ: our own schema changes live outside upstream's numbered journal, so a sync never has
+            // to renumber them or compare their timestamps with upstream's (see api/migrations-fork/README.md)
+            await migrate(pg, {
+                migrationsFolder: (new URL('../migrations-fork', import.meta.url)).pathname,
+                migrationsTable: FORK_MIGRATIONS_TABLE,
+            });
+        }
 
         const models = new Models(pg);
 

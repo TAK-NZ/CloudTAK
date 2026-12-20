@@ -1,304 +1,103 @@
 <template>
-    <svg
-        id='icons'
-        ref='icons'
-        class='d-none'
-    >
-        <symbol
-            id='radial-lock'
-            viewBox='0 0 24 24'
-            fill='none'
-            width='24'
-            height='24'
-            stroke='#fff'
-            stroke-width='2'
-            stroke-linejoin='round'
-            stroke-linecap='round'
-        >
-            <path d='M12.5 21h-5.5a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2h10c.24 0 .47 .042 .683 .12' />
-            <path d='M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0' />
-            <path d='M8 11v-4a4 4 0 1 1 8 0v4' />
-            <path d='M21.121 20.121a3 3 0 1 0 -4.242 0c.418 .419 1.125 1.045 2.121 1.879c1.051 -.89 1.759 -1.516 2.121 -1.879z' />
-            <path d='M19 18v.01' />
-        </symbol>
-        <symbol
-            id='radial-question'
-            viewBox='0 0 24 24'
-            stroke-width='2'
-            stroke='#fff'
-            fill='none'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><path d='M8 8a3.5 3 0 0 1 3.5 -3h1a3.5 3 0 0 1 3.5 3a3 3 0 0 1 -2 3a3 4 0 0 0 -2 4' /><path d='M12 19l0 .01' /></symbol>
-        <symbol
-            id='radial-play'
-            viewBox='0 0 24 24'
-            stroke-width='2'
-            stroke='#fff'
-            fill='none'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><path d='M7 4v16l13 -8z' /></symbol>
-        <symbol
-            id='radial-trash'
-            viewBox='0 0 24 24'
-            stroke-width='2'
-            stroke='#fff'
-            fill='none'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><path d='M4 7l16 0' /><path d='M10 11l0 6' /><path d='M14 11l0 6' /><path d='M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12' /><path d='M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3' /></symbol>
-        <symbol
-            id='radial-scissors'
-            viewBox='0 0 24 24'
-            stroke-width='2'
-            stroke='#fff'
-            fill='none'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><path d='M5 7a3 3 0 1 0 6 0a3 3 0 0 0 -6 0' /><path d='M5 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0' /><path d='M8.6 8.6l10.4 10.4' /><path d='M8.6 15.4l10.4 -10.4' /></symbol>
-        <symbol
-            id='radial-view'
-            viewBox='0 0 24 24'
-            stroke-width='2'
-            stroke='#fff'
-            fill='none'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><path d='M13 5h8' /><path d='M13 9h5' /><path d='M13 15h8' /><path d='M13 19h5' /><path d='M3 4m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z' /><path d='M3 14m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z' /></symbol>
-        <symbol
-            id='radial-point'
-            viewBox='0 0 24 24'
-            stroke-width='2'
-            stroke='#fff'
-            fill='none'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><path d='M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0' /><path d='M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0' /></symbol>
-        <symbol
-            id='radial-zoom'
-            viewBox='0 0 24 24'
-            stroke-width='2'
-            stroke='#fff'
-            fill='none'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><path d='M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0' /><path d='M17 17l-2.5 -2.5' /><path d='M10 4l2 -2l2 2' /><path d='M20 10l2 2l-2 2' /><path d='M4 10l-2 2l2 2' /><path d='M10 20l2 2l2 -2' /></symbol>
-        <symbol
-            id='radial-history'
-            viewBox='0 0 24 24'
-            stroke-width='2'
-            stroke='#fff'
-            fill='none'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><path d='M12 8l0 4l2 2' /><path d='M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5' /></symbol>
-        <symbol
-            id='radial-pencil'
-            viewBox='0 0 24 24'
-            stroke-width='2'
-            stroke='#fff'
-            fill='none'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><path d='M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4' /><path d='M13.5 6.5l4 4' /></symbol>
-        <symbol
-            id='radial-pencil-plus'
-            viewBox='0 0 24 24'
-            stroke-width='2'
-            stroke='#fff'
-            fill='none'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><path d='M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4' /><path d='M13.5 6.5l4 4' /><path d='M16 19h6' /><path d='M19 16v6' /></symbol>
-        <symbol
-            id='radial-save'
-            viewBox='0 0 24 24'
-            fill='none'
-            stroke='#fff'
-            stroke-width='2'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        >
-            <path d='M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2' />
-            <path d='M12 14m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0' />
-            <path d='M14 4l0 4l-6 0l0 -4' />
-        </symbol>
-        <symbol
-            id='radial-geometry-change'
-            viewBox='0 0 24 24'
-            fill='none'
-            stroke='#fff'
-            stroke-width='2'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><path d='M12 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0' /><path d='M6 6m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0' /><path d='M18 6m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0' /><path d='M6 8v2a2 2 0 0 0 2 2h4a2 2 0 0 0 2 -2v-2' /><path d='M12 12l0 4' /></symbol>
-        <symbol
-            id='radial-geometry-split'
-            viewBox='0 0 24 24'
-            fill='none'
-            stroke='#fff'
-            stroke-width='2'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><path d='M6 7m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0' /><path d='M6 17m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0' /><path d='M8.5 8.5l7.5 7.5' /><path d='M8.5 15.5l7.5 -7.5' /></symbol>
-        <symbol
-            id='radial-copy'
-            viewBox='0 0 24 24'
-            fill='none'
-            stroke='#fff'
-            stroke-width='2'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><path d='M7 7m0 2.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z' /><path d='M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1' /></symbol>
-        <symbol
-            id='radial-clipboard'
-            viewBox='0 0 24 24'
-            fill='none'
-            stroke='#fff'
-            stroke-width='2'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><path d='M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2' /><path d='M9 3m0 2a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v0a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2z' /></symbol>
-        <symbol
-            id='radial-buffer'
-            viewBox='0 0 24 24'
-            fill='none'
-            stroke='#fff'
-            stroke-width='2'
-            stroke-linecap='round'
-            stroke-linejoin='round'
-        ><path
-            stroke='none'
-            d='M0 0h24v24H0z'
-            fill='none'
-        /><circle
-            cx='12'
-            cy='12'
-            r='4'
-        /><circle
-            cx='12'
-            cy='12'
-            r='9'
-            stroke-dasharray='2 2'
-        /></symbol>
-        <!-- Items that plugins add. The markup is a plugin's own, which already runs with full access to the app -->
-        <!-- eslint-disable vue/no-v-html -->
-        <symbol
-            v-for='item in [...pluginItems, ...pluginPlaceItems]'
-            :id='radialSymbolId(item.key)'
-            :key='item.key'
-            viewBox='0 0 24 24'
-            fill='none'
-            width='24'
-            height='24'
-            stroke='#fff'
-            stroke-width='2'
-            stroke-linejoin='round'
-            stroke-linecap='round'
-            v-html='item.icon'
+    <Teleport :to='container'>
+        <RadialRing
+            v-if='menuItems.length'
+            ref='ring'
+            :items='menuItems'
+            :offset='offset'
+            :compact='appStore.isMobileDetected'
+            @bounds='onBounds'
+            @select='onSelect'
         />
-        <!-- eslint-enable vue/no-v-html -->
-    </svg>
+    </Teleport>
 </template>
 
-<script setup lang="ts">
-import { ref, shallowRef, onMounted, onUnmounted, nextTick, useTemplateRef, watch } from 'vue';
-import { OriginMode } from '../../../base/cot.ts';
-import Subscription from '../../../base/subscription.ts';
-// @ts-expect-error no declaration file for RadialMenu.js
-import RadialMenu from './RadialMenu.js';
-import './RadialMenu.css';
-import { useMapStore } from '../../../stores/map.ts';
+<script setup lang='ts'>
+import { h, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import type { FunctionalComponent } from 'vue';
 import * as mapgl from 'maplibre-gl';
+import {
+    IconClipboard,
+    IconCopy,
+    IconGitFork,
+    IconHistory,
+    IconListDetails,
+    IconLockPin,
+    IconMapPin,
+    IconPencil,
+    IconPencilPlus,
+    IconPlayerPlay,
+    IconQuestionMark,
+    IconScissors,
+    IconTrash,
+    IconZoomPan,
+} from '@tabler/icons-vue';
+import RadialRing from './RadialRing.vue';
+import type { RadialMenuItem } from './RadialRing.vue';
+import { fitOffset } from './geometry.ts';
+import type { Bounds, Point } from './geometry.ts';
+import { OriginMode } from '../../../base/cot.ts';
+import type COT from '../../../base/cot.ts';
+import Subscription from '../../../base/subscription.ts';
+import { useMapStore } from '../../../stores/map.ts';
+import { useAppStore } from '../../../stores/app.ts';
 import { canCutOverlayFeature } from '../util/featureCut.ts';
 import { clipboardReadAccess, readFeatureFromClipboard } from '../../../stores/device/clipboard.ts';
-import { radialItems, radialPlaceItems, radialSymbolId } from '../../../stores/modules/radial.ts';
+import { radialItems, radialPlaceItems } from '../../../stores/modules/radial.ts';
 
-interface RadialMenuItem {
-    id: string;
-    icon: string;
-    items?: RadialMenuItem[];
+const IconBuffer: FunctionalComponent<{ size: number; stroke: string }> = ({ size, stroke }) => h('svg', {
+    width: size,
+    height: size,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': stroke,
+}, [
+    h('circle', { cx: 12, cy: 12, r: 4 }),
+    h('circle', { cx: 12, cy: 12, r: 9 })
+]);
+IconBuffer.props = ['size', 'stroke'];
+
+// Icon of an item a plugin adds. The markup is the plugin's own, which already runs with full access to the app
+function pluginIcon(markup: string): FunctionalComponent<{ size: number; stroke: string }> {
+    const icon: FunctionalComponent<{ size: number; stroke: string }> = ({ size, stroke }) => h('svg', {
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': stroke,
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        innerHTML: markup,
+    });
+    icon.props = ['size', 'stroke'];
+    return icon;
 }
 
 const mapStore = useMapStore();
-const pluginItems = radialItems.items;
-const pluginPlaceItems = radialPlaceItems.items;
+const appStore = useAppStore();
 
-const props = defineProps({
-    size: {
-        type: Number,
-        default: 200
-    }
-});
+const emit = defineEmits<{
+    close: [];
+    click: [event: string];
+}>();
 
-const emit = defineEmits(['close', 'click']);
+// MapLibre takes ownership of the popup content, so it is rendered into a detached element
+const container = document.createElement('div');
 
-const iconsRef = useTemplateRef('icons');
-const menuItems = ref<RadialMenuItem[]>([]);
-const menu = shallowRef();
-const popup = shallowRef();
-const cot = shallowRef();
+const mode = mapStore.radial.mode;
+const ring = useTemplateRef<InstanceType<typeof RadialRing>>('ring');
+const menuItems = shallowRef<RadialMenuItem[]>([]);
+const popup = shallowRef<mapgl.Popup>();
+const cot = shallowRef<COT>();
+const offset = ref<Point>({ x: 0, y: 0 });
+let bounds: Bounds | undefined;
 
-watch(() => cot.value?.geometry, (newGeometry) => {
-    if (popup.value && newGeometry && newGeometry.type === 'Point') {
-        popup.value.setLngLat(newGeometry.coordinates);
+watch(() => cot.value?.geometry, (geometry) => {
+    if (popup.value && geometry && geometry.type === 'Point') {
+        popup.value.setLngLat(geometry.coordinates as [number, number]);
+        fit();
     }
 });
 
@@ -311,18 +110,14 @@ let cancelled = false;
 onUnmounted(() => {
     cancelled = true;
     if (timer) clearInterval(timer);
-    if (menu.value) {
-        menu.value.close();
-    }
-    if (popup.value) {
-        popup.value.remove();
-    }
+    mapStore.map.off('moveend', fit);
+    mapStore.map.off('resize', fit);
+    popup.value?.remove();
 });
 
 onMounted(async () => {
     // Snapshot the radial state at mount - the store can be cleared or
     // repointed by another click while the awaits below are in flight
-    const mode = mapStore.radial.mode;
     const radialCot = mapStore.radial.cot;
     const lngLat = mapStore.radial.lngLat;
 
@@ -331,55 +126,42 @@ onMounted(async () => {
         return;
     }
 
+    let items: RadialMenuItem[];
     try {
-        await genMenuItems(mode, radialCot);
+        items = await genMenuItems(radialCot);
     } catch (err) {
         console.error('Failed to generate radial menu items', err);
-        emit('close');
+        if (!cancelled) emit('close');
         return;
     }
 
     if (cancelled) return;
 
-    await nextTick();
-    if (cancelled) return;
-
-    const container = document.createElement('div');
-    container.style.width = `${props.size}px`;
-    container.style.height = `${props.size}px`;
-
-    if (iconsRef.value) {
-        container.appendChild(iconsRef.value.cloneNode(true));
-    }
-
-    menu.value = new RadialMenu({
-        parent: container,
-        size: props.size,
-        closeOnClick: true,
-        menuItems: menuItems.value,
-        onClick: (item: RadialMenuItem) => {
-            emit('click', `${mode}:${item.id}`);
-        },
-        onClose: () => {
-            emit('close');
-        }
-    });
-    menu.value.open();
-
     popup.value = new mapgl.Popup({
         closeButton: false,
         closeOnClick: true,
+        focusAfterOpen: false,
         maxWidth: 'none',
         anchor: 'center',
         className: 'radial-menu-popup'
-    })
-    .setLngLat(lngLat)
-    .setDOMContent(container)
-    .addTo(mapStore.map);
+    }).setLngLat(lngLat);
 
+    menuItems.value = items;
+    await nextTick();
+    if (cancelled) return;
+
+    popup.value
+        .setDOMContent(container)
+        .addTo(mapStore.map);
+    ring.value?.focus();
+
+    // Unmounting removes the popup, which must not close a menu that has since replaced this one
     popup.value.on('close', () => {
-        emit('close');
+        if (!cancelled) emit('close');
     });
+
+    mapStore.map.on('moveend', fit);
+    mapStore.map.on('resize', fit);
 
     timer = setInterval(async () => {
         if (cot.value) {
@@ -391,83 +173,95 @@ onMounted(async () => {
     }, 500);
 });
 
-async function genMenuItems(
-    mode: typeof mapStore.radial.mode,
-    radialCot: typeof mapStore.radial.cot
-) {
-    menuItems.value.splice(0, menuItems.value.length);
+function onSelect(id: string) {
+    emit('click', `${mode}:${id}`);
+    emit('close');
+}
+
+function onBounds(value: Bounds) {
+    bounds = value;
+    fit();
+}
+
+function fit() {
+    if (!popup.value || !bounds) return;
+
+    const { clientWidth: width, clientHeight: height } = mapStore.map.getContainer();
+    offset.value = fitOffset(bounds, mapStore.map.project(popup.value.getLngLat()), { width, height });
+}
+
+async function genMenuItems(radialCot: typeof mapStore.radial.cot): Promise<RadialMenuItem[]> {
+    const view: RadialMenuItem = { id: 'view', label: 'Details', icon: IconListDetails };
+    const items: RadialMenuItem[] = [];
+
     if (mode === 'cot') {
-        if (radialCot && radialCot.properties) {
-            cot.value = await mapStore.worker.db.get(radialCot.properties.id, {
-                mission: true
-            });
+        if (!radialCot || !radialCot.properties) return [view];
 
-            if (!cot.value) throw new Error('Could not find marker');
+        cot.value = await mapStore.worker.db.get(radialCot.properties.id, {
+            mission: true
+        });
 
-            if (cot.value.origin.mode === OriginMode.CONNECTION) {
-                // User pucks/skittles cannot be edited
-                if (!cot.value.is_skittle) {
-                    menuItems.value.push({ id: 'edit', icon: '#radial-pencil' })
-                }
-                menuItems.value.push({ id: 'delete', icon: '#radial-trash' })
+        if (!cot.value) throw new Error('Could not find marker');
 
-                if (cot.value.geometry.type === 'Point') {
-                    menuItems.value.push({ id: 'lock', icon: '#radial-lock' })
-                }
-            } else if (cot.value.origin.mode === OriginMode.MISSION && cot.value.origin.mode_id) {
-                const sub = await Subscription.from(cot.value.origin.mode_id);
+        const { origin, geometry, properties } = cot.value;
 
-                if (sub && sub.role && sub.role.permissions.includes("MISSION_WRITE")) {
-                    // User pucks/skittles cannot be edited
-                    if (!cot.value.is_skittle) {
-                        menuItems.value.push({ id: 'edit', icon: '#radial-pencil' })
-                    }
-                    menuItems.value.push({ id: 'delete', icon: '#radial-trash' })
-                }
-            }
-
-            if (cot.value.properties.video) {
-                menuItems.value.push({ id: 'play', icon: '#radial-play' })
-            }
-
-            const geometryItems = [];
-            if (cot.value.geometry.type === 'LineString') {
-                geometryItems.push({ id: 'geometry-split', icon: '#radial-geometry-split' });
-            }
-            geometryItems.push({ id: 'geometry-buffer', icon: '#radial-buffer' });
-            geometryItems.push({ id: 'copy', icon: '#radial-copy' });
-            menuItems.value.push({
-                id: 'geometry-change',
-                icon: '#radial-geometry-change',
-                items: geometryItems
-            });
+        let editable = origin.mode === OriginMode.CONNECTION;
+        if (origin.mode === OriginMode.MISSION && origin.mode_id) {
+            const sub = await Subscription.from(origin.mode_id);
+            editable = Boolean(sub?.role?.permissions.includes('MISSION_WRITE'));
         }
 
-        if (cot.value) {
-            for (const item of radialItems.forFeature({ id: cot.value.id, properties: cot.value.properties })) {
-                menuItems.value.push({ id: `plugin:${item.key}`, icon: `#${radialSymbolId(item.key)}` });
-            }
+        // User pucks/skittles cannot be edited
+        if (editable && !cot.value.is_skittle) {
+            items.push({ id: 'edit', label: 'Edit', icon: IconPencil });
         }
-        menuItems.value.push({ id: 'view', icon: '#radial-view' })
+
+        if (editable) {
+            items.push({ id: 'delete', label: 'Delete', icon: IconTrash, danger: true });
+        }
+
+        if (origin.mode === OriginMode.CONNECTION && geometry.type === 'Point') {
+            items.push({ id: 'lock', label: 'Lock On', icon: IconLockPin });
+        }
+
+        if (properties.video) {
+            items.push({ id: 'play', label: 'Play', icon: IconPlayerPlay });
+        }
+
+        const geometryItems: RadialMenuItem[] = [];
+        if (geometry.type === 'LineString') {
+            geometryItems.push({ id: 'geometry-split', label: 'Split', icon: IconScissors });
+        }
+        geometryItems.push({ id: 'geometry-buffer', label: 'Buffer', icon: IconBuffer });
+        geometryItems.push({ id: 'copy', label: 'Copy', icon: IconCopy });
+        items.push({ id: 'geometry-change', label: 'Transform', icon: IconGitFork, items: geometryItems });
+        for (const item of radialItems.forFeature({ id: cot.value.id, properties: cot.value.properties })) {
+            items.push({ id: `plugin:${item.key}`, label: item.label, icon: pluginIcon(item.icon) });
+        }
+
+        items.push(view);
     } else if (mode === 'feat') {
         if (canCutOverlayFeature(radialCot)) {
-            menuItems.value.push({ id: 'cut', icon: '#radial-scissors' })
+            items.push({ id: 'cut', label: 'Cut', icon: IconScissors });
         }
-        menuItems.value.push({ id: 'view', icon: '#radial-view' })
+        items.push(view);
     } else if (mode === 'trail') {
         // A breadcrumb trail is not a CoT: there is nothing to edit, lock or buffer, only to open, frame, list and clear
-        menuItems.value.push({ id: 'view', icon: '#radial-view' })
+        items.push(view);
+
         // Clicking one of the dots of a trail also offers what the CoT reported at that moment
         if (radialCot && (radialCot.properties as Record<string, unknown> | undefined)?.historyId) {
-            menuItems.value.push({ id: 'point', icon: '#radial-point' })
+            items.push({ id: 'point', label: 'Point', icon: IconMapPin });
         }
-        menuItems.value.push({ id: 'zoom', icon: '#radial-zoom' })
-        menuItems.value.push({ id: 'history', icon: '#radial-history' })
-        menuItems.value.push({ id: 'clear', icon: '#radial-trash' })
+
+        items.push({ id: 'zoom', label: 'Zoom', icon: IconZoomPan });
+        items.push({ id: 'history', label: 'History', icon: IconHistory });
+        items.push({ id: 'clear', label: 'Clear', icon: IconTrash });
     } else if (mode === 'context') {
-        menuItems.value.push({ id: 'new', icon: '#radial-pencil-plus' })
+        items.push({ id: 'new', label: 'New', icon: IconPencilPlus });
+
         for (const item of radialPlaceItems.items.value) {
-            menuItems.value.push({ id: `plugin:${item.key}`, icon: `#${radialSymbolId(item.key)}` });
+            items.push({ id: `plugin:${item.key}`, label: item.label, icon: pluginIcon(item.icon) });
         }
 
         // Only inspect the clipboard when it can be read silently - with 'prompt'
@@ -475,10 +269,26 @@ async function genMenuItems(
         // radial menu, so show the button and defer validation to the paste action
         const access = await clipboardReadAccess();
         if (access === 'granted' ? await readFeatureFromClipboard() : access === 'prompt') {
-            menuItems.value.push({ id: 'paste', icon: '#radial-clipboard' })
+            items.push({ id: 'paste', label: 'Paste', icon: IconClipboard });
         }
 
-        menuItems.value.push({ id: 'info', icon: '#radial-question' })
+        items.push({ id: 'info', label: 'Info', icon: IconQuestionMark });
     }
+
+    return items;
 }
 </script>
+
+<style>
+.radial-menu-popup .maplibregl-popup-content {
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+    pointer-events: none;
+    touch-action: manipulation;
+}
+
+.radial-menu-popup .maplibregl-popup-tip {
+    display: none;
+}
+</style>

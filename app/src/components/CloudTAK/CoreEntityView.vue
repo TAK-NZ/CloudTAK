@@ -306,6 +306,16 @@
                     />
                 </div>
 
+                <div v-show='tab === "files"'>
+                    <PropertyCoreEntityBlobs
+                        :entity='event.id'
+                        :edit='is_editable'
+                        :creator='is_creator'
+                        :preview='hasMap'
+                        @change='blobTotal = $event'
+                    />
+                </div>
+
                 <div
                     v-if='activePluginTab'
                     class='pt-1'
@@ -371,6 +381,7 @@ import {
     IconPlayerPlay,
     IconForms,
     IconClockEdit,
+    IconFiles,
     IconAffiliate,
     IconUserCheck,
     IconListDetails,
@@ -392,6 +403,7 @@ import PropertyCoreEntityForms from './Property/PropertyCoreEntityForms.vue';
 import PropertyCoreEntityAssignments from './Property/PropertyCoreEntityAssignments.vue';
 import PropertyCoreEntityMetadata from './Property/PropertyCoreEntityMetadata.vue';
 import PropertyCoreEntityMission from './Property/PropertyCoreEntityMission.vue';
+import PropertyCoreEntityBlobs from './Property/PropertyCoreEntityBlobs.vue';
 import PropertyCoreEntityTimes from './Property/PropertyCoreEntityTimes.vue';
 import PropertyCoreEntityStatus from './Property/PropertyCoreEntityStatus.vue';
 import PropertyCoreEntityTimeline from './Property/PropertyCoreEntityTimeline.vue';
@@ -479,9 +491,12 @@ function tabCount(tab: { key: string; count?: (event: EventExtensionEvent) => nu
         return undefined;
     }
 }
+const blobTotal = ref(0);
+
 const tabs = computed<Array<PropertyTab>>(() => [
     { value: 'details', label: 'Details', icon: IconListDetails },
     { value: 'timeline', label: 'Timeline', icon: IconClockEdit, count: timelineTotal.value },
+    { value: 'files', label: 'Files', icon: IconFiles, count: blobTotal.value },
     { value: 'channels', label: 'Channels', icon: IconAffiliate },
     { value: 'assignments', label: 'Assignments', icon: IconUserCheck },
     { value: 'forms', label: 'Forms', icon: IconForms },

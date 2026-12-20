@@ -96,4 +96,10 @@ export const tasks: RetentionTask[] = [{
     run: async (): Promise<RetentionTaskResult> => {
         return await postRetention('session');
     },
+}, {
+    // Runs last so Blobs orphaned by the tasks above are removed in the same pass
+    name: 'blob',
+    run: async (): Promise<RetentionTaskResult> => {
+        return await postRetention('blob');
+    },
 }];

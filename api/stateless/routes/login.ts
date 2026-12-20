@@ -14,7 +14,7 @@ import TAKServerControl from '../../common/control/takserver.js';
 import { discovery, authorizationUrl, exchangeCode, userinfo, rolesFromGroups, cookieValue, nonceMatches, OIDC_COOKIE, OIDC_COOKIE_PATH, OIDC_STATE_MS } from '../lib/oidc.js';
 import type { OIDCConfig } from '../lib/oidc.js';
 import { sql } from 'drizzle-orm';
-import { LoginResponse, issueSession, refreshSession } from '../lib/user/session.js';
+import { LoginResponse, CertificateStatusResponse, certificateStatus, issueSession, refreshSession } from '../lib/user/session.js';
 
 /** Returns true when the cert PEM is missing, unparseable, or expires within 7 days. */
 function certNeedsRenewal(certPem: string | undefined): boolean {
@@ -187,6 +187,54 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             res.json(await refreshSession(config, req.body.refresh));
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
+    await schema.get('/login/certificate', {
+        name: 'Get Certificate Status',
+        group: 'Login',
+        description: 'Check whether the TAK certificate of the authenticated user must be renewed',
+        res: CertificateStatusResponse,
+    }, async (req, res) => {
+        try {
+            const user = await Auth.as_user(config, req);
+            const profile = await config.models.Profile.from(user.email);
+
+            if (!config.server.auth.key || !config.server.auth.cert) {
+                res.json({});
+                return;
+            }
+
+            res.json(await certificateStatus(config, profile, { signInAgain: true }));
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
+    await schema.post('/login/certificate', {
+        name: 'Renew Certificate',
+        group: 'Login',
+        description: 'Regenerate the TAK certificate of the authenticated user if it is missing, revoked, expired or about to expire - the login session is unchanged',
+        body: Type.Object({
+            password: Type.String({ minLength: 1 }),
+        }),
+        res: CertificateStatusResponse,
+    }, async (req, res) => {
+        try {
+            const user = await Auth.as_user(config, req);
+
+            if (!config.server.auth.key || !config.server.auth.cert || !config.server.webtak) {
+                throw new Err(400, null, 'Server has not been configured');
+            }
+
+            const profile = await new Provider(config).valid(
+                await config.models.Profile.from(user.email),
+                req.body.password,
+            );
+
+            res.json(await certificateStatus(config, profile));
         } catch (err) {
             Err.respond(err, res);
         }

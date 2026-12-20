@@ -476,7 +476,7 @@ export default class Subscription {
             role: JSON.parse(JSON.stringify(this.role)),
         });
 
-        // Other live instances (eg: an open Mission view) reload from the local DB
+        // Other live instances (ie: an open Mission view) reload from the local DB
         if (opts.announce) {
             announce({
                 guid: this.guid,
