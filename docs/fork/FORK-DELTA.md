@@ -85,7 +85,7 @@ OIDC flow against Authentik, and provisions TAK certificates as part of login.
 
 `api/stateless/routes/login.ts`, `api/stateless/lib/oidc.ts`,
 `api/common/auth.ts`, `api/stateless/routes/server.ts`, `api/common/types.ts`,
-`app/src/components/Login.vue`, `app/src/stores/app.ts`
+`app/src/components/util/LoginBox.vue`, `app/src/components/Login.vue`, `app/src/utils/login-config.ts`, `app/src/stores/app.ts`
 
 An Authorization Code flow run by the application itself. `oidcParser()`,
 `isOidcEnabled()` and `isOidcForced()` live in `api/common/auth.ts`;
@@ -121,7 +121,7 @@ to misread as unnecessary:
   `POST /login` - including the single-use refresh token, which rides in the fragment
   payload and is persisted by `applySession()`. Upstream's DB-driven `oidc::*`
   settings (and their defaults) are deliberately not carried; SSO is env-driven.
-- `Login.vue` reads the session from the `/login#sso=<payload>` URL **fragment**,
+- `LoginBox.vue` (the sign in form that upstream extracted from `Login.vue` at v14.18.0) reads the session from the `/login#sso=<payload>` URL **fragment**,
   not a query string, deliberately — a fragment stays out of server access logs
   and browser history.
 - `getUsername()` / `storedUsername` are populated at the very top of
@@ -690,7 +690,7 @@ client would have, so it can move into node-tak. Tracked in TAK-NZ/CloudTAK#319.
   hashes with `pgcrypto`, which the TAK Server 5.9 migrations no longer create, so the TAK database needs that extension. The upload checks name, description, callsign and channels against `MartiSafeString`, so
   an apostrophe, semicolon, percent sign, question mark, quote or angle bracket is refused; the relay says so before asking, which the
   ExCheck API does not. **The TAK Server does not say which channels a file is in** (not in the list of templates, the file search or the Mission's contents, and
-  there is no endpoint to read or change them), so the relay keeps what it set in the table `excheck_template_channel` (migration 0241) when it stores a
+  there is no endpoint to read or change them), so the relay keeps what it set in the table `excheck_template_channel` (migration 0244, numbered 0241 until the v14.18.0 sync) when it stores a
   template, returns it with the list of templates and from `GET /marti/excheck/template/:template/channels` (only for a template the TAK Server opens
   for the user), and forgets it when the template is deleted. A template made in ATAK or WinTAK, or before this, has none listed. The CSV upload
   with `channels` is made through the ExCheck API first, because only that reads the CSV, then read back, stored again in the chosen channels under a
@@ -1166,7 +1166,7 @@ result was a permanent loading spinner with no timeout anywhere in the chain.
 
 The fix has three parts, all of which need to stay together:
 
-1. `Login.vue` awaits `appStore.refreshLogin()` via `settleSession()` before
+1. `Login.vue` (`navigateAfterLogin()`) and `LoginBox.vue` (`settleSession()`, for the SSO paths that route by themselves) await `appStore.refreshLogin()` before
    navigating, and bails out if the session did not verify. Auth state settles
    while still on `/login`, where App.vue's gate is exempt, so `Map.vue` mounts
    exactly once.
@@ -1488,7 +1488,7 @@ the `ATAK-CloudTAK` platform.
   radial delete of a CoT). Clicking one of the dots opens the same menu centred on the
   dot instead of upstream's jump to the feature viewer, with an extra "Point details" item
   that opens that viewer (`HistoryLayer.open`), so what the CoT reported at that moment is
-  still reachable. `RadialMenu.vue` gained the `trail` items and three icons
+  still reachable. `RadialMenu.vue` gained the `trail` items (Tabler icons `IconZoomPan`, `IconHistory`, `IconMapPin`, ported onto upstream's `RadialRing` rebuild at v14.18.0) and three icons
   (`radial-zoom`, `radial-history`, `radial-point`), and `Map.vue`'s `handleRadial` the
   `trail:*` events; the radial's key also includes `properties.radialKey`, so clicking
   another dot of the same trail re-centres it. The viewer shows the trail actions in a
@@ -1797,7 +1797,7 @@ stream, which did.
   button on it. `PluginAPI.radial.add({ key, label, icon, match, onClick })` adds an item for the markers `match` accepts
   (all markers without it) and `radial.remove(key)` takes it away. `icon` is SVG paths for a 24x24 canvas, drawn in the
   same white rounded stroke as the built-in items.
-- The items sit before the built-in "view" item. `RadialMenu.vue` draws each icon as a sprite symbol (`v-html`, which is
+- The items sit before the built-in "view" item. `RadialMenu.vue` draws each icon with `pluginIcon()`, a functional component that sets the SVG markup as `innerHTML` (which is
   safe enough here: a plugin already runs with full access), and `Map.vue` handles the `cot:plugin:<key>` event by
   calling the item's `onClick`. A plugin whose `match` or `onClick` throws is logged and ignored.
 - `radial.add` items are only on the radial menu of a marker (mode `cot`). The menus of a line and a trail do not have them.
@@ -1893,15 +1893,15 @@ stream, which did.
   so they all carry it. A plugin that must also run on an older CloudTAK treats a missing `missions` as an empty list.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself.
 ## Event Board columns: plugin settings and rules
-`api/common/schema.ts`, `api/common/types.ts`, `api/migrations/0240_board_column_metadata.sql` (+ journal and snapshot),
+`api/common/schema.ts`, `api/common/types.ts`, `api/migrations/0243_board_column_metadata.sql` (+ journal and snapshot),
 `api/stateless/lib/control/board.ts`, `api/stateless/routes/core-event-board.ts`, `api/test/core-event-board.srv.test.ts`,
 `api/derived-types.d.ts`, `app/plugin.ts`, `app/src/stores/modules/board-column-rules.ts` (+ spec), `app/src/utils/column-rules.ts`,
 `app/src/components/EventBoard/{ColumnRuleDialog,EditColumnModal,ViewBoard,ViewList}.vue` (+ specs)
 - **The only schema change of the fork so far:** `core_entity_board_column.metadata jsonb NOT NULL DEFAULT '{}'`, migration
-  `0240_board_column_metadata` (`ADD COLUMN IF NOT EXISTS`). A Column response carries `metadata`, and `POST` and `PATCH
+  `0243_board_column_metadata` (`ADD COLUMN IF NOT EXISTS`; numbered 0240 until the v14.18.0 sync, see the migration note under "Notes for future syncs"). A Column response carries `metadata`, and `POST` and `PATCH
   /api/board/column` take it (at most 20 keys and 8 KB, and `PATCH` replaces the whole object, as the metadata of an Event does).
-  **On a sync:** if upstream has added a migration with the number 0240 or has used the table, renumber ours (file, `_journal.json`
-  idx and tag, snapshot `prevId`/`id`) and run `scripts/check-migrations.mjs`. The column is harmless to leave in place.
+  **On a sync:** if upstream has added a migration with the number 0243 or 0244, or has used the table, renumber ours (file, `_journal.json`
+  idx and tag, snapshot `prevId`/`id`; keep the `when`) and run `scripts/check-migrations.mjs`. The column is harmless to leave in place.
 - `PluginAPI.boardColumnRules.add({ key, settings, check })` adds a rule. `settings` is drawn in the editor of a Column (a component
   with a `modelValue` that sends `update:modelValue`, undefined to remove it) and the setting is kept in the Column's metadata under
   `key`. `check({ event, from, to, setting })` is called when an Event is moved to a Column that has a setting for the rule, before the
@@ -2151,6 +2151,19 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
 5. **Check renamed constants in code we added next to upstream's.** `SVG_RENDER_WIDTH` became
    `SVG_RENDER_SIZE` in `icons.ts`, and our raster resize still used the old name. Only
    `npm run check` (vue-tsc) finds that.
+6. **Fork migrations are numbered after upstream's, and Drizzle only compares `when`.** Drizzle skips a journal entry whose
+   `when` is not above the newest `created_at` in `drizzle.__drizzle_migrations`, so an entry that lands under that mark is
+   never applied, with no error. At v14.18.0 upstream added `0240_scim_group`, `0241_profile_overlay_id_integer` and `0242_core_blob`
+   while we had already applied our own 0240 and 0241 on Test. The sync therefore (a) renumbered ours to `0243_board_column_metadata`
+   and `0244_excheck_template_channel`, keeping their original `when` (the excheck one is a plain `CREATE TABLE`, so it must not run
+   twice) and giving them snapshots that chain after upstream's 0242, and (b) raised the `when` of upstream's `0240_scim_group`
+   in `_journal.json` from `1797086512473` to `1797150000000`, which is above our applied 0241 (`1797149131351`) and below upstream's
+   next entry (`1797381158427`). Without (b) `scim_group` would never have been created on an environment that had our migrations.
+   Do not change that `when` back to upstream's value. Run `scripts/check-migrations.mjs` against each environment before upgrading it.
+7. **The sign in form lives in `LoginBox.vue` since v14.18.0** (shared by the login page and the certificate renewal modal). Our SSO,
+   native SSO and `/login#sso=` handling is ported into it, `login-config.ts` has no `oidc::*` keys, and `LoginBox.spec.ts` stubs
+   `/api/server/oidc`. Upstream's new certificate prompt (`GET`/`POST /api/login/certificate`, `CertificateRenewalModal.vue`) asks for a
+   password, which an SSO session does not have.
 3. **Keep the paths in this document current.** It is keyed by real paths, and
    upstream restructures directories — that is precisely what invalidated the
    patch files it replaced. After a sync that moves files, re-run the `git diff`
