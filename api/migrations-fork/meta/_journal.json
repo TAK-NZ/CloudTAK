@@ -1,0 +1,20 @@
+{
+  "version": "5",
+  "dialect": "pg",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797142249879,
+      "tag": "0000_board_column_metadata",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797149131351,
+      "tag": "0001_excheck_template_channel",
+      "breakpoints": true
+    }
+  ]
+}

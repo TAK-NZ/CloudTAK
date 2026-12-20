@@ -1695,20 +1695,6 @@
       "when": 1797445538996,
       "tag": "0242_core_blob",
       "breakpoints": true
-    },
-    {
-      "idx": 243,
-      "version": "7",
-      "when": 1797142249879,
-      "tag": "0243_board_column_metadata",
-      "breakpoints": true
-    },
-    {
-      "idx": 244,
-      "version": "7",
-      "when": 1797149131351,
-      "tag": "0244_excheck_template_channel",
-      "breakpoints": true
     }
   ]
 }
