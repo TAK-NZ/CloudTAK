@@ -845,6 +845,27 @@ The depth shading and hillshade layers are omitted, because the shared `__terrai
 would apply them to the land DEM. Setup is in
 [`OPEN-WATERS-OVERLAYS.md`](../OPEN-WATERS-OVERLAYS.md).
 
+Every sprite sheet the map loads from another host is kept in the local database
+(`app/src/stores/modules/sprite-cache.ts`, TAK-NZ/CloudTAK#272). The map's `transformRequest` calls
+`cacheSpriteRequest()` for each `SpriteJSON` and `SpriteImage` request and points public https sprite files
+at a fork-only `cloudtak-sprite-cache://` protocol, so nothing is listed per sprite: the LINZ and Open Waters
+sheets, the Amazon Location sheets, a sprite an admin sets on a basemap, and one a future style brings are
+all covered. Requests with a query string or credentials, plain http, and our own server's sprites are left
+alone (our own sheets carry tokens, and the `default` sheet has its own cache). The first request for a sheet
+fetches the JSON and PNG as a pair (one request per file), checks that the JSON has icons and that the PNG has
+the PNG signature and decodes, and stores the pair in the Dexie `sprite` table under
+`sprite-cache:<url without extension>`. Every later request is served from there: no network, so the sheets
+work offline, and Open Waters (`max-age=0, must-revalidate`, so it was revalidated on every launch) stops
+costing a request. A sheet older than 3 days is served at once and refreshed in the background with a
+conditional request (`cache: 'no-cache'`, so an unchanged sheet is a 304), at most once an hour, and a failed
+or invalid refresh keeps the stored pair. Requests use a 30 s idle timeout (headers or any body chunk), so a
+2 MB sheet can finish on a slow link. At most 30 sheets are kept, oldest dropped first. When a sheet has never
+been fetched and cannot be now, the handler returns an empty sheet and stores nothing, because MapLibre waits
+for every sprite of a style: on `main`, one unreachable sheet left the map with no sprite images at all (0,
+against 3,280 with the stand-in). `UNCACHED_SPRITE_HOSTS` lists hosts that must never be stored. It is empty on
+purpose: the sheets are public icon images, not tiles, and the AWS Service Terms (section 82.4) bar caching
+Location Data such as map tiles, geocodes and routes, not style assets. Add a host there if a provider's terms
+ever say otherwise.
 `vector_layers` is emitted **only when actually known**. Upstream's
 `[{id:'out'}]` default is CloudTAK's ETL convention and is wrong for proxied LINZ
 tiles; there is no `vector_layers` column, so it always fired. v13.26.0 emitted
