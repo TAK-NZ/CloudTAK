@@ -7,6 +7,7 @@ import fs from 'node:fs/promises';
 import Err from '@openaddresses/batch-error';
 import type ConfigStateless from '../config.js';
 import Sprites from '../lib/sprites.js';
+import { optimizeSpriteImage } from '../lib/sprite-optimize.js';
 import { ZipArchive } from '@archiver/archiver';
 import xmljs from 'xml-js';
 import { StandardResponse, IconResponse, IconsetResponse } from '../../common/types.js';
@@ -28,7 +29,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     const iconsetControl = new IconsetControl(config);
     const DefaultSprite = {
         json: JSON.parse(String(await fs.readFile(new URL('../../icons/generator.json', import.meta.url)))),
-        image: await fs.readFile(new URL('../../icons/generator.png', import.meta.url)),
+        // TAK.NZ: re-encoded as a palette PNG, 5.2 MB down to about 0.7 MB for slow links
+        image: await optimizeSpriteImage(await fs.readFile(new URL('../../icons/generator.png', import.meta.url))),
     };
 
     for await (const iconset of config.models.Iconset.iter()) {
