@@ -13,6 +13,7 @@ import AtlasSync from './atlas-sync.ts';
 import AtlasTiles from './atlas-tiles.ts';
 import { CloudTAKTransferHandler } from './handler.ts';
 import { db, probeDatabase, suspendDatabase, resumeDatabase } from '../database.ts';
+import { syncAfterGap } from './sync-policy.ts';
 
 // A storage process that is not answering never will - surface it in
 // seconds rather than burning the main thread's 30s init budget
@@ -176,7 +177,7 @@ export default class Atlas {
         // Sync events that arrived while suspended could not be applied and
         // are not replayed - resync the same way a reconnect does
         if (this.sync.started) {
-            this.sync.fullSync().catch((err: unknown) => {
+            syncAfterGap(this.sync, 'resume').catch((err: unknown) => {
                 console.error('Failed to resync after resume', err);
             });
         }

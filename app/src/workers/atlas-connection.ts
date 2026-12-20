@@ -14,6 +14,7 @@ import type { SyncTriggerReason, SyncTriggerBody, MissionChangeToolBody } from '
 import type { SyncEvent } from './atlas-sync.ts';
 import type { Feature, Import, ChatEvent, Chatroom as APIChatroom } from '../types.ts';
 import { storeChat } from '../base/chatroom-chats.ts';
+import { syncAfterGap } from './sync-policy.ts';
 
 const RECONNECT_BACKOFF_STEP_MS = 5000;
 const RECONNECT_BACKOFF_MAX_MS = 30000;
@@ -189,10 +190,13 @@ export default class AtlasConnection {
             this.triggerSync('connection');
 
             // Sync events broadcast while this client was disconnected are
-            // lost (there is no replay), so any reconnect must trigger a full
-            // resync or the client silently drifts until the next page load
+            // lost (there is no replay), so a reconnect must not leave the
+            // client drifting until the next page load. TAK.NZ: the full sync
+            // runs only when the last good one is old, and at most once in a
+            // while; channels and chat rooms are always refreshed
+            // (see sync-policy.ts)
             if (this.hasConnected && this.atlas.sync.started) {
-                this.atlas.sync.fullSync().catch((err: unknown) => {
+                syncAfterGap(this.atlas.sync, 'reconnect').catch((err: unknown) => {
                     console.error('Failed to resync after reconnect', err);
                 });
             }

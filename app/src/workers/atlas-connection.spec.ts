@@ -87,6 +87,59 @@ describe('AtlasConnection pause / resume', () => {
     });
 });
 
+describe('AtlasConnection reconnect sync', () => {
+    beforeEach(() => {
+        FakeWebSocket.instances = [];
+        vi.stubGlobal('WebSocket', FakeWebSocket);
+        vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    // The socket opens, drops, and reopens: the second open is the reconnect
+    function reconnect(sync: { started: boolean; lastSync: number | null; lastErrors: string[]; fullSync: ReturnType<typeof vi.fn> }) {
+        const { atlas, conn } = makeConnection(false);
+        (atlas as { sync: unknown }).sync = sync;
+        conn.connect('alice');
+        FakeWebSocket.instances[0].emit('open');
+        FakeWebSocket.instances[0].emit('close');
+        conn.connect('alice');
+        FakeWebSocket.instances[1].emit('open');
+        conn.destroy();
+    }
+
+    it('does not start a full sync when the last successful one is recent', () => {
+        const sync = { started: true, lastSync: Date.now() - 2 * 60 * 1000, lastErrors: [], fullSync: vi.fn(async () => undefined) };
+        reconnect(sync);
+        expect(sync.fullSync).not.toHaveBeenCalled();
+    });
+
+    it('starts a full sync when the last successful one is old', () => {
+        const sync = { started: true, lastSync: Date.now() - 30 * 60 * 1000, lastErrors: [], fullSync: vi.fn(async () => undefined) };
+        reconnect(sync);
+        expect(sync.fullSync).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts a full sync when the last one finished with errors', () => {
+        const sync = { started: true, lastSync: Date.now() - 60 * 1000, lastErrors: ['feature: timed out'], fullSync: vi.fn(async () => undefined) };
+        reconnect(sync);
+        expect(sync.fullSync).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the first connect alone: the app start sync owns it', () => {
+        const { atlas, conn } = makeConnection(false);
+        const sync = { started: true, lastSync: null, lastErrors: [], fullSync: vi.fn(async () => undefined) };
+        (atlas as { sync: unknown }).sync = sync;
+        conn.connect('alice');
+        FakeWebSocket.instances[0].emit('open');
+        conn.destroy();
+        expect(sync.fullSync).not.toHaveBeenCalled();
+    });
+});
+
 describe('AtlasConnection broadcaster role', () => {
     beforeEach(() => {
         FakeWebSocket.instances = [];
