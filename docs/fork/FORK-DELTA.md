@@ -1270,6 +1270,28 @@ The fix has three parts, all of which need to stay together:
    in v14.5+ (worker kept out of state), so the fork now carries upstream's version
    ([dfpc-coe/CloudTAK#2014](https://github.com/dfpc-coe/CloudTAK/issues/2014)).
 
+**Full sync after a gap** (`app/src/workers/sync-policy.ts`, TAK-NZ/CloudTAK#273). Upstream starts a full sync
+of ten data types every time the socket reopens and every time the app returns to the foreground. On a link that
+keeps dropping (satellite, a weak cell edge) that repeats the same downloads and competes with the position
+traffic. `atlas-connection.ts` (reopen) and `atlas.ts` (resume) now call `syncAfterGap()` instead of
+`sync.fullSync()`:
+- A **full sync** runs only when the last *successful* one (no entry in `lastErrors`) is at least 10 minutes old
+  or there never was one, and none was started in the last 2 minutes. A sync that finished with errors does not
+  count as a success, so it does not hold the next one back, only the 2-minute throttle does.
+- Otherwise a **light sync** runs: the channel list and the chat room list. Both change on the server, are
+  announced only over the WebSocket and are not replayed to a client that was away, and together they are a few
+  KB. The feature outbox push and the Data Sync refresh still run, because the sync trigger fired when the socket
+  opens does them (`AtlasSync.onTrigger`).
+- Not decided here: the first full sync after the app starts (`AtlasSync.start()` always runs it), and
+  `resumeSharing()` (it sets `hasConnected`, so it follows the same rule, measured from the last successful sync).
+- What can now be up to 10 minutes stale after a reconnect: the overlay list, saved features changed from another
+  session, contacts, iconsets, mission templates, profile, server status. Each is also delivered by `sync` events
+  while connected.
+- `atlas-sync.ts` is untouched: the policy reads `lastSync` and `lastErrors` from it.
+- Measured with four forced reconnects on an emulated 250/100 kbps link: 5 full syncs on `main` (850 KB, 55
+  requests) against 1 full and 4 light syncs here (246 KB, 27 requests), with the same 5 socket opens and the same
+  position messages. A Data Sync refresh is still done on every reconnect and is not measured: it re-downloads each
+  subscribed mission (details, role, features, layers, log, changes), so it is the next thing to look at.
 See [`README-WEBSOCKET-RECONNECTION.md`](README-WEBSOCKET-RECONNECTION.md) and
 [`README-OIDC-WEBSOCKET-FIXES.md`](README-OIDC-WEBSOCKET-FIXES.md).
 
