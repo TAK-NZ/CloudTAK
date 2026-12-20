@@ -207,7 +207,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 return;
             }
 
-            res.json(await certificateStatus(config, profile));
+            res.json(await certificateStatus(config, profile, { signInAgain: true }));
         } catch (err) {
             Err.respond(err, res);
         }

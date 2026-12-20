@@ -330,12 +330,19 @@ See [`README-CERT-RENEWAL.md`](README-CERT-RENEWAL.md).
 **A signed in user's certificate renews itself (v14.18.0 sync).** At login the SSO callback and `AuthProvider.valid()` already
 re-enrol an expired, expiring or revoked certificate. A session that outlives its certificate had no such path, and upstream's
 answer (a modal that asks for the password, driven by `GET /login/certificate`, the refresh and the passkey login) cannot work for
-an SSO user. `api/stateless/lib/cert-auto-renew.ts` is called from `certificateStatus()`: when the status says renewal is required
-and `AUTHENTIK_URL`, `AUTHENTIK_API_TOKEN_SECRET_ARN` and the TAK Server URL are set, it calls
-`AuthentikProvider.enrollUserCertificate(username, takServerUrl)` without an access token, which signs with a short-lived app
-password, stores the certificate, drops the hub's open connections (`profileSync`) and checks that TAK Server accepts it. Callers
-at the same moment in one process share one enrolment, and an account Authentik cannot enrol (a local TAK account) is not retried for
-10 minutes. Only when that fails does the client get `certRenewalRequired` and upstream's password modal.
+an SSO user. `certificateStatus()` in `api/stateless/lib/user/session.ts` now decides, for an account that Authentik owns
+(`OIDC_ENABLED` and not in `LOCAL_ONLY_ACCOUNTS`; everyone else still gets the password modal):
+- **Expired or expiring:** `api/stateless/lib/cert-auto-renew.ts` first asks Authentik, without the 5 minute cache of
+  `identity-check.ts`, whether the account exists and is active. A locked or missing account gets nothing: the call ends all of its
+  sessions and answers 401. If Authentik cannot be asked nothing is issued either, and the person gets the password modal. Otherwise
+  it calls `AuthentikProvider.enrollUserCertificate(username, takServerUrl)` without an access token, which signs with a short-lived
+  app password, stores the certificate, drops the hub's open connections (`profileSync`) and checks that TAK Server accepts it.
+  Callers at the same moment in one process share one enrolment, and a failed one is not retried for 10 minutes.
+- **Rejected by TAK Server (revoked, not trusted):** never renewed silently, because a revocation may be a security decision.
+  `GET /login/certificate` and the refresh (the calls with `signInAgain`) end the sessions and answer 401, and
+  `appStore.checkCertificate()` then sends the person to the login page. Forced SSO redirects to the identity provider, which
+  decides, and only a login it accepts reaches the SSO callback that enrols the new certificate. The passkey login and
+  `POST /login/certificate` return the status as before.
 
 ### Auth-failure logout
 
@@ -2176,7 +2183,7 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
    native SSO and `/login#sso=` handling is ported into it, `login-config.ts` has no `oidc::*` keys, and `LoginBox.spec.ts` stubs
    `/api/server/oidc`. Upstream's new certificate prompt (`GET`/`POST /api/login/certificate`, `CertificateRenewalModal.vue`) asks for a
    password, which an SSO session does not have, so `certificateStatus()` in `api/stateless/lib/user/session.ts` first calls
-   `renewCertificateAutomatically()` (see "Certificate lifecycle"). The modal only appears when that could not renew.
+   `renewCertificateAutomatically()` (see "Certificate lifecycle", which also covers locked accounts and revoked certificates). The modal only appears when that could not renew.
 3. **Keep the paths in this document current.** It is keyed by real paths, and
    upstream restructures directories — that is precisely what invalidated the
    patch files it replaced. After a sync that moves files, re-run the `git diff`

@@ -10,7 +10,7 @@ import type ConfigStateless from '../../config.js';
 import type Config from '../../../common/config.js';
 import type { HubClient } from '../../../common/hub/index.js';
 import Provider from '../provider.js';
-import { renewCertificateAutomatically } from '../cert-auto-renew.js';
+import { renewCertificateAutomatically, idpManagedAccount } from '../cert-auto-renew.js';
 import { isWebSession, sessionDeadline, webSessionHours } from '../../../common/session-lifetime.js';
 import { checkIdentity } from './identity-check.js';
 
@@ -197,21 +197,29 @@ export async function refreshSession(
         session: session.id,
         token: signToken(config, profile, session.id, seconds.token),
         refresh: next,
-        ...await certificateStatus(config, profile),
+        ...await certificateStatus(config, profile, { signInAgain: true }),
     };
 }
 
 /**
  * Whether a login without a password (passkey, refresh) must be followed by
  * a password login so the TAK certificate can be regenerated
+ *
+ * TAK-NZ: for an account that Authentik owns the certificate is renewed here instead, see cert-auto-renew.ts, so the
+ * password is only asked for when that was not possible. Two cases are not left to the user:
+ * - the account is locked or gone in Authentik: nothing is issued, the sessions end and the call answers 401
+ * - TAK Server rejects the certificate (revoked, untrusted): it is not replaced silently. With `signInAgain` the sessions end
+ *   and the call answers 401, so the person signs in with the identity provider, which decides, and the SSO callback enrols
+ *   the new certificate
  */
 export async function certificateStatus(
     config: ConfigStateless,
     profile: InferSelectModel<typeof Profile>,
+    opts: { signInAgain?: boolean } = {},
 ): Promise<{ certRenewalRequired?: true; certExpired?: true }> {
     let certRenewalRequired = Provider.certificateRenewalRequired(profile.auth?.cert);
     let certExpired = Provider.certificateExpired(profile.auth?.cert);
-
+    let rejected = false;
     if (!certRenewalRequired && config.server.auth.key && config.server.auth.cert) {
         try {
             await new Provider(config).valid(profile);
@@ -219,19 +227,29 @@ export async function certificateStatus(
             if (err instanceof Err && err.status === 401) {
                 certRenewalRequired = true;
                 certExpired = true;
+                rejected = true;
             } else {
                 // TAK Server is unreachable - don't block login on a check we can't perform
                 console.error(err);
             }
         }
     }
-
-    // TAK-NZ: renew it here, so the user is only asked for a password when that is not possible
-    if (certRenewalRequired && await renewCertificateAutomatically(config, profile)) {
-        certRenewalRequired = false;
-        certExpired = false;
+    if (certRenewalRequired && rejected && idpManagedAccount(profile.username)) {
+        if (opts.signInAgain) {
+            await revokeSessions(config, await config.models.ProfileSession.idsFor(profile.username));
+            throw new Err(401, null, 'The TAK certificate was rejected by the TAK Server - sign in again');
+        }
+    } else if (certRenewalRequired) {
+        const renewal = await renewCertificateAutomatically(config, profile);
+        if (renewal.status === 'inactive') {
+            await revokeSessions(config, await config.models.ProfileSession.idsFor(profile.username));
+            throw new Err(401, null, 'User is no longer active');
+        }
+        if (renewal.status === 'renewed') {
+            certRenewalRequired = false;
+            certExpired = false;
+        }
     }
-
     return {
         ...(certRenewalRequired ? { certRenewalRequired: true } : {}),
         ...(certExpired ? { certExpired: true } : {}),
