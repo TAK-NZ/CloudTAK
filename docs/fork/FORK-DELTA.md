@@ -415,7 +415,7 @@ come from the separate etl-* repos, which build for amd64. Do not add `Architect
 A local `cdk deploy` without `usePreBuiltImages` builds for arm64 and needs arm64 emulation
 (binfmt/QEMU) on an x86 host.
 ### Constrained links: compression, preflight cache and satellite push flags
-`api/nginx.conf.js`, `api/stateless/lib/server/api.ts`, `api/common/paging.ts`
+`api/nginx.conf.js`, `api/stateless/lib/server/api.ts`, `api/common/paging.ts`, `api/stateful/lib/server/hub.ts`
 Part of making the mobile apps work on a slow, high-latency link such as Starlink Direct to Cell
 (tracking issue TAK-NZ/CloudTAK#345). Three small server changes that help installed apps without a new app build:
 - **gzip** (`nginx.conf.js`, TAK-NZ/CloudTAK#346). The API returned uncompressed JSON even when the client
@@ -431,6 +431,14 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
   `restricted_satellite_ok`. Both are set on every Android push. The pushes are short text notifications. The
   second flag is documented as depending on carrier settings and device model, so which of the two matters on a
   given phone is to be confirmed in the real-device test (TAK-NZ/CloudTAK#356). iOS payloads are unchanged.
+- **WebSocket compression** (`hub.ts`, TAK-NZ/CloudTAK#349). The hub's `WebSocketServer` now enables
+  `permessage-deflate` with `threshold: 256`. `ws` leaves it off on the server and skips messages under 1 KB,
+  which is where a CoT (about 0.8 KB of JSON with the same keys every time) sits. With the default context
+  takeover a stream of CoTs shrinks to roughly 35 to 40 bytes per message after the first (200 messages:
+  164 KB of payload, 6.9 KB on the wire). Clients that do not offer the extension are served uncompressed.
+  Each open connection keeps a zlib context of about 250 KB, so budget roughly 250 MB per 1,000 clients on
+  the stateful task. nginx forwards the extension negotiation unchanged. The window size is left at the default
+  rather than negotiating `server_max_window_bits`, to avoid depending on every WebView accepting that parameter.
 ### Sibling-stack export names (webhooks and inbound email)
 
 `api/stateless/lib/aws/lambda.ts` (`Lambda.siblingExport`),
