@@ -22,7 +22,7 @@ type Push = {
     token: string;
     notification: { title: string; body: string };
     data: { url: string; priority: string };
-    android: { notification: { channel_id: string; tag?: string } };
+    android: { bandwidth_constrained_ok?: boolean; restricted_satellite_ok?: boolean; notification: { channel_id: string; tag?: string } };
     apns: { payload: { aps: Record<string, unknown> } };
 };
 
@@ -103,6 +103,9 @@ test('Direct: a Message is pushed to the devices of the other user', async () =>
     assert.deepEqual(pushed[0].data, { priority: 'routine', url: `/menu/chats/${room}` });
     assert.equal(pushed[0].apns.payload.aps['thread-id'], room);
     assert.equal(pushed[0].android.notification.tag, room);
+    // A satellite-only phone is on a constrained network and only gets messages that opt in
+    assert.equal(pushed[0].android.bandwidth_constrained_ok, true);
+    assert.equal(pushed[0].android.restricted_satellite_ok, true);
 });
 
 test('Direct: a long Message is truncated', async () => {

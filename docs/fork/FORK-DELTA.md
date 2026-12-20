@@ -414,6 +414,23 @@ ETL Lambdas stay x86_64. `api/stateless/lib/aws/lambda.ts` sets no `Architecture
 come from the separate etl-* repos, which build for amd64. Do not add `Architectures` there.
 A local `cdk deploy` without `usePreBuiltImages` builds for arm64 and needs arm64 emulation
 (binfmt/QEMU) on an x86 host.
+### Constrained links: compression, preflight cache and satellite push flags
+`api/nginx.conf.js`, `api/stateless/lib/server/api.ts`, `api/common/paging.ts`
+Part of making the mobile apps work on a slow, high-latency link such as Starlink Direct to Cell
+(tracking issue TAK-NZ/CloudTAK#345). Three small server changes that help installed apps without a new app build:
+- **gzip** (`nginx.conf.js`, TAK-NZ/CloudTAK#346). The API returned uncompressed JSON even when the client
+  asked for gzip: the overlay list is 134 KB raw and about 16 KB gzipped. nginx now compresses JSON, GeoJSON,
+  JavaScript, CSS, SVG, XML and plain text over 256 bytes, for proxied responses as well. Tiles, images,
+  archives and WebSocket traffic are not in `gzip_types`.
+- **CORS preflight cache** (`api.ts`, TAK-NZ/CloudTAK#347). The native apps call the server cross-origin, so
+  every request with an `Authorization` header is preceded by an `OPTIONS` preflight. Without
+  `Access-Control-Max-Age` Chromium caches the answer for 5 seconds, per full URL. `maxAge: 7200` is the most
+  Chromium honours (Safari caps it at 10 minutes). This is a one-line change that could go upstream.
+- **FCM satellite flags** (`paging.ts`, TAK-NZ/CloudTAK#348). Android only delivers an FCM message over a
+  bandwidth-constrained or restricted satellite network when the message sets `bandwidth_constrained_ok` or
+  `restricted_satellite_ok`. Both are set on every Android push. The pushes are short text notifications. The
+  second flag is documented as depending on carrier settings and device model, so which of the two matters on a
+  given phone is to be confirmed in the real-device test (TAK-NZ/CloudTAK#356). iOS payloads are unchanged.
 ### Sibling-stack export names (webhooks and inbound email)
 
 `api/stateless/lib/aws/lambda.ts` (`Lambda.siblingExport`),
