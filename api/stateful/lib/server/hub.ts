@@ -20,6 +20,14 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
 
     const wss = new WebSocketServer({
         noServer: true,
+        // Compress frames when the client offers permessage-deflate (browsers and the mobile WebViews do).
+        // Position and chat messages are about 0.8 KB of JSON with the same keys every time, so with the
+        // default context takeover each one shrinks to roughly 40 bytes after the first. ws leaves this off
+        // on the server and skips messages under 1 KB by default, which is where a CoT sits, so lower the
+        // threshold. Each connection keeps a zlib context of roughly 250 KB while it is open
+        perMessageDeflate: {
+            threshold: 256,
+        },
     }).on('connection', async (ws: WebSocket, request: IncomingMessage) => {
         try {
             if (!request.url) throw new Error('Could not parse connection URL');
