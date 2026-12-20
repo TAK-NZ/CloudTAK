@@ -13,6 +13,7 @@ import { defineStore } from 'pinia'
 import { markRaw } from 'vue';
 import DrawTool, { DrawToolMode } from './modules/draw.ts';
 import IconManager from './modules/icons.ts';
+import { cacheSpriteRequest } from './modules/sprite-cache.ts';
 import FontManager from './modules/fonts.ts';
 import MenuManager, { onlineContactsCount } from './modules/menu.ts';
 import BottomBarManager from './modules/bottombar.ts';
@@ -1593,7 +1594,8 @@ export const useMapStore = defineStore('cloudtak', {
             const init: mapgl.MapOptions = {
                 container: this.container,
                 hash: true,
-                transformRequest: Overlay.transformRequest,
+                // Sprite sheets from other hosts are kept in the local database (modules/sprite-cache.ts)
+                transformRequest: (url, resourceType) => cacheSpriteRequest(url, resourceType) ?? Overlay.transformRequest(url, resourceType),
                 attributionControl: {},
                 fadeDuration: 0,
                 zoom: initZoom,
