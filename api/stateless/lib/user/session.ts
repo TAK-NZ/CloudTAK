@@ -10,6 +10,7 @@ import type ConfigStateless from '../../config.js';
 import type Config from '../../../common/config.js';
 import type { HubClient } from '../../../common/hub/index.js';
 import Provider from '../provider.js';
+import { renewCertificateAutomatically } from '../cert-auto-renew.js';
 import { isWebSession, sessionDeadline, webSessionHours } from '../../../common/session-lifetime.js';
 import { checkIdentity } from './identity-check.js';
 
@@ -223,6 +224,12 @@ export async function certificateStatus(
                 console.error(err);
             }
         }
+    }
+
+    // TAK-NZ: renew it here, so the user is only asked for a password when that is not possible
+    if (certRenewalRequired && await renewCertificateAutomatically(config, profile)) {
+        certRenewalRequired = false;
+        certExpired = false;
     }
 
     return {

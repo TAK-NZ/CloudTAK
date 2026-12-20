@@ -1,8 +1,10 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert';
 import ws from 'ws';
 import Flight from './flight.js';
 import { rawDataToString } from '../common/stringify.js';
+import AuthentikProvider from '../stateless/lib/authentik-provider.js';
+import { resetCertAutoRenew } from '../stateless/lib/cert-auto-renew.js';
 
 const flight = new Flight();
 
@@ -101,4 +103,35 @@ test('POST: api/login/certificate - renews within the session & closes open sock
         auth: { bearer: token },
     }, true);
     assert.equal(sessions.body.total, 1);
+});
+
+test('GET: api/login/certificate - renews by itself when Authentik can sign it, asking for no password', async () => {
+    const good = (await flight.config!.models.Profile.from('user@example.com')).auth!;
+    await breakCert();
+    resetCertAutoRenew();
+    process.env.AUTHENTIK_URL = 'https://authentik.example.com';
+    process.env.AUTHENTIK_API_TOKEN_SECRET_ARN = 'arn:aws:secretsmanager:us-east-1:123456789012:secret:token';
+    let enrolled = 0;
+    mock.method(AuthentikProvider, 'init', async () => ({
+        enrollUserCertificate: async () => {
+            enrolled++;
+            return good;
+        },
+    }));
+
+    try {
+        const res = await flight.fetch('/api/login/certificate', {
+            method: 'GET',
+            auth: { bearer: token },
+        }, true);
+
+        assert.deepEqual(res.body, {});
+        assert.equal(enrolled, 1);
+        assert.equal(await currentCert(), good.cert);
+    } finally {
+        mock.restoreAll();
+        delete process.env.AUTHENTIK_URL;
+        delete process.env.AUTHENTIK_API_TOKEN_SECRET_ARN;
+        resetCertAutoRenew();
+    }
 });
