@@ -415,9 +415,10 @@ come from the separate etl-* repos, which build for amd64. Do not add `Architect
 A local `cdk deploy` without `usePreBuiltImages` builds for arm64 and needs arm64 emulation
 (binfmt/QEMU) on an x86 host.
 ### Constrained links: compression, preflight cache and satellite push flags
-`api/nginx.conf.js`, `api/stateless/lib/server/api.ts`, `api/common/paging.ts`, `api/stateful/lib/server/hub.ts`
+`api/nginx.conf.js`, `api/stateless/lib/server/api.ts`, `api/common/paging.ts`, `api/stateful/lib/server/hub.ts`,
+`api/stateless/lib/sprite-optimize.ts`, `api/stateless/routes/icons.ts`
 Part of making the mobile apps work on a slow, high-latency link such as Starlink Direct to Cell
-(tracking issue TAK-NZ/CloudTAK#345). Three small server changes that help installed apps without a new app build:
+(tracking issue TAK-NZ/CloudTAK#345). Small server changes that help installed apps without a new app build:
 - **gzip** (`nginx.conf.js`, TAK-NZ/CloudTAK#346). The API returned uncompressed JSON even when the client
   asked for gzip: the overlay list is 134 KB raw and about 16 KB gzipped. nginx now compresses JSON, GeoJSON,
   JavaScript, CSS, SVG, XML and plain text over 256 bytes, for proxied responses as well. Tiles, images,
@@ -439,6 +440,17 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
   Each open connection keeps a zlib context of about 250 KB, so budget roughly 250 MB per 1,000 clients on
   the stateful task. nginx forwards the extension negotiation unchanged. The window size is left at the default
   rather than negotiating `server_max_window_bits`, to avoid depending on every WebView accepting that parameter.
+- **Default sprite sheet re-compressed** (`sprite-optimize.ts`, `icons.ts`, TAK-NZ/CloudTAK#350).
+  `icons/generator.png` (3,280 icons, 1856 x 1824) is written by spritesmith with weak compression and is
+  5.2 MB, and every app downloads it on a first launch. `icons.ts` now passes it through
+  `optimizeSpriteImage()` once at start-up, which re-encodes it with maximum deflate compression: about
+  2.0 MB (a 61% cut, about 0.3 s of CPU) with every RGBA value identical, so `generator.json` stays valid.
+  A 256-colour palette PNG would be 0.7 MB but changes pixels (mean about 1 level in 255, worst icon 14% of
+  its pixels along anti-aliased edges), and it was rejected to keep the icons exactly as generated. The file
+  in the repository is untouched, so regenerating it with `icons/generator.ts` still works, and a failed
+  re-encode falls back to the original. Per-iconset sprites (stored in the database) are not changed. The app
+  caches the sheet in its local database and only downloads it on a first launch or after a sign-out wipes
+  that database.
 ### Sibling-stack export names (webhooks and inbound email)
 
 `api/stateless/lib/aws/lambda.ts` (`Lambda.siblingExport`),
