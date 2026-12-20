@@ -18,6 +18,8 @@ import { server, setSessionRefresher } from '../std.ts';
 // A failed refresh is not retried for this long so a dead session does not
 // hammer the API from every expiry check
 const REFRESH_RETRY_MS = 10 * 60 * 1000;
+// A refresh that ends the token later than this has extended the session
+const EXTENDED_BY_MS = 60 * 1000;
 
 let refreshInflight: Promise<string | undefined> | undefined;
 let refreshFailedAt = 0;
@@ -343,6 +345,27 @@ export const useAppStore = defineStore('cloudtak-app', {
         async sessionExpired(): Promise<void> {
             if (await this.refreshSession()) return;
 
+            await this.leaveSession();
+        },
+
+        /**
+         * The "Sign In Again" button of the expiry warning.
+         *
+         * TAK-NZ: a web session has an absolute lifetime (`login::web::expiry`), and a refresh near its end hands back
+         * a token that ends at the same moment. sessionExpired() counts that as a success and returns, so the button
+         * did nothing. Only a refresh that moves the expiry later keeps the session, anything else goes to the login page.
+         */
+        async signInAgain(): Promise<void> {
+            const before = this.tokenExpiry;
+            const refreshed = await this.refreshSession();
+
+            if (refreshed && before !== null && this.tokenExpiry !== null && this.tokenExpiry > before + EXTENDED_BY_MS) return;
+
+            await this.leaveSession();
+        },
+
+        // Unlike logout() this keeps the local database so cached data survives the re-login
+        async leaveSession(): Promise<void> {
             this.user = false;
             this.tokenExpiry = null;
             setSessionRefresher(undefined);
