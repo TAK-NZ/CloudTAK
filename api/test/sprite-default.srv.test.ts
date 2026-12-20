@@ -16,7 +16,7 @@ test('GET: api/iconset/default/sprite.png - served as an optimized PNG that stil
     assert.equal(image.status, 200);
     const png = Buffer.from(image.body as ArrayBuffer);
     assert.deepEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    assert.ok(png.length < 1_500_000, `sprite.png is ${png.length} bytes`);
+    assert.ok(png.length < 2_500_000, `sprite.png is ${png.length} bytes`);
 
     const json = await flight.fetch('/api/iconset/default/sprite.json', {
         method: 'GET',

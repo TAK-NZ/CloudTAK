@@ -29,7 +29,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     const iconsetControl = new IconsetControl(config);
     const DefaultSprite = {
         json: JSON.parse(String(await fs.readFile(new URL('../../icons/generator.json', import.meta.url)))),
-        // TAK.NZ: re-encoded as a palette PNG, 5.2 MB down to about 0.7 MB for slow links
+        // TAK.NZ: losslessly re-compressed, 5.2 MB down to about 2.0 MB for slow links
         image: await optimizeSpriteImage(await fs.readFile(new URL('../../icons/generator.png', import.meta.url))),
     };
 

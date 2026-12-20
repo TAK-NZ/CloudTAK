@@ -440,16 +440,17 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
   Each open connection keeps a zlib context of about 250 KB, so budget roughly 250 MB per 1,000 clients on
   the stateful task. nginx forwards the extension negotiation unchanged. The window size is left at the default
   rather than negotiating `server_max_window_bits`, to avoid depending on every WebView accepting that parameter.
-- **Default sprite sheet as a palette PNG** (`sprite-optimize.ts`, `icons.ts`, TAK-NZ/CloudTAK#350).
+- **Default sprite sheet re-compressed** (`sprite-optimize.ts`, `icons.ts`, TAK-NZ/CloudTAK#350).
   `icons/generator.png` (3,280 icons, 1856 x 1824) is written by spritesmith with weak compression and is
   5.2 MB, and every app downloads it on a first launch. `icons.ts` now passes it through
-  `optimizeSpriteImage()` once at start-up, which re-encodes it as a 256-colour palette PNG of about 0.7 MB
-  (about 1 s of CPU). The icon rectangles do not move, so `generator.json` is unchanged. This is not
-  lossless: over all icons the mean difference is about 1 level in 255 and about 0.1% of pixels differ by
-  more than 24 levels (worst icon about 14% of its pixels, along anti-aliased edges). A lossless re-encode
-  only reaches 2.0 MB. The file in the repository is untouched, so regenerating it with `icons/generator.ts`
-  still works, and a failed re-encode falls back to the original. Per-iconset sprites (stored in the database)
-  are not changed.
+  `optimizeSpriteImage()` once at start-up, which re-encodes it with maximum deflate compression: about
+  2.0 MB (a 61% cut, about 0.3 s of CPU) with every RGBA value identical, so `generator.json` stays valid.
+  A 256-colour palette PNG would be 0.7 MB but changes pixels (mean about 1 level in 255, worst icon 14% of
+  its pixels along anti-aliased edges), and it was rejected to keep the icons exactly as generated. The file
+  in the repository is untouched, so regenerating it with `icons/generator.ts` still works, and a failed
+  re-encode falls back to the original. Per-iconset sprites (stored in the database) are not changed. The app
+  caches the sheet in its local database and only downloads it on a first launch or after a sign-out wipes
+  that database.
 ### Sibling-stack export names (webhooks and inbound email)
 
 `api/stateless/lib/aws/lambda.ts` (`Lambda.siblingExport`),
