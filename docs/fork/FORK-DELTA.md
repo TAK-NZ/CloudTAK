@@ -327,6 +327,15 @@ renewal and health. Renewal authenticates by password rather than by the
 certificate being replaced, which may already be revoked.
 
 See [`README-CERT-RENEWAL.md`](README-CERT-RENEWAL.md).
+**A signed in user's certificate renews itself (v14.18.0 sync).** At login the SSO callback and `AuthProvider.valid()` already
+re-enrol an expired, expiring or revoked certificate. A session that outlives its certificate had no such path, and upstream's
+answer (a modal that asks for the password, driven by `GET /login/certificate`, the refresh and the passkey login) cannot work for
+an SSO user. `api/stateless/lib/cert-auto-renew.ts` is called from `certificateStatus()`: when the status says renewal is required
+and `AUTHENTIK_URL`, `AUTHENTIK_API_TOKEN_SECRET_ARN` and the TAK Server URL are set, it calls
+`AuthentikProvider.enrollUserCertificate(username, takServerUrl)` without an access token, which signs with a short-lived app
+password, stores the certificate, drops the hub's open connections (`profileSync`) and checks that TAK Server accepts it. Callers
+at the same moment in one process share one enrolment, and an account Authentik cannot enrol (a local TAK account) is not retried for
+10 minutes. Only when that fails does the client get `certRenewalRequired` and upstream's password modal.
 
 ### Auth-failure logout
 
@@ -690,7 +699,7 @@ client would have, so it can move into node-tak. Tracked in TAK-NZ/CloudTAK#319.
   hashes with `pgcrypto`, which the TAK Server 5.9 migrations no longer create, so the TAK database needs that extension. The upload checks name, description, callsign and channels against `MartiSafeString`, so
   an apostrophe, semicolon, percent sign, question mark, quote or angle bracket is refused; the relay says so before asking, which the
   ExCheck API does not. **The TAK Server does not say which channels a file is in** (not in the list of templates, the file search or the Mission's contents, and
-  there is no endpoint to read or change them), so the relay keeps what it set in the table `excheck_template_channel` (migration 0244, numbered 0241 until the v14.18.0 sync) when it stores a
+  there is no endpoint to read or change them), so the relay keeps what it set in the table `excheck_template_channel` (fork migration `0001_excheck_template_channel`) when it stores a
   template, returns it with the list of templates and from `GET /marti/excheck/template/:template/channels` (only for a template the TAK Server opens
   for the user), and forgets it when the template is deleted. A template made in ATAK or WinTAK, or before this, has none listed. The CSV upload
   with `channels` is made through the ExCheck API first, because only that reads the CSV, then read back, stored again in the chosen channels under a
@@ -1893,15 +1902,14 @@ stream, which did.
   so they all carry it. A plugin that must also run on an older CloudTAK treats a missing `missions` as an empty list.
 - Not on the published `@tak-ps/cloudtak` types, so a plugin types it itself.
 ## Event Board columns: plugin settings and rules
-`api/common/schema.ts`, `api/common/types.ts`, `api/migrations/0243_board_column_metadata.sql` (+ journal and snapshot),
+`api/common/schema.ts`, `api/common/types.ts`, `api/migrations-fork/0000_board_column_metadata.sql` (+ journal),
 `api/stateless/lib/control/board.ts`, `api/stateless/routes/core-event-board.ts`, `api/test/core-event-board.srv.test.ts`,
 `api/derived-types.d.ts`, `app/plugin.ts`, `app/src/stores/modules/board-column-rules.ts` (+ spec), `app/src/utils/column-rules.ts`,
 `app/src/components/EventBoard/{ColumnRuleDialog,EditColumnModal,ViewBoard,ViewList}.vue` (+ specs)
 - **The only schema change of the fork so far:** `core_entity_board_column.metadata jsonb NOT NULL DEFAULT '{}'`, migration
-  `0243_board_column_metadata` (`ADD COLUMN IF NOT EXISTS`; numbered 0240 until the v14.18.0 sync, see the migration note under "Notes for future syncs"). A Column response carries `metadata`, and `POST` and `PATCH
+  `0000_board_column_metadata` in `api/migrations-fork/` (`ADD COLUMN IF NOT EXISTS`; it was `0240` in upstream's journal until the v14.18.0 sync, see the migration note under "Notes for future syncs"). A Column response carries `metadata`, and `POST` and `PATCH
   /api/board/column` take it (at most 20 keys and 8 KB, and `PATCH` replaces the whole object, as the metadata of an Event does).
-  **On a sync:** if upstream has added a migration with the number 0243 or 0244, or has used the table, renumber ours (file, `_journal.json`
-  idx and tag, snapshot `prevId`/`id`; keep the `when`) and run `scripts/check-migrations.mjs`. The column is harmless to leave in place.
+  Fork migrations need nothing on a sync: they have their own journal and table (see the migration note under "Notes for future syncs").
 - `PluginAPI.boardColumnRules.add({ key, settings, check })` adds a rule. `settings` is drawn in the editor of a Column (a component
   with a `modelValue` that sends `update:modelValue`, undefined to remove it) and the setting is kept in the Column's metadata under
   `key`. `check({ event, from, to, setting })` is called when an Event is moved to a Column that has a setting for the rule, before the
@@ -2151,19 +2159,24 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
 5. **Check renamed constants in code we added next to upstream's.** `SVG_RENDER_WIDTH` became
    `SVG_RENDER_SIZE` in `icons.ts`, and our raster resize still used the old name. Only
    `npm run check` (vue-tsc) finds that.
-6. **Fork migrations are numbered after upstream's, and Drizzle only compares `when`.** Drizzle skips a journal entry whose
-   `when` is not above the newest `created_at` in `drizzle.__drizzle_migrations`, so an entry that lands under that mark is
-   never applied, with no error. At v14.18.0 upstream added `0240_scim_group`, `0241_profile_overlay_id_integer` and `0242_core_blob`
-   while we had already applied our own 0240 and 0241 on Test. The sync therefore (a) renumbered ours to `0243_board_column_metadata`
-   and `0244_excheck_template_channel`, keeping their original `when` (the excheck one is a plain `CREATE TABLE`, so it must not run
-   twice) and giving them snapshots that chain after upstream's 0242, and (b) raised the `when` of upstream's `0240_scim_group`
-   in `_journal.json` from `1797086512473` to `1797150000000`, which is above our applied 0241 (`1797149131351`) and below upstream's
-   next entry (`1797381158427`). Without (b) `scim_group` would never have been created on an environment that had our migrations.
-   Do not change that `when` back to upstream's value. Run `scripts/check-migrations.mjs` against each environment before upgrading it.
+6. **Fork migrations live in `api/migrations-fork/`, apart from upstream's journal.** Until v14.18.0 ours were in
+   `api/migrations/` (0240 and 0241) and collided with upstream's, which added `0240_scim_group`, `0241_profile_overlay_id_integer` and
+   `0242_core_blob`. Drizzle skips a journal entry whose `when` is not above the newest `created_at` in its table, so a fork entry
+   and an upstream entry in one journal can hide each other with no error. Now `api/common/config.ts` runs `migrations-fork/` right after
+   upstream's, tracked in `drizzle.__drizzle_migrations_fork`. Numbering and timestamps are independent, a sync never touches the folder
+   and `api/migrations/` stays equal to upstream's except for the one edit below. Write fork SQL by hand (`IF NOT EXISTS`, safe to run twice)
+   and never `drizzle-kit generate` a fork change. See `api/migrations-fork/README.md`.
+   **One edit in upstream's journal must stay:** the `when` of `0240_scim_group` is `1797150000000` instead of upstream's `1797086512473`.
+   Test had recorded our old 0241 in the main table (`1797149131351`), so upstream's older timestamp would have been skipped for good
+   and `scim_group` never created. The new value is above that and below upstream's next entry (`1797381158427`). After a sync, compare
+   `git diff vendor/upstream -- api/migrations/meta/_journal.json`: that is the only line that should differ.
+   Audit an environment with `scripts/check-migrations.mjs` (and again with `MIGRATIONS_TABLE=__drizzle_migrations_fork` and
+   `MIGRATIONS_JOURNAL=api/migrations-fork/meta/_journal.json`). `api/package.json` `build` also copies `migrations-fork/` to `dist/`.
 7. **The sign in form lives in `LoginBox.vue` since v14.18.0** (shared by the login page and the certificate renewal modal). Our SSO,
    native SSO and `/login#sso=` handling is ported into it, `login-config.ts` has no `oidc::*` keys, and `LoginBox.spec.ts` stubs
    `/api/server/oidc`. Upstream's new certificate prompt (`GET`/`POST /api/login/certificate`, `CertificateRenewalModal.vue`) asks for a
-   password, which an SSO session does not have.
+   password, which an SSO session does not have, so `certificateStatus()` in `api/stateless/lib/user/session.ts` first calls
+   `renewCertificateAutomatically()` (see "Certificate lifecycle"). The modal only appears when that could not renew.
 3. **Keep the paths in this document current.** It is keyed by real paths, and
    upstream restructures directories — that is precisely what invalidated the
    patch files it replaced. After a sync that moves files, re-run the `git diff`
