@@ -43,6 +43,7 @@ import ProfileConfig from '../base/profile.ts';
 import ServerManager from '../base/server.ts';
 import Config from '../base/config.ts';
 import Subscription from '../base/subscription.ts';
+import { refreshSubscribedMission } from './mission-refresh.ts';
 
 export enum SyncDataType {
     Overlay = 'overlay',
@@ -214,12 +215,9 @@ export default class AtlasSync {
             const sub = await Subscription.from(guid, { subscribed: true });
             if (!sub) return;
 
-            // push() never rejects; failures stay pending for the next trigger
-            await sub.feature.push();
-
-            // SubscriptionFeature.refresh() posts Mission_Change_Feature so
-            // the main thread repaints the mission overlay
-            await sub.refresh({ refreshMission: true });
+            // TAK.NZ: pushes pending edits, then downloads the Data Sync again only when
+            // the changes feed says something changed (see mission-refresh.ts)
+            await refreshSubscribedMission(sub);
 
             await this.atlas.db.adoptMissionFeatures(guid);
         }));
