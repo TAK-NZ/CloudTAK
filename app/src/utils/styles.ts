@@ -8,7 +8,7 @@ import type {
 }  from 'maplibre-gl';
 import { FLAT_COURSE_IMAGE } from './course-arrow.ts';
 
-export const MinMaxFilter: Array<mapgl.ExpressionSpecification> = [
+const MinMaxFilter: Array<mapgl.ExpressionSpecification> = [
     [ 'any',
         ["!", ['has', 'maxzoom']],
         ['<=', ["zoom"], ['get', 'maxzoom']]
@@ -19,8 +19,21 @@ export const MinMaxFilter: Array<mapgl.ExpressionSpecification> = [
     ],
 ]
 
-/** True while 3D terrain is on (global state `3d`, set by Overlay.applyTerrain and applyStandaloneTerrain) */
+export const HORIZON_PITCH = 30;
+export const HORIZON_DISTANCE = 2;
+export const TERRAIN_EXAGGERATION = 1.5;
+export const GROUND_MARKER_IMAGE = 'elevated-ground';
+
+function horizonFilter(distance: number): mapgl.ExpressionSpecification {
+    return ['any',
+        ['<=', ['pitch'], HORIZON_PITCH],
+        ['<=', ['distance-from-camera'], distance]
+    ];
+}
+
+/** True while 3D terrain is on (global state `3d`) */
 export const IN_3D: mapgl.ExpressionSpecification = ['boolean', ['global-state', '3d'], false];
+
 const ICON_SIZE: mapgl.ExpressionSpecification = [
     'interpolate',
     ['linear'],
@@ -29,6 +42,7 @@ const ICON_SIZE: mapgl.ExpressionSpecification = [
     8, 1,
     18, 1.2,
 ];
+
 /**
  * `icon-rotate` of the unit icons. A symbol stands upright facing the camera, so in 3D turning it
  * by its course only tilts the card on the screen; the flat course arrow shows the direction instead.
@@ -36,21 +50,23 @@ const ICON_SIZE: mapgl.ExpressionSpecification = [
 export function iconRotation(rotateIcons: boolean): mapgl.DataDrivenPropertyValueSpecification<number> {
     return rotateIcons ? ['case', IN_3D, 0, ['get', 'course']] : 0;
 }
+
 /**
  * Filter of the screen-aligned course arrow. It is replaced by the flat arrow while 3D is on.
  * With icon rotation on, the icon itself shows the course, so only grouped units get an arrow.
  */
-export function courseFilter(rotateIcons: boolean, ...extra: Array<mapgl.ExpressionSpecification>): mapgl.ExpressionSpecification {
+export function courseFilter(rotateIcons: boolean, horizon: number | false = HORIZON_DISTANCE): mapgl.ExpressionSpecification {
     return [
         'all',
         ['==', ['geometry-type'], 'Point'],
         ['has', 'course'],
         ...(rotateIcons ? [['has', 'group'] as mapgl.ExpressionSpecification] : []),
         ...MinMaxFilter,
+        ...(horizon === false ? [] : [horizonFilter(horizon)]),
         ['!', IN_3D],
-        ...extra,
     ];
 }
+
 /**
  * Symbols carrying an `elevation` (CoT HAE in meters) are rendered by a clone of the
  * layer anchored at absolute height while terrain is on; everything else snaps to the ground.
@@ -86,8 +102,13 @@ export default function styles(id: string, opts: {
     };
     icons?: boolean;
     rotateIcons?: boolean;
+    // Relative camera distance beyond which symbols are hidden on a pitched map, false to always show
+    horizon?: number | false;
 } = {}): Array<LayerSpecification> {
     const styles: Array<LayerSpecification> = [];
+
+    const horizon = opts.horizon ?? HORIZON_DISTANCE;
+    const HorizonFilter: Array<mapgl.ExpressionSpecification> = horizon === false ? [] : [horizonFilter(horizon)];
 
     // Sensor cones sit beneath everything else so markers & labels stay legible
     const sensor: FillLayerSpecification = {
@@ -275,6 +296,7 @@ export default function styles(id: string, opts: {
                 ['==', ["geometry-type"], 'Point'],
                 ['has', 'course'],
                 ...MinMaxFilter,
+                ...HorizonFilter,
                 IN_3D
             ],
             paint: {
@@ -303,33 +325,28 @@ export default function styles(id: string, opts: {
         styles.push(...withElevation(flat));
     }
     if (opts.icons) {
-        // Marks where an elevated symbol sits on the ground. Circle layers cannot take a
-        // height offset, so they stay draped on the terrain and are only shown while 3D is on.
-        const elevatedGround: CircleLayerSpecification = {
+        // Marks where an elevated symbol sits on the ground, only shown while 3D is on.
+        // A symbol layer so it can take the same horizon filter as the icon above it.
+        const elevatedGround: SymbolLayerSpecification = {
             id: `${id}-elevated-ground`,
-            type: 'circle',
+            type: 'symbol',
             source: id,
             filter: [
                 'all',
                 ['==', ['geometry-type'], 'Point'],
                 ['has', 'icon'],
                 ['has', 'elevation'],
-                ...MinMaxFilter
+                ...MinMaxFilter,
+                ...HorizonFilter
             ],
-            layout: {},
+            layout: {
+                'icon-image': GROUND_MARKER_IMAGE,
+                'icon-pitch-alignment': 'map',
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true
+            },
             paint: {
-                'circle-color': '#ffffff',
-                'circle-radius': 4,
-                'circle-stroke-color': '#000000',
-                'circle-stroke-width': 1.5,
-                'circle-pitch-alignment': 'map',
-                'circle-opacity': [
-                    'case',
-                    ['boolean', ['global-state', '3d'], false],
-                    ['*', ['number', ['get', 'marker-opacity'], 1], 0.8],
-                    0
-                ],
-                'circle-stroke-opacity': [
+                'icon-opacity': [
                     'case',
                     ['boolean', ['global-state', '3d'], false],
                     ['number', ['get', 'marker-opacity'], 1],
@@ -350,7 +367,8 @@ export default function styles(id: string, opts: {
                 'all',
                 ['==', ["geometry-type"], 'Point'],
                 ['has', 'icon'],
-                ...MinMaxFilter
+                ...MinMaxFilter,
+                ...HorizonFilter
             ],
             paint: {
                 'icon-opacity': ["number", ["get", "marker-opacity"], 1],
@@ -385,7 +403,7 @@ export default function styles(id: string, opts: {
             id: `${id}-course`,
             type: 'symbol',
             source: id,
-            filter: courseFilter(opts.rotateIcons ?? true),
+            filter: courseFilter(opts.rotateIcons ?? true, horizon),
             paint: {
                 'icon-opacity': ["number", ["get", "marker-opacity"], 1]
             },
@@ -480,7 +498,8 @@ export default function styles(id: string, opts: {
             filter:
                 [ 'all',
                     ['==', ["geometry-type"], 'Point'],
-                    ...MinMaxFilter
+                    ...MinMaxFilter,
+                    ...HorizonFilter
                 ],
             minzoom: MIN_LABEL_ZOOM,
             paint: {
@@ -520,12 +539,14 @@ export default function styles(id: string, opts: {
             filter: [ 'any',
                 ['all',
                     ['==', ["geometry-type"], 'LineString'],
-                    ...MinMaxFilter
+                    ...MinMaxFilter,
+                    ...HorizonFilter
                 ],
                 ['all',
                     ['==', ["geometry-type"], 'Polygon'],
                     ['==', ['get', 'fill-opacity'], 0],
-                    ...MinMaxFilter
+                    ...MinMaxFilter,
+                    ...HorizonFilter
                 ]
             ],
             minzoom: MIN_LABEL_ZOOM,
@@ -567,7 +588,8 @@ export default function styles(id: string, opts: {
                 'all',
                     ['==', ["geometry-type"], 'Polygon'],
                     ['!=', ['get', 'fill-opacity'], 0],
-                    ...MinMaxFilter
+                    ...MinMaxFilter,
+                    ...HorizonFilter
             ],
             minzoom: MIN_LABEL_ZOOM,
             paint: {

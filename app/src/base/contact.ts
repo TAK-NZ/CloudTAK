@@ -2,10 +2,11 @@ import { db, liveQuery } from '../database.ts';
 import type { Observable } from 'dexie';
 import type { ContactRecord } from '../types.ts';
 import { server } from '../std.ts';
-import BaseInterface from './interface.ts';
+import BaseInterface, { coalesce } from './interface.ts';
 import type {
     BaseInterface_ListOptions,
-    BaseInterface_FromOptions
+    BaseInterface_FromOptions,
+    BaseInterface_SyncOptions
 } from './interface.ts';
 
 export type Contact_ListOptions = BaseInterface_ListOptions & {
@@ -13,6 +14,11 @@ export type Contact_ListOptions = BaseInterface_ListOptions & {
 };
 
 export type Contact_FromOptions = BaseInterface_FromOptions;
+
+export type Contact_SyncOptions = BaseInterface_SyncOptions & {
+    /** The current user's UID, which is never listed as a contact */
+    selfUid?: string;
+};
 
 /** How long a contact that is no longer online stays listed as recently offline */
 export const CONTACT_RECENT_MS = 60 * 60 * 1000;
@@ -35,18 +41,18 @@ export default class ContactManager extends BaseInterface {
         return !!contact.lastSeen && now - contact.lastSeen < CONTACT_RECENT_MS;
     }
 
-    static liveList(): Observable<ContactRecord[]> {
+    /**
+     * The stored contacts, live. Unlike the generic liveList it never syncs: contacts
+     * come from live CoT presence, and a sync only refreshes the ones already stored.
+     */
+    static liveList<O, R>(this: { list(opts?: O): Promise<R> }): Observable<R> {
         return liveQuery(async () => {
             return await db.contact.toArray();
-        });
+        }) as unknown as Observable<R>;
     }
 
     static async list(opts: Contact_ListOptions = {}): Promise<ContactRecord[]> {
-        const cache = await this.hydrated();
-
-        if (!cache || opts.sync) {
-            await this.sync();
-        }
+        await this.hydrate(opts);
 
         let collection = db.contact.toCollection();
 
@@ -69,12 +75,6 @@ export default class ContactManager extends BaseInterface {
         }
 
         return await db.contact.get(uid);
-    }
-
-    static liveFrom(uid: string): Observable<ContactRecord | undefined> {
-        return liveQuery(async () => {
-            return await db.contact.get(uid);
-        });
     }
 
     static async getByCallsign(callsign: string): Promise<ContactRecord | undefined> {
@@ -106,35 +106,37 @@ export default class ContactManager extends BaseInterface {
             .delete();
     }
 
-    static async sync(selfUid?: string): Promise<void> {
-        const res = await server.GET('/api/marti/api/contacts/all');
+    static async sync(opts: Contact_SyncOptions = {}): Promise<void> {
+        await coalesce(this.listCacheKey, opts, async () => {
+            const res = await server.GET('/api/marti/api/contacts/all');
+            if (res.error) throw new Error(res.error.message);
 
-        if (res.error) throw new Error(res.error.message);
+            // Only update contacts already present in db.contact — those that arrived
+            // via live CoT skittle markers. Never add contacts solely because the TAK
+            // server lists them: that would admit machine users, ETL connections, and
+            // the current user, none of which should appear as human contacts. This
+            // mirrors exactly what happens on page load, where the contact list is
+            // populated only from CoT presence markers.
+            // bulkPut replaces the whole row, so carry the local-only lastSeen over.
+            await db.transaction('rw', db.contact, db.cache, async () => {
+                const existing = new Map(
+                    (await db.contact.toArray()).map((c) => [c.uid, c])
+                );
+                const contacts: ContactRecord[] = [];
+                for (const c of res.data) {
+                    if (opts.selfUid && c.uid === opts.selfUid) continue;
+                    const row = existing.get(c.uid);
+                    if (!row) continue;
+                    contacts.push({ ...c, lastSeen: row.lastSeen });
+                }
+                if (contacts.length > 0) {
+                    await db.contact.bulkPut(contacts);
+                }
 
-        // Only update contacts already present in db.contact — those that arrived
-        // via live CoT skittle markers. Never add contacts solely because the TAK
-        // server lists them: that would admit machine users, ETL connections, and
-        // the current user, none of which should appear as human contacts. This
-        // mirrors exactly what happens on page load, where the contact list is
-        // populated only from CoT presence markers.
-        // bulkPut replaces the whole row, so carry the local-only lastSeen over.
-        await db.transaction('rw', db.contact, db.cache, async () => {
-            const existing = new Map(
-                (await db.contact.toArray()).map((c) => [c.uid, c])
-            );
-            const contacts: ContactRecord[] = [];
-            for (const c of res.data) {
-                if (selfUid && c.uid === selfUid) continue;
-                const row = existing.get(c.uid);
-                if (!row) continue;
-                contacts.push({ ...c, lastSeen: row.lastSeen });
-            }
-            if (contacts.length > 0) {
-                await db.contact.bulkPut(contacts);
-            }
-            await db.cache.put({
-                key: this.listCacheKey,
-                updated: Date.now()
+                await db.cache.put({
+                    key: this.listCacheKey,
+                    updated: Date.now()
+                });
             });
         });
     }

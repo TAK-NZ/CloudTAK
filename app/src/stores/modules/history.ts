@@ -1,6 +1,8 @@
 import { formatWithSettings } from '../../utils/time-settings.ts';
+import { markRaw } from 'vue';
 import * as mapgl from 'maplibre-gl';
-import type { MapLayerMouseEvent, GeoJSONSourceDiff } from 'maplibre-gl';
+import type { MapGeoJSONFeature, GeoJSONSourceDiff } from 'maplibre-gl';
+import { addHover } from './hover.ts';
 import type { FeatureCollection, Feature as GeoJSONFeature, Geometry as GeoJSONGeometry, Position } from 'geojson';
 import { db, type DBBreadcrumb, type DBFeatureHistory } from '../../database.ts';
 import FeatureHistory from '../../base/feature-history.ts';
@@ -232,6 +234,7 @@ export default class HistoryLayer {
     private popup: mapgl.Popup | null;
     private trailCursor: boolean;
     private initialized: boolean;
+    private hoverRemove?: () => void;
 
     constructor(mapStore: ReturnType<typeof useMapStore>) {
         this.mapStore = mapStore;
@@ -305,8 +308,7 @@ export default class HistoryLayer {
             });
         }
 
-        map.on('mousemove', HISTORY_POINT_LAYER, this.onHover);
-        map.on('mouseleave', HISTORY_POINT_LAYER, this.onLeave);
+        this.hoverRemove = addHover(map, { layerIds: [HISTORY_POINT_LAYER], move: this.onHover, leave: this.onLeave });
         // Dots and the trail line are clicked through a tolerance box, which a layer-bound
         // listener cannot do: it only hits the exact pixel, too small a target for a fingertip
         map.on('click', this.onMapClick);
@@ -450,8 +452,8 @@ export default class HistoryLayer {
         if (!map) return;
 
         try {
-            map.off('mousemove', HISTORY_POINT_LAYER, this.onHover);
-            map.off('mouseleave', HISTORY_POINT_LAYER, this.onLeave);
+            this.hoverRemove?.();
+            this.hoverRemove = undefined;
             map.off('click', this.onMapClick);
             map.off('mousemove', this.onTrailMove);
 
@@ -500,7 +502,7 @@ export default class HistoryLayer {
 
     /** Open the properties the CoT reported at this point in the feature viewer */
     select(row: DBFeatureHistory): void {
-        this.mapStore.viewedFeature = historyPointFeature(row);
+        this.mapStore.viewedFeature = markRaw(historyPointFeature(row));
         void router.push('/menu/feature');
     }
 
@@ -582,14 +584,14 @@ export default class HistoryLayer {
         this.pending = null;
     }
 
-    private rowAt(event: MapLayerMouseEvent): DBFeatureHistory | undefined {
-        const feat = event.features && event.features[0];
+    private rowAt(features?: MapGeoJSONFeature[]): DBFeatureHistory | undefined {
+        const feat = features && features[0];
         if (!feat || feat.geometry.type !== 'Point') return;
         return this.rows.get(String(feat.properties.id));
     }
 
-    private onHover(event: MapLayerMouseEvent): void {
-        const row = this.rowAt(event);
+    private onHover(features: MapGeoJSONFeature[]): void {
+        const row = this.rowAt(features);
         if (!row || row.geometry.type !== 'Point') return;
 
         const map = this.mapStore.map;

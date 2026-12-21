@@ -251,7 +251,7 @@ async function updateContacts() {
 async function refreshList() {
     syncing.value = true;
     try {
-        await ContactManager.sync(self.value);
+        await ContactManager.sync({ selfUid: self.value });
     } finally {
         syncing.value = false;
     }
