@@ -15,6 +15,13 @@
       "when": 1797149131351,
       "tag": "0001_excheck_template_channel",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797235000000,
+      "tag": "0002_basemap_offline",
+      "breakpoints": true
     }
   ]
 }

@@ -1057,6 +1057,30 @@ Elevation and profile route additions with their test suites, plus
 `icon-image` with `linz-topographic:` to match the sprite id MapLibre assigns to
 non-default named sprites. `scripts/migrate-linz-style.mjs` regenerates them from the LINZ style JSON.
 
+### Offline basemap packs (server side)
+`api/stateless/routes/basemap-offline.ts`, `api/stateless/lib/pmtiles-info.ts`,
+`api/common/aws/s3.ts` (`headOrNull`, `range`, `presign`), `api/common/schema.ts` (`BasemapOffline`),
+`api/migrations-fork/0002_basemap_offline.sql`, `api/package.json` (`@aws-sdk/s3-request-presigner`).
+Tests: `api/test/basemap-offline.srv.test.ts`, `api/test/pmtiles-info.test.ts`, `api/test/pmtiles-fixture.ts`.
+Design and measurements: TAK-NZ/CloudTAK#318.
+
+An admin can make a basemap downloadable for offline use. A **pack** is a PMTiles file in the Hosted Tilesets directory
+(`public/<tileset>.pmtiles` in the assets bucket) that holds a region of the basemap's tiles. The table `basemap_offline`
+(one row per basemap, removed with it) keeps the on/off switch and the list `{ tileset, label, group }`. Nothing else about a pack is
+stored: size, area, zoom range, vector layers, source date and sha256 are read from the file's first bytes and its S3 user metadata
+(`source-date`, `sha256`, set by `scripts/linz-vector-packs/build-packs.sh` in utils-infra) when asked for, and cached for a minute.
+
+- `GET /api/basemap/:id/offline` is the pack list (a user sees it only while the switch is on, an admin always).
+  `PUT` replaces it and is for System Administrators. It refuses a tileset that does not exist, a name that is a path, a kind of tile that
+  does not fit the basemap type, and packs that do not fit together: the same tile type, zoom range, source date and vector layers
+  (otherwise gaps or seams appear where two packs meet). Terrain basemaps cannot have packs.
+- `GET /api/offline/basemap` lists the basemaps the user can see that have packs, with the packs. It is what the packs screen reads.
+- `GET /api/basemap/:id/offline/pack/:tileset/download` answers 302 with a presigned S3 link valid for an hour, so a 1.5 GB file never
+  streams through the API. It takes the `token` query parameter, so the Android downloader can use a plain URL. A resumed download asks
+  again and gets a fresh link.
+- The tileset name is one path segment because the hosted tileset route (`tasks/pmtiles/routes/public.ts`) only serves one.
+- Raster packs pass the validation, but nothing builds them yet.
+
 ### Basemap tile proxy: upstream User-Agent, Referer and errors
 
 `tasks/pmtiles/routes/basemap.ts`, `tasks/pmtiles/lib/basemap.ts`,

@@ -1,6 +1,7 @@
 import type { S3ClientConfig } from '@aws-sdk/client-s3';
 import * as S3AWS from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import Err from '@openaddresses/batch-error';
 import { Readable } from 'node:stream';
 import process from 'node:process';
@@ -86,6 +87,56 @@ export default class S3 {
         }
     }
 
+    /** Like head(), but a missing object is null instead of an error */
+    static async headOrNull(key: string): Promise<S3AWS.HeadObjectCommandOutput | null> {
+        try {
+            const s3 = this.#client();
+            return await s3.send(new S3AWS.HeadObjectCommand({
+                Bucket: process.env.ASSET_BUCKET,
+                Key: key,
+            }));
+        } catch (err) {
+            const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+            if ((err instanceof Error && err.name === 'NotFound') || status === 404) return null;
+            const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+            console.error(`s3://${process.env.ASSET_BUCKET}/${key} - HEAD ERROR (${status ?? 'no response'}):`, message);
+            throw new Err(500, new Error(message), 'Failed to head file');
+        }
+    }
+    /**
+     * Read `length` bytes of an object from `offset`, for reading the header of a large file
+     * without downloading it
+     */
+    static async range(key: string, offset: number, length: number): Promise<Buffer> {
+        try {
+            const s3 = this.#client();
+            const res = await s3.send(new S3AWS.GetObjectCommand({
+                Bucket: process.env.ASSET_BUCKET,
+                Key: key,
+                Range: `bytes=${offset}-${offset + length - 1}`,
+            }));
+            if (!res.Body) throw new Error('Empty response body');
+            return Buffer.from(await res.Body.transformToByteArray());
+        } catch (err) {
+            throw new Err(500, new Error(err instanceof Error ? err.message : String(err)), 'Failed to read part of the file');
+        }
+    }
+    /**
+     * A time-limited link that downloads the object straight from S3, so large files do not
+     * stream through the API. The link stops working at the expiry or when the credentials that
+     * signed it do, whichever comes first
+     */
+    static async presign(key: string, expiresIn: number): Promise<string> {
+        try {
+            const s3 = this.#client();
+            return await getSignedUrl(s3, new S3AWS.GetObjectCommand({
+                Bucket: process.env.ASSET_BUCKET,
+                Key: key,
+            }), { expiresIn });
+        } catch (err) {
+            throw new Err(500, new Error(err instanceof Error ? err.message : String(err)), 'Failed to sign a download link');
+        }
+    }
     static async getObject(key: string): Promise<{
         body: Readable;
         contentLength?: number;
