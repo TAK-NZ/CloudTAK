@@ -346,6 +346,10 @@
                         </div>
                     </div>
                 </div>
+                <OfflinePacksSection
+                    v-if='basemapId && scope === "server" && !editing.overlay && editing.type !== "raster-dem"'
+                    :basemap-id='basemapId'
+                />
             </template>
         </div>
     </div>
@@ -367,6 +371,7 @@ import SelectBasemapCollection from '../../components/CloudTAK/util/SelectBasema
 import BasemapSelect from '../../components/util/BasemapSelect.vue';
 import IconTile from '../../components/CloudTAK/util/IconTile.vue';
 import TypeSelectorSelected from './TypeSelectorSelected.vue';
+import OfflinePacksSection from './OfflinePacksSection.vue';
 import { BasemapTypeConfig } from './types.ts';
 import { canEditSprite, readSpriteFields, spriteFieldsError, writeSpriteFields } from '../../utils/basemap-config.ts';
 import type { BasemapErrors, BasemapScope } from './modes.ts';

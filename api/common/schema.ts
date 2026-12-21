@@ -899,6 +899,24 @@ export const ExCheckTemplateChannel = pgTable('excheck_template_channel', {
     channels: jsonb().$type<string[]>().notNull().default([]),
 });
 
+/** One entry of a basemap's offline pack list: a hosted tileset an admin made downloadable for offline use */
+export type BasemapOfflinePackEntry = {
+    /** Hosted tileset name, as listed by the tile server: `public/<tileset>.pmtiles` in the assets bucket */
+    tileset: string;
+    label: string;
+    group: string;
+};
+/**
+ * The offline packs of a basemap. A pack is a PMTiles file in the Hosted Tilesets directory that holds a region of the
+ * basemap's tiles. Everything else about a pack (size, area, zoom range, source date, checksum) is read from the file
+ * and its S3 metadata when it is asked for, so nothing here goes stale.
+ */
+export const BasemapOffline = pgTable('basemap_offline', {
+    basemap: integer().primaryKey().references(() => Basemap.id, { onDelete: 'cascade' }),
+    updated: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    enabled: boolean().notNull().default(false),
+    packs: jsonb().$type<Array<BasemapOfflinePackEntry>>().notNull().default([]),
+});
 export const Setting = pgTable('settings', {
     key: text().primaryKey(),
     value: text().notNull().default(''),

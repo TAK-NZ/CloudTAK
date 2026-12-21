@@ -2,6 +2,16 @@
     <MenuTemplate name='Basemaps'>
         <template #buttons>
             <TablerIconButton
+                v-if='offlineAvailable'
+                title='Offline Maps'
+                @click='router.push("/menu/basemaps/offline")'
+            >
+                <IconCloudDownload
+                    :size='32'
+                    stroke='1'
+                />
+            </TablerIconButton>
+            <TablerIconButton
                 title='Create Basemap'
                 @click='editModal = {}'
             >
@@ -117,6 +127,7 @@
                         v-for='basemap in list.items'
                         :key='basemap.id'
                         :basemap='basemap'
+                        :offline='offlineBasemapIds.has(basemap.id)'
                         :class='{ "bg-blue text-white": isCurrentBasemap(basemap.id) }'
                         @click='setBasemap(basemap)'
                     >
@@ -225,6 +236,9 @@ import Config from '../../base/config.ts';
 import type { FullConfig } from '../../base/config.ts';
 import { server, stdurl } from '../../std.ts';
 import { db } from '../../database.ts';
+import { liveQuery } from 'dexie';
+import { supportsOfflinePacks } from '../../utils/offline-pack-files.ts';
+import { readCatalog } from '../../utils/offline-packs.ts';
 import { useMapStore } from '../../stores/map.ts';
 import OverlayManager from '../../base/overlay.ts';
 import type { Subscription } from 'dexie';
@@ -247,6 +261,7 @@ import {
     IconDownload,
     IconSettings,
     IconBoxMultiple,
+    IconCloudDownload,
     IconDotsVertical,
     IconLetterCase,
     IconArrowUp,
@@ -259,8 +274,26 @@ const mapStore = useMapStore();
 const overlayBasemapIds = ref<Set<string>>(new Set());
 const currentBasemapModeIds = ref<Set<string>>(new Set());
 let overlaySubscription: Subscription | undefined;
+let packSubscription: Subscription | undefined;
+
+// The cloud button is for devices that can keep packs, and only when some basemap offers them
+const offlineAvailable = ref(false);
+const offlineBasemapIds = ref<Set<number>>(new Set());
 
 onMounted(() => {
+    if (supportsOfflinePacks()) {
+        packSubscription = liveQuery(() => db.offline_pack.toArray()).subscribe({
+            next: (rows) => {
+                offlineBasemapIds.value = new Set(rows.filter((row) => row.state === 'complete').map((row) => row.basemap));
+                if (offlineBasemapIds.value.size) offlineAvailable.value = true;
+            },
+            error: (err) => console.warn('Failed to read the offline packs', err),
+        });
+        readCatalog()
+            .then((items) => { if (items.length) offlineAvailable.value = true; })
+            .catch((err) => console.warn('Failed to read the offline basemaps', err));
+    }
+
     overlaySubscription = OverlayManager.liveList().subscribe({
         next: (items) => {
             overlayBasemapIds.value = new Set(
@@ -279,6 +312,7 @@ onMounted(() => {
 
 onUnmounted(() => {
     overlaySubscription?.unsubscribe();
+    packSubscription?.unsubscribe();
 });
 
 function basemapOverlayExists(basemap: Basemap): boolean {

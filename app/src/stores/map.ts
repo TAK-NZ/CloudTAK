@@ -40,6 +40,9 @@ import Overlay from '../base/overlay-class.ts';
 import OverlayManager from '../base/overlay.ts';
 import { invalidateOfflinePMTiles } from './modules/pmtiles.ts';
 import { initOfflineTiles } from './modules/offline-tiles.ts';
+import { initOfflinePacks } from './modules/offline-packs.ts';
+import { onPacksChange } from './modules/basemap-packs.ts';
+import { refreshPackSources } from './modules/tilejson.ts';
 import { FeatureVisibility } from './modules/feature-visibility.ts';
 import Subscription from '../base/subscription.ts';
 import { ElevationStemLayer, groundMarkerImage } from '../utils/elevation-stems.ts';
@@ -165,6 +168,7 @@ export const useMapStore = defineStore('cloudtak', {
         _destroying?: Promise<void>;
         _removePushTokenListener?: () => void;
         _removeOfflineTiles?: () => void;
+        _removeOfflinePacks?: () => void;
         _overlaySubscription?: { unsubscribe: () => void };
         _overlayReconcile?: Promise<void>;
         _overlayReconcileQueued?: boolean;
@@ -364,6 +368,23 @@ export const useMapStore = defineStore('cloudtak', {
         }
     },
     actions: {
+        /** Offline basemap packs: watch downloads, and reload the basemap tiles when a pack is added or removed or the link changes */
+        watchOfflinePacks(): () => void {
+            const stopDownloads = initOfflinePacks();
+            const reload = (only?: Set<number>) => {
+                if (this.map) refreshPackSources(this.map, OverlayManager.loaded, only);
+            };
+            const stopChanges = onPacksChange((basemaps) => reload(basemaps));
+            const onLink = () => reload();
+            window.addEventListener('online', onLink);
+            window.addEventListener('offline', onLink);
+            return () => {
+                stopDownloads();
+                stopChanges();
+                window.removeEventListener('online', onLink);
+                window.removeEventListener('offline', onLink);
+            };
+        },
         setConnectionOpen: function(open: boolean): void {
             this.isOpen = open;
             if (open) {
@@ -823,6 +844,10 @@ export const useMapStore = defineStore('cloudtak', {
             if (this._removeOfflineTiles) {
                 this._removeOfflineTiles();
                 this._removeOfflineTiles = undefined;
+            }
+            if (this._removeOfflinePacks) {
+                this._removeOfflinePacks();
+                this._removeOfflinePacks = undefined;
             }
             if (this._overlaySubscription) {
                 this._overlaySubscription.unsubscribe();
@@ -1395,6 +1420,8 @@ export const useMapStore = defineStore('cloudtak', {
                 for (const asset of changed) invalidateOfflinePMTiles(asset);
                 this.offlineTiles = ids;
             });
+            this._removeOfflinePacks?.();
+            this._removeOfflinePacks = this.watchOfflinePacks();
 
             if (superseded()) return abandon();
 

@@ -24,6 +24,31 @@
         "query": true,
         "res": false
     },
+    "GET /basemap/:basemapid/offline": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "PUT /basemap/:basemapid/offline": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "GET /offline/tileset/:tileset": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "GET /offline/basemap": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "GET /basemap/:basemapid/offline/pack/:tileset/download": {
+        "body": false,
+        "query": true,
+        "res": false
+    },
     "PUT /basemap": {
         "body": true,
         "query": false,

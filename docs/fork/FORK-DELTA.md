@@ -1057,6 +1057,84 @@ Elevation and profile route additions with their test suites, plus
 `icon-image` with `linz-topographic:` to match the sprite id MapLibre assigns to
 non-default named sprites. `scripts/migrate-linz-style.mjs` regenerates them from the LINZ style JSON.
 
+### Offline basemap packs (server side)
+`api/stateless/routes/basemap-offline.ts`, `api/stateless/lib/pmtiles-info.ts`,
+`api/common/aws/s3.ts` (`headOrNull`, `range`, `presign`), `api/common/schema.ts` (`BasemapOffline`),
+`api/migrations-fork/0002_basemap_offline.sql`, `api/package.json` (`@aws-sdk/s3-request-presigner`).
+Tests: `api/test/basemap-offline.srv.test.ts`, `api/test/pmtiles-info.test.ts`, `api/test/pmtiles-fixture.ts`.
+Design and measurements: TAK-NZ/CloudTAK#318.
+
+An admin can make a basemap downloadable for offline use. A **pack** is a PMTiles file in the Hosted Tilesets directory
+(`public/<tileset>.pmtiles` in the assets bucket) that holds a region of the basemap's tiles. The table `basemap_offline`
+(one row per basemap, removed with it) keeps the on/off switch and the list `{ tileset, label, group }`. Nothing else about a pack is
+stored: size, area, zoom range, vector layers, source date and sha256 are read from the file's first bytes and its S3 user metadata
+(`source-date`, `sha256`, set by `scripts/linz-vector-packs/build-packs.sh` in utils-infra) when asked for, and cached for a minute.
+
+- `GET /api/basemap/:id/offline` is the pack list (a user sees it only while the switch is on, an admin always).
+  `PUT` replaces it and is for System Administrators. It refuses a tileset that does not exist, a name that is a path, a kind of tile that
+  does not fit the basemap type, and packs that do not fit together: the same tile type, zoom range, source date and vector layers
+  (otherwise gaps or seams appear where two packs meet). Terrain basemaps cannot have packs.
+- `GET /api/offline/tileset/:tileset` (admin) is what one hosted tileset says about itself. The admin form shows it before a tileset is added as a pack.
+- `GET /api/offline/basemap` lists the basemaps the user can see that have packs, with the packs. It is what the packs screen reads.
+- `GET /api/basemap/:id/offline/pack/:tileset/download` answers 302 with a presigned S3 link valid for an hour, so a 1.5 GB file never
+  streams through the API. It takes the `token` query parameter, so the Android downloader can use a plain URL. A resumed download asks
+  again and gets a fresh link.
+- The tileset name is one path segment because the hosted tileset route (`tasks/pmtiles/routes/public.ts`) only serves one.
+- Raster packs pass the validation, but nothing builds them yet.
+
+**Admin form** (system administrators, server basemaps that are not overlays or terrain):
+`app/src/plugins/basemaps/OfflinePacksSection.vue`, `OfflinePackAddDialog.vue`, `offline-hooks.ts`, `app/src/utils/offline-packs.ts`
+(placed in `TypeSelectorBase.vue`, saved from `EditModal.vue`). The "Offline Packs" section of the basemap editor has the on/off switch and
+the pack list. The "Add Offline Pack" dialog lists the hosted tilesets (from the tile server), reads each picked one with
+`GET /api/offline/tileset/:tileset`, shows what the file says, and refuses a pack that does not fit the packs already listed. Several can be
+added at once, with labels taken from the names without the words they share. The list is saved with the basemap: the editor provides a
+set of save hooks (`SAVE_HOOKS`) that it runs after the basemap itself is saved, so the section keeps its own API calls. The server
+repeats every check, so the form is only the early warning.
+
+**Client core (Android and iOS)**: `app/src/stores/modules/offline-packs.ts`, `basemap-packs.ts`, `app/src/utils/offline-pack-files.ts`,
+`app/src/utils/sha256.ts`, `app/src/database.ts` (table `offline_pack`, db version 10), `app/src/stores/modules/tilejson.ts` (the hook),
+`app/src/stores/map.ts` (`initOfflinePacks`), `app/src/stores/modules/offline-tiles.ts` (skips downloader ids that start with `pack-`).
+Tests: the `*.spec.ts` next to them and `app/src/test/pmtiles-fixture.ts` (a small valid PMTiles archive).
+- Packs are offered on Android and iOS (`supportsOfflinePacks()`). **iOS has not been run on a device.** It is enabled from reading the plugin and
+  Capacitor sources: `Filesystem.readFile` takes an offset and length on iOS; Capacitor's iOS file handler (`WebViewAssetHandler.swift`) answers a
+  Range request with a 206 and only that range, but a plain GET loads the whole file into memory, so a pack is hashed in 4 MiB ranges
+  (`sha256Ranged`) instead of one stream (`hashPackFile`); the downloader (`@capgo/capacitor-downloader` 9) resolves a relative destination in Documents, honours
+  `network: "wifi-only"` with a separate background session that allows no cellular access, and keeps going with the app closed. The packs folder
+  `Documents/OfflinePacks` is excluded from backups in `AppDelegate.swift`, like `Overlays`.
+- `installOfflinePack` hands the file to `CapacitorDownloader` with the login token in the URL (a signed storage link refuses an
+  Authorization header as well) and `wifi-only` or `cellular`. A download keeps going with the app closed; `reconcileOfflinePacks` settles
+  finished, failed and vanished downloads at start and on resume. A file is accepted when its size and sha256 match what the server gave,
+  otherwise it is deleted. The `offline_pack` row is the only record: `pending`, then `complete`.
+- A pack is read with `Filesystem.readFile({ offset, length })`, not through the WebView file URL: Capacitor's Android file server
+  answers a Range request with the rest of the file (ionic-team/capacitor#8418). A pack is hashed by one plain GET of the whole file.
+- A basemap with packs on the device gets its tile URL replaced by `cloudtak-basemap://<id>/{z}/{x}/{y}` in the `cloudtak-tilejson`
+  protocol. Per tile, the packs that cover it are asked, the newest source date first. A tile no pack holds goes to the basemap's own URL,
+  except inside a pack's area while offline, where it is empty at once. Offline, `maxzoom` is lowered to the packs' so MapLibre overzooms,
+  and a basemap whose TileJSON cannot be fetched is described from its packs.
+
+**Offline Maps screen (Android and iOS)**: `app/src/plugins/basemaps/MenuOfflinePacks.vue`, `OfflinePackRow.vue`, `offline-screen.ts`
+(route `/menu/basemaps/offline` in `plugins/basemaps/index.ts`), `MenuBasemaps.vue` (cloud button in the header, shown on a device that keeps
+packs when some basemap offers them), `components/CloudTAK/util/StandardItemBasemap.vue` (`offline` prop: the "Offline" badge under the
+name), `utils/offline-packs.ts` (`readCatalog`, `packBytes`), `stores/map.ts` (`watchOfflinePacks`), `stores/modules/tilejson.ts` (`refreshPackSources`).
+- The screen reads `GET /api/offline/basemap`. Without a connection to the server it shows the packs on the device (`catalogFromDevice`), so they can still be deleted.
+- Packs by group (Islands, Regions). A pack that is not on the device and lies entirely within one that is folds into a "Covered by <pack> (n)" row at the end of its group.
+- The "Download on Wi-Fi only" switch is kept per device (`cloudtak-offline-packs-wifi-only`, on by default) and goes to the downloader as `wifi-only`;
+  a download that cannot start yet shows "Waiting for Wi-Fi". The time left comes from the progress since this screen first saw the download.
+- On a slow link (`ultraConstrained` or a satellite connection, assumed 250 kbit/s; otherwise `navigator.connection.downlink` below 2 Mbit/s) every row shows
+  how long it would take, and a notice says to download the small regions first.
+- The map reloads the basemap's TileJSON (`source.setUrl`) when a pack is added or removed and when the device goes online or offline, so a new pack
+  takes effect without restarting the app.
+- There is no free-space figure: Capacitor has no API for it.
+
+**Pack updates (Android and iOS)**: `utils/offline-pack-files.ts` (`packSlots`), `stores/modules/offline-packs.ts` (`installOfflinePack`, `finish`),
+`utils/offline-packs.ts` (`isNewer`), `OfflinePackRow.vue`, `MenuOfflinePacks.vue`.
+- The admin's packs are rebuilt each month with a new `source-date`. When the catalog's date for a pack is later than the one on the device, the row says
+  "Update from <month> available" and shows an update button.
+- A pack has two places on the device: `pack-<basemap>-<tileset>` and the same with `.update`. An update downloads to the one the pack in use is not in. The pack in use
+  stays, and is read, until the new file has the right size and sha256; then the old file and its record are deleted. A failed or cancelled update leaves the old pack as it was.
+- While both are on the device the newer source date is asked first (`basemap-packs.ts`), so the switch has no gap.
+- Offline sprites need no change: sprite sheets from other hosts are already kept in the local database (`sprite-cache.ts`) and the built-in sheet has its own cache.
+
 ### Basemap tile proxy: upstream User-Agent, Referer and errors
 
 `tasks/pmtiles/routes/basemap.ts`, `tasks/pmtiles/lib/basemap.ts`,

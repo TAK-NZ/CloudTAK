@@ -26,9 +26,23 @@
             </div>
 
             <div
-                v-if='badges.length'
+                v-if='badges.length || offline'
                 class='basemap-badges d-flex flex-wrap gap-2 mt-2'
             >
+                <TablerBadge
+                    v-if='offline'
+                    class='rounded-pill small d-inline-flex align-items-center gap-1'
+                    title='Offline packs of this basemap are on this device'
+                    background-color='#206bc4'
+                    border-color='#206bc4'
+                    text-color='#fff'
+                >
+                    <IconDeviceMobileDown
+                        :size='14'
+                        stroke='1.75'
+                    />
+                    Offline
+                </TablerBadge>
                 <template
                     v-for='badge in badges'
                     :key='badge.label'
@@ -92,7 +106,7 @@ import { isCompositeURL } from '../../../plugins/basemaps/composite.ts';
 import type { BasemapSourceType } from '../../../plugins/basemaps/types.ts';
 import type { Basemap } from '../../../types.ts';
 import { computed } from 'vue';
-import { IconGridDots, IconMap, IconMountain, IconVector, IconServer, IconClock } from '@tabler/icons-vue';
+import { IconGridDots, IconMap, IconMountain, IconVector, IconServer, IconClock, IconDeviceMobileDown } from '@tabler/icons-vue';
 
 type BasemapBadgeTone = 'primary' | 'neutral' | 'muted';
 type BasemapBadgeKind = 'default' | 'frequency';
@@ -100,6 +114,8 @@ type BasemapBadge = { label: string; tone: BasemapBadgeTone; kind?: BasemapBadge
 
 const props = defineProps<{
     basemap: Basemap;
+    /** Packs of this basemap are on this device */
+    offline?: boolean;
 }>();
 
 const isPrivate = computed(() => Boolean(props.basemap.username));

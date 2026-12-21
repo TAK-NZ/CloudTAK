@@ -343,6 +343,33 @@ export interface DBSprite {
     image: Blob;
 }
 
+/**
+ * An offline pack of a basemap on this device. The file is `OfflinePacks/<id>.pmtiles` (see utils/offline-pack-files.ts);
+ * this row is the only record of it. `pending` rows have a download in flight or one that finished while the app was closed.
+ */
+export type DBOfflinePack = {
+    /** `pack-<basemap>-<tileset>`, also the downloader id and the file name */
+    id: string;
+    basemap: number;
+    basemap_name: string;
+    tileset: string;
+    label: string;
+    group: string;
+    /** Bytes of the finished file */
+    size: number;
+    sha256: string | null;
+    source_date: string | null;
+    tile_type: string;
+    /** [west, south, east, north] */
+    bounds: [number, number, number, number];
+    minzoom: number;
+    maxzoom: number;
+    layers: Array<string>;
+    state: 'pending' | 'complete';
+    started: number;
+    /** When the download was verified and the pack became usable, 0 until then */
+    installed: number;
+};
 export type DatabaseType = Dexie & {
     icon: EntityTable<DBIcon, 'name'>,
     iconset: EntityTable<DBIconset, 'uid'>,
@@ -374,7 +401,8 @@ export type DatabaseType = Dexie & {
     cache: EntityTable<DBCache, 'key'>,
     contact: EntityTable<ContactRecord, 'uid'>,
     taxonomy: EntityTable<DBTaxonomy, 'type'>,
-    plugin: EntityTable<Plugin, 'id'>
+    plugin: EntityTable<Plugin, 'id'>,
+    offline_pack: EntityTable<DBOfflinePack, 'id'>
 };
 
 // Dexie's default result cache deep-clones every live query delivery on the
@@ -468,6 +496,9 @@ db.version(8).stores({
 
 db.version(9).stores({
     plugin: 'id',
+});
+db.version(10).stores({
+    offline_pack: 'id, basemap',
 });
 
 let reopenPromise: Promise<void> | null = null;

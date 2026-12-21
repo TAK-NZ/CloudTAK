@@ -12,6 +12,7 @@ import { applyTileArgs, authorizeTileJSON, basemapIdFromUrl, fetchBasemapTileJSO
 import type { TileArgs } from '../../utils/tilejson.ts';
 import { profileAssetIdFromUrl } from '../../utils/offline-tiles.ts';
 import { registerPMTilesProtocol, offlineTileJSON, offlineTileTemplate, isOfflineTileJSON, setNetworkTileTemplate } from './pmtiles.ts';
+import { loadPackRegistry, packsOf, packTileJSON, packTileTemplate, packMaxZoom, registerBasemapPackProtocol, setPackNetworkTemplate } from './basemap-packs.ts';
 import type { OverlayTileJSON } from '../../types.ts';
 
 export type { OverlayTileJSON };
@@ -132,17 +133,61 @@ export function registerTileJSONProtocol(): void {
             };
         }
 
+        const basemapId = basemapIdFromUrl(entry.url);
+        if (basemapId) await loadPackRegistry();
+
         let tilejson = entry.tilejson;
         if (!tilejson) {
-            const basemapId = basemapIdFromUrl(entry.url);
-            tilejson = basemapId
-                ? await fetchBasemapTileJSON<OverlayTileJSON>(basemapId)
-                : await std(entry.url) as OverlayTileJSON;
+            try {
+                tilejson = basemapId
+                    ? await fetchBasemapTileJSON<OverlayTileJSON>(basemapId)
+                    : await std(entry.url) as OverlayTileJSON;
+            } catch (err) {
+                // Offline, a basemap with packs on the device is described by the packs
+                const fromPacks = basemapId ? packTileJSON(basemapId) : undefined;
+                if (!fromPacks) throw err;
+                registerBasemapPackProtocol();
+                return { data: fromPacks };
+            }
             await cache(tilejson);
         }
 
-        return {
-            data: authorizeTileJSON(applyTileArgs(tilejson, entry.args), await getRuntimeToken(), await getTokenHosts())
-        };
+        const authorized = authorizeTileJSON(applyTileArgs(tilejson, entry.args), await getRuntimeToken(), await getTokenHosts());
+        if (basemapId && packsOf(basemapId).length) {
+            // Tiles come from the packs on the device, then from the network for what no pack holds
+            registerBasemapPackProtocol();
+            setPackNetworkTemplate(basemapId, authorized.tiles[0]);
+            const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+            const packMax = packMaxZoom(basemapId);
+            return {
+                data: {
+                    ...authorized,
+                    tiles: [packTileTemplate(basemapId)],
+                    maxzoom: offline ? Math.min(authorized.maxzoom ?? packMax, packMax) : authorized.maxzoom
+                }
+            };
+        }
+
+        return { data: authorized };
     });
+}
+
+type ReloadableSource = { setUrl?: (url: string) => unknown };
+
+/**
+ * Make the map ask again for the TileJSON of the basemap overlays whose packs changed, so a pack that was just added
+ * or removed, or a change between online and offline, takes effect without reloading the map. With no `only`, every
+ * basemap that has packs.
+ */
+export function refreshPackSources(
+    map: { getSource(id: string): unknown },
+    overlays: ReadonlyArray<{ id: number; url?: string }>,
+    only?: Set<number>
+): void {
+    for (const overlay of overlays) {
+        const basemapId = overlay.url ? basemapIdFromUrl(overlay.url) : undefined;
+        if (!basemapId || (only ? !only.has(basemapId) : !packsOf(basemapId).length)) continue;
+        const source = map.getSource(String(overlay.id)) as ReloadableSource | undefined;
+        source?.setUrl?.(tileJSONSourceUrl(overlay.id));
+    }
 }
