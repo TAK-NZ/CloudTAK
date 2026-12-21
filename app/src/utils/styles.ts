@@ -360,6 +360,7 @@ export default function styles(id: string, opts: {
             layout: {
                 'icon-size': ICON_SIZE,
                 'icon-rotate': iconRotation(opts.rotateIcons ?? true),
+                'icon-rotation-alignment': 'map',
                 'icon-allow-overlap': true,
                 // Must agree with renderedIconImage() in base/cot.ts, which
                 // DOM previews use to request the same image
@@ -415,6 +416,7 @@ export default function styles(id: string, opts: {
                     ]
                 ],
                 'icon-rotate': ['get', 'course'],
+                'icon-rotation-alignment': 'map',
                 'icon-allow-overlap': true,
                 'icon-image': 'course',
                 'icon-anchor': 'bottom',
