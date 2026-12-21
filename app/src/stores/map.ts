@@ -41,7 +41,7 @@ import { invalidateOfflinePMTiles } from './modules/pmtiles.ts';
 import { initOfflineTiles } from './modules/offline-tiles.ts';
 import { FeatureVisibility } from './modules/feature-visibility.ts';
 import Subscription from '../base/subscription.ts';
-import { MinMaxFilter } from '../utils/styles.ts';
+import { courseFilter, iconRotation } from '../utils/styles.ts';
 import { ElevationStemLayer } from '../utils/elevation-stems.ts';
 import { renderMissionFeature } from '../base/subscription-feature.ts';
 import Filter from '../base/filter.ts';
@@ -2228,26 +2228,17 @@ export const useMapStore = defineStore('cloudtak', {
 
                     const iconLayerId = `${overlay.id}-icon${variant}`;
                     if (this.map.getLayer(iconLayerId)) {
-                        this.map.setLayoutProperty(iconLayerId, 'icon-rotate', enabled ? ['get', 'course'] : 0);
+                        this.map.setLayoutProperty(iconLayerId, 'icon-rotate', iconRotation(enabled));
                     }
 
                     const courseLayerId = `${overlay.id}-course${variant}`;
                     if (this.map.getLayer(courseLayerId)) {
-                        // Must match Overlay.course's filter in utils/styles.ts exactly
-                        // apart from the has('group') clause below, or a course arrow
-                        // whose feature is outside its per-feature minzoom/maxzoom
-                        // bounds re-appears the moment this setting is touched.
-                        // When rotation is enabled only grouped features show course arrows
-                        this.map.setFilter(courseLayerId, [
-                            'all',
-                            ['==', ['geometry-type'], 'Point'],
-                            ['has', 'course'],
-                            ...(enabled ? [['has', 'group'] as mapgl.ExpressionSpecification] : []),
-                            ...MinMaxFilter,
-                            elevationFilter
-                        ]);
+                        // courseFilter() is the filter styles() gives the layer, so a course arrow
+                        // whose feature is outside its per-feature minzoom/maxzoom bounds, or
+                        // that 3D replaces with the flat arrow, does not re-appear the moment
+                        // this setting is touched.
+                        this.map.setFilter(courseLayerId, courseFilter(enabled, elevationFilter));
                     }
-
                     const textLayerId = `${overlay.id}-text-point${variant}`;
                     if (this.map.getLayer(textLayerId)) {
                         this.map.setLayoutProperty(textLayerId, 'text-offset', [0, enabled ? 2 : 2.5]);
