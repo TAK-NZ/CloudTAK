@@ -99,7 +99,7 @@ describe('ContactManager.sync', () => {
             ],
         });
 
-        await ContactManager.sync('me');
+        await ContactManager.sync({ selfUid: 'me' });
 
         expect(await uids()).toEqual(['a']);
         const row = await db.contact.get('a');

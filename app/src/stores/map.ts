@@ -11,6 +11,7 @@ import { v4 as randomUUID } from 'uuid';
 import { Preferences } from '@capacitor/preferences';
 import { defineStore } from 'pinia'
 import { markRaw } from 'vue';
+import type { Raw } from 'vue';
 import DrawTool, { DrawToolMode } from './modules/draw.ts';
 import IconManager from './modules/icons.ts';
 import { cacheSpriteRequest } from './modules/sprite-cache.ts';
@@ -41,8 +42,8 @@ import { invalidateOfflinePMTiles } from './modules/pmtiles.ts';
 import { initOfflineTiles } from './modules/offline-tiles.ts';
 import { FeatureVisibility } from './modules/feature-visibility.ts';
 import Subscription from '../base/subscription.ts';
-import { courseFilter, iconRotation } from '../utils/styles.ts';
-import { ElevationStemLayer } from '../utils/elevation-stems.ts';
+import { ElevationStemLayer, groundMarkerImage } from '../utils/elevation-stems.ts';
+import { GROUND_MARKER_IMAGE, iconRotation } from '../utils/styles.ts';
 import { renderMissionFeature } from '../base/subscription-feature.ts';
 import Filter from '../base/filter.ts';
 import { getRuntimeToken, serverUrl } from '../std.js';
@@ -252,12 +253,12 @@ export const useMapStore = defineStore('cloudtak', {
             feats: Array<COT | MapGeoJSONFeature>;
             x: number;
             y: number;
-            popup?: mapgl.Popup;
+            popup?: Raw<mapgl.Popup>;
         },
-        viewedFeature?: Feature | MapGeoJSONFeature,
+        viewedFeature?: Raw<Feature | MapGeoJSONFeature>,
         radial: {
             mode: string | undefined;
-            cot: Feature | MapGeoJSONFeature | undefined;
+            cot: Raw<Feature | MapGeoJSONFeature> | undefined;
             x: number;
             y: number;
             lngLat?: LngLat;
@@ -1641,6 +1642,15 @@ export const useMapStore = defineStore('cloudtak', {
                     version: 8,
                     'font-faces': FontManager.fontFaces(),
                     sprite: sprites,
+                    sky: {
+                        'sky-color': '#9ccef2',
+                        'horizon-color': '#edf6fd',
+                        'fog-color': '#edf6fd',
+                        'sky-horizon-blend': 0.5,
+                        'horizon-fog-blend': 0.5,
+                        'fog-ground-blend': 0.6,
+                        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0]
+                    },
                     state: {
                         theme: { default: useAppStore().resolvedTheme },
                         '3d': { default: false }
@@ -1714,8 +1724,9 @@ export const useMapStore = defineStore('cloudtak', {
                 this.isMapLoaded = true;
                 map.setGlobalStateProperty('theme', useAppStore().resolvedTheme);
                 // Lines from elevated symbols down to the ground, see utils/elevation-stems.ts
+                if (!map.hasImage(GROUND_MARKER_IMAGE)) map.addImage(GROUND_MARKER_IMAGE, groundMarkerImage(), { pixelRatio: 2 });
                 map.addLayer(new ElevationStemLayer(
-                    () => OverlayManager.loaded.map((overlay) => `${overlay.id}-elevated-ground`)
+                    () => OverlayManager.loaded.map((overlay) => `${overlay.id}-icon-elevated`)
                 ));
             });
 
@@ -2222,23 +2233,21 @@ export const useMapStore = defineStore('cloudtak', {
                 if (overlay.type !== 'geojson') continue;
 
                 for (const variant of ['', '-elevated']) {
-                    const elevationFilter: mapgl.ExpressionSpecification = variant
-                        ? ['has', 'elevation']
-                        : ['!', ['has', 'elevation']];
-
                     const iconLayerId = `${overlay.id}-icon${variant}`;
                     if (this.map.getLayer(iconLayerId)) {
                         this.map.setLayoutProperty(iconLayerId, 'icon-rotate', iconRotation(enabled));
                     }
 
                     const courseLayerId = `${overlay.id}-course${variant}`;
-                    if (this.map.getLayer(courseLayerId)) {
-                        // courseFilter() is the filter styles() gives the layer, so a course arrow
-                        // whose feature is outside its per-feature minzoom/maxzoom bounds, or
-                        // that 3D replaces with the flat arrow, does not re-appear the moment
-                        // this setting is touched.
-                        this.map.setFilter(courseLayerId, courseFilter(enabled, elevationFilter));
+                    const courseFilter = this.map.getLayer(courseLayerId) && this.map.getFilter(courseLayerId);
+                    if (Array.isArray(courseFilter)) {
+                        // When rotation is enabled only grouped features show course arrows
+                        const clauses = (courseFilter.slice(1) as Array<mapgl.ExpressionSpecification>)
+                            .filter((clause) => !(Array.isArray(clause) && clause[0] === 'has' && clause[1] === 'group'));
+                        if (enabled) clauses.push(['has', 'group']);
+                        this.map.setFilter(courseLayerId, ['all', ...clauses]);
                     }
+
                     const textLayerId = `${overlay.id}-text-point${variant}`;
                     if (this.map.getLayer(textLayerId)) {
                         this.map.setLayoutProperty(textLayerId, 'text-offset', [0, enabled ? 2 : 2.5]);
@@ -2316,8 +2325,7 @@ export const useMapStore = defineStore('cloudtak', {
 
             if (!opts.mode) opts.mode = this.featureSource(feat) || 'feat';
 
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (this.radial as any).cot = feat;
+            this.radial.cot = markRaw(feat);
             this.radial.mode = opts.mode;
 
             // Backstop for the antimeridian: callers normalise at capture, but a

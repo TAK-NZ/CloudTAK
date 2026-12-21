@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CircleLayerSpecification, SymbolLayerSpecification } from 'maplibre-gl';
+import type { SymbolLayerSpecification } from 'maplibre-gl';
 import styles, { IN_3D, courseFilter, iconRotation } from './styles.ts';
 
 const layers = styles('ov', { icons: true, course: true, labels: { size: 12 }, group: true });
@@ -24,13 +24,23 @@ describe('styles elevation variants', () => {
     });
 
     it('draws a ground marker under elevated icons that is hidden while 3D is off', () => {
-        const ground = layers.find((l) => l.id === 'ov-elevated-ground') as CircleLayerSpecification | undefined;
-        expect(ground?.type).toEqual('circle');
+        const ground = byId('ov-elevated-ground');
+        expect(ground?.type).toEqual('symbol');
         expect(ground?.filter).toContainEqual(['has', 'elevation']);
         expect(ground?.filter).toContainEqual(['has', 'icon']);
-        expect(JSON.stringify(ground?.paint?.['circle-opacity'])).toContain('"global-state","3d"');
+        expect(ground?.layout?.['symbol-height-offset']).toBeUndefined();
+        expect(JSON.stringify(ground?.paint?.['icon-opacity'])).toContain('"global-state","3d"');
         expect(layers.findIndex((l) => l.id === 'ov-elevated-ground')).toBeLessThan(layers.findIndex((l) => l.id === 'ov-icon'));
         expect(styles('ov', {}).some((l) => l.id === 'ov-elevated-ground')).toBe(false);
+    });
+
+    it('hides the ground marker with its icon beyond the horizon', () => {
+        const horizon = (id: string) => JSON.stringify(byId(id)!.filter).includes('distance-from-camera');
+        expect(horizon('ov-icon-elevated')).toBe(true);
+        expect(horizon('ov-elevated-ground')).toBe(true);
+
+        const always = styles('ov', { icons: true, horizon: false });
+        expect(JSON.stringify(always.find((l) => l.id === 'ov-elevated-ground'))).not.toContain('distance-from-camera');
     });
 
     it('keeps the other layers (such as group markers) un-elevated', () => {
@@ -50,6 +60,11 @@ describe('styles course direction in 3D', () => {
         expect(layer.filter).toContainEqual(IN_3D);
         expect(layer.filter).toContainEqual(['has', 'course']);
     });
+    it('hides the flat arrow beyond the horizon like the icon it belongs to', () => {
+        expect(JSON.stringify(flat().filter)).toContain('distance-from-camera');
+        expect(JSON.stringify(flat('ov-course-flat-elevated').filter)).toContain('distance-from-camera');
+    });
+
     it('shows the flat arrow for every unit with a course, not only grouped ones', () => {
         expect(JSON.stringify(flat().filter)).not.toContain('"group"');
         const ungrouped = styles('ov', { icons: true, course: true, rotateIcons: false }).find((l) => l.id === 'ov-course-flat') as SymbolLayerSpecification;
@@ -77,10 +92,13 @@ describe('styles course direction in 3D', () => {
         const upright = styles('ov', { icons: true, rotateIcons: false }).find((l) => l.id === 'ov-icon') as SymbolLayerSpecification;
         expect(upright.layout?.['icon-rotate']).toBe(0);
     });
-    it('builds the same course filter for the style and for the rotation setting', () => {
-        expect(byId('ov-course')!.filter).toEqual(courseFilter(true, ['!', ['has', 'elevation']]));
+    it('builds the course filter from the helper', () => {
+        expect(byId('ov-course')!.filter).toEqual([...courseFilter(true), ['!', ['has', 'elevation']]]);
         expect(courseFilter(true) as unknown[]).toContainEqual(['has', 'group']);
         expect(courseFilter(false) as unknown[]).not.toContainEqual(['has', 'group']);
+        // The filter set by the rotation setting keeps the zoom limits and the horizon cut-off
+        expect(JSON.stringify(courseFilter(true))).toContain('minzoom');
+        expect(JSON.stringify(courseFilter(true))).toContain('distance-from-camera');
     });
     it('adds no flat arrow without the course option', () => {
         expect(styles('ov', { icons: true }).some((l) => l.id.includes('course'))).toBe(false);

@@ -18,7 +18,7 @@ function readLowDataSetting(): LowDataSetting {
 }
 
 /**
- * Network status exposed by `@capawesome/capacitor-network` 0.1.3.
+ * Network status exposed by `@capawesome/capacitor-network`.
  *
  * A connection, including validated public internet access, does not guarantee
  * that the configured TAK server is reachable.

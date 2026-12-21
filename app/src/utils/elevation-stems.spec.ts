@@ -4,17 +4,19 @@ import {
     collectStems,
     ElevationStemLayer,
     matrixRelativeTo,
+    projectToScreen,
+    toSphere,
     toMercator,
     type Stem,
 } from './elevation-stems.ts';
 
 type Rendered = { id?: string | number; layer: { id: string }; geometry: { type: string; coordinates: number[] }; properties: Record<string, unknown> };
 
-function point(id: string, lng: number, lat: number, elevation: unknown, layer = 'a-elevated-ground'): Rendered {
+function point(id: string, lng: number, lat: number, elevation: unknown, layer = 'a-icon-elevated'): Rendered {
     return { id, layer: { id: layer }, geometry: { type: 'Point', coordinates: [lng, lat] }, properties: { id, elevation } };
 }
 
-function fakeMap(features: Rendered[], layers = ['a-elevated-ground']) {
+function fakeMap(features: Rendered[], layers = ['a-icon-elevated']) {
     return {
         getLayer: (id: string) => (layers.includes(id) ? {} : undefined),
         queryRenderedFeatures: vi.fn(() => features),
@@ -40,22 +42,22 @@ describe('toMercator', () => {
 describe('collectStems', () => {
     it('returns each feature once and scales the elevation by the exaggeration', () => {
         const map = fakeMap([point('1', 174, -41, 100), point('1', 174, -41, 100), point('2', 175, -40, 50)]);
-        const stems = collectStems(map as never, ['a-elevated-ground'], 1.5);
+        const stems = collectStems(map as never, ['a-icon-elevated'], 1.5);
         expect(stems.map((s) => [s.id, s.top])).toEqual([['1', 150], ['2', 75]]);
     });
 
     it('skips features without a usable elevation or point geometry', () => {
         const line = { ...point('3', 0, 0, 10), geometry: { type: 'LineString', coordinates: [0, 0] } };
         const map = fakeMap([point('1', 0, 0, undefined), point('2', 0, 0, 'x'), line]);
-        expect(collectStems(map as never, ['a-elevated-ground'], 1)).toEqual([]);
+        expect(collectStems(map as never, ['a-icon-elevated'], 1)).toEqual([]);
     });
 
     it('only asks for layers that exist and does not query when there are none', () => {
         const map = fakeMap([point('1', 0, 0, 10)]);
-        collectStems(map as never, ['a-elevated-ground', 'gone-elevated-ground'], 1);
-        expect(map.queryRenderedFeatures).toHaveBeenCalledWith(undefined, { layers: ['a-elevated-ground'] });
+        collectStems(map as never, ['a-icon-elevated', 'gone-icon-elevated'], 1);
+        expect(map.queryRenderedFeatures).toHaveBeenCalledWith(undefined, { layers: ['a-icon-elevated'] });
         map.queryRenderedFeatures.mockClear();
-        expect(collectStems(map as never, ['gone-elevated-ground'], 1)).toEqual([]);
+        expect(collectStems(map as never, ['gone-icon-elevated'], 1)).toEqual([]);
         expect(map.queryRenderedFeatures).not.toHaveBeenCalled();
     });
 });
@@ -82,12 +84,49 @@ describe('buildStemGeometry', () => {
         expect(geometry.positions[4 * 3 + 1]).toBeCloseTo(0, 9);
     });
 
-    it('drops stems whose terrain is not loaded or that are too short to see', () => {
-        const ground = vi.fn((lng: number) => (lng === 174 ? null : 119.5));
-        expect(buildStemGeometry(stems, ground)).toBeNull();
+    it('drops stems that are too short to see', () => {
+        expect(buildStemGeometry(stems.slice(1), () => 119.5)).toBeNull();
+    });
 
-        const some = buildStemGeometry([...stems, { id: 'c', lng: 175, lat: -41, top: 500 }], (lng) => (lng === 174 ? null : lng === 174.001 ? 119.5 : 100));
-        expect(some?.count).toBe(1);
+    it('runs a stem down to sea level where the terrain is not loaded', () => {
+        const geometry = buildStemGeometry(stems, (lng) => (lng === 174 ? null : 119.5))!;
+        expect(geometry.count).toBe(1);
+        expect(geometry.positions[2]).toBe(0);
+        expect(geometry.positions[2 * 3 + 2]).toBeCloseTo(300 * toMercator(174, -41, 1)[2], 12);
+    });
+});
+
+describe('projectToScreen', () => {
+    // clip x = 2px - 1, clip y = 1 - 2py + pz, w = 1
+    const m = [2, 0, 0, 0, 0, -2, 0, 0, 0, 1, 0, 0, -1, 1, 0, 1];
+    const size = { width: 800, height: 600 };
+    const at = (mercator: [number, number, number], sphere: [number, number, number] = [0, 0, 0]) => ({ mercator, sphere });
+
+    it('maps clip space onto CSS pixels from the top left, raising a point with height', () => {
+        const camera = { mercator: m, globe: null, transition: 0 };
+        expect(projectToScreen(camera, at([0.5, 0.5, 0]), size)).toEqual({ x: 400, y: 300 });
+        expect(projectToScreen(camera, at([0.25, 0.5, 0.5]), size)).toEqual({ x: 200, y: 150 });
+    });
+
+    it('blends towards the globe matrix by the projection transition', () => {
+        const position = at([0.5, 0.5, 0], [0.25, 0.5, 0]);
+        expect(projectToScreen({ mercator: m, globe: m, transition: 1 }, position, size)).toEqual({ x: 200, y: 300 });
+        expect(projectToScreen({ mercator: m, globe: m, transition: 0.5 }, position, size)).toEqual({ x: 300, y: 300 });
+    });
+
+    it('returns null behind the camera', () => {
+        const behind = [...m];
+        behind[15] = -1;
+        expect(projectToScreen({ mercator: behind, globe: null, transition: 0 }, at([0.5, 0.5, 0]), size)).toBeNull();
+    });
+});
+
+describe('toSphere', () => {
+    it('puts null island on +z, the north pole on +y and 90 east on +x, scaled by altitude', () => {
+        expect(toSphere(0, 0)).toEqual([0, 0, 1]);
+        expect(toSphere(0, 90)[1]).toBeCloseTo(1, 12);
+        expect(toSphere(90, 0)[0]).toBeCloseTo(1, 12);
+        expect(toSphere(0, 0, 6371008.8)[2]).toBeCloseTo(2, 12);
     });
 });
 
@@ -109,7 +148,7 @@ describe('matrixRelativeTo', () => {
 
 describe('ElevationStemLayer.refresh', () => {
     function layerOn(map: Record<string, unknown>) {
-        const layer = new ElevationStemLayer(() => ['a-elevated-ground']);
+        const layer = new ElevationStemLayer(() => ['a-icon-elevated']);
         layer.onAdd(map as never);
         return layer;
     }
@@ -127,6 +166,7 @@ describe('ElevationStemLayer.refresh', () => {
         const map = {
             ...fakeMap([point('1', 174, -41, 100)]),
             getTerrain: () => ({ source: 's', exaggeration: 1.5 }),
+            getGlobalState: () => ({ terrainExaggeration: 1.5 }),
             queryTerrainElevation: query,
             triggerRepaint: vi.fn(),
             on: vi.fn(),
@@ -142,5 +182,73 @@ describe('ElevationStemLayer.refresh', () => {
         expect(geometry.positions[2]).toBeCloseTo(40 * unit, 12);
         expect(geometry.positions[8]).toBeCloseTo(150 * unit, 12);
         layer.onRemove(map as never, {} as never);
+    });
+    describe('scheduling', () => {
+        function liveMap() {
+            const handlers = new Map<string, (event: unknown) => void>();
+            const map = {
+                ...fakeMap([point('1', 174, -41, 100)]),
+                getLayer: (id: string) => (id === 'a-icon-elevated' ? { source: 'a' } : undefined),
+                getTerrain: () => ({ source: 's', exaggeration: 1 }),
+                getGlobalState: () => ({ terrainExaggeration: 1 }),
+                queryTerrainElevation: () => 40,
+                triggerRepaint: vi.fn(),
+                on: vi.fn((type: string, fn: (event: unknown) => void) => handlers.set(type, fn)),
+                off: vi.fn(),
+                fire: (type: string, event: unknown = {}) => handlers.get(type)?.(event),
+            };
+            return map;
+        }
+
+        it('rebuilds once on idle after a change and not again until something changes', () => {
+            vi.useFakeTimers();
+            const map = liveMap();
+            const layer = layerOn(map);
+
+            map.fire('idle');
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(1);
+            map.fire('idle');
+            vi.advanceTimersByTime(5000);
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(1);
+
+            map.fire('move');
+            vi.advanceTimersByTime(250);
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(2);
+            map.fire('idle');
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(3);
+            map.fire('idle');
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(3);
+
+            layer.onRemove(map as never, {} as never);
+            vi.useRealTimers();
+        });
+
+        it('waits for idle after new data in a stem source and ignores other sources', () => {
+            vi.useFakeTimers();
+            const map = liveMap();
+            const layer = layerOn(map);
+            map.fire('idle');
+            map.queryRenderedFeatures.mockClear();
+
+            map.fire('sourcedata', { sourceId: 'basemap' });
+            map.fire('idle');
+            vi.advanceTimersByTime(5000);
+            expect(map.queryRenderedFeatures).not.toHaveBeenCalled();
+
+            map.fire('sourcedata', { sourceId: 'a' });
+            vi.advanceTimersByTime(500);
+            expect(map.queryRenderedFeatures).not.toHaveBeenCalled();
+            map.fire('idle');
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(1);
+            vi.advanceTimersByTime(5000);
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(1);
+
+            map.fire('sourcedata', { sourceId: 'a' });
+            vi.advanceTimersByTime(1000);
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(2);
+
+            layer.onRemove(map as never, {} as never);
+            vi.useRealTimers();
+        });
     });
 });

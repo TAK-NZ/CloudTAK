@@ -1,3 +1,4 @@
+import { TERRAIN_EXAGGERATION } from './styles.ts';
 /**
  * 3D terrain for a terrain basemap assigned to the visible basemap when the profile has no raster-dem
  * overlay of its own. With such an overlay the overlay owns the toggle (Overlay.applyTerrain); without
@@ -16,7 +17,7 @@ export interface TerrainMap {
 
 export const ASSIGNED_TERRAIN_PREFIX = '__terrain__:';
 /** Terrain exaggeration used for every terrain source; also published as the `terrainExaggeration` global state */
-export const TERRAIN_EXAGGERATION = 1.5;
+export { TERRAIN_EXAGGERATION };
 
 /**
  * Bring the map's terrain in line with the assigned source and whether the user has 3D on.

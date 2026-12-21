@@ -11,7 +11,8 @@ import { placeOf, slotAnchor, slotPlaced, slotRef } from '../utils/overlay-slot.
 import type { SlotAnchor } from '../utils/overlay-slot.ts';
 import type {
     BaseInterface_ListOptions,
-    BaseInterface_FromOptions
+    BaseInterface_FromOptions,
+    BaseInterface_SyncOptions
 } from './interface.ts';
 
 export type Overlay_DeleteOptions = {
@@ -285,12 +286,6 @@ export default class OverlayManager extends BaseInterface {
         return (await this.query(opts)).length;
     }
 
-    static liveCount(opts: Omit<Overlay_ListOptions, 'limit' | 'page' | 'sync'> = {}): Observable<number> {
-        return liveQuery(async () => {
-            return await this.count(opts);
-        });
-    }
-
     static async list(opts: Overlay_ListOptions = {}): Promise<DBOverlay[]> {
         const cache = await this.hydrated();
 
@@ -301,7 +296,7 @@ export default class OverlayManager extends BaseInterface {
             // and trusting it would hide the rest (e.g. the basemap). Local
             // data is only a fallback when that first sync cannot be reached.
             try {
-                await this.sync();
+                await this.hydrate(opts);
             } catch (err) {
                 if (opts.sync || !opts.localFirst || await db.overlay.count() === 0) throw err;
                 console.warn('Overlay sync failed, using the partial local overlay list', err);
@@ -319,13 +314,7 @@ export default class OverlayManager extends BaseInterface {
 
     static async page(opts: Overlay_ListOptions = {}): Promise<Overlay_Page> {
         const [total, items] = await Promise.all([
-            this.count({
-                active: opts.active,
-                filter: opts.filter,
-                mode: opts.mode,
-                modeId: opts.modeId,
-                visible: opts.visible,
-            }),
+            this.count(opts),
 
             this.list(opts)
         ]);
@@ -333,12 +322,8 @@ export default class OverlayManager extends BaseInterface {
         return { total, items };
     }
 
-    static liveList<T extends Overlay_ListOptions & { paged?: boolean } = Overlay_ListOptions>(
-        opts: T = {} as T
-    ): Observable<T extends { paged: true } ? Overlay_Page : DBOverlay[]> {
-        return liveQuery(async () => {
-            return opts.paged ? await this.page(opts) : await this.list(opts);
-        }) as Observable<T extends { paged: true } ? Overlay_Page : DBOverlay[]>;
+    static livePage(opts: Overlay_ListOptions = {}): Observable<Overlay_Page> {
+        return liveQuery(() => this.page(opts));
     }
 
     static async from(
@@ -350,12 +335,6 @@ export default class OverlayManager extends BaseInterface {
         }
 
         return await db.overlay.get(this.overlayId(id));
-    }
-
-    static liveFrom(id: string): Observable<DBOverlay | undefined> {
-        return liveQuery(async () => {
-            return await db.overlay.get(this.overlayId(id));
-        });
     }
 
     static async get(id: string | number): Promise<DBOverlay> {
@@ -411,8 +390,8 @@ export default class OverlayManager extends BaseInterface {
         await db.overlay.put(res.data as DBOverlay);
     }
 
-    static async sync(): Promise<void> {
-        await syncOverlays();
+    static async sync(opts: BaseInterface_SyncOptions = {}): Promise<void> {
+        await syncOverlays(opts);
     }
 
     static async delete(id: string, opts: Overlay_DeleteOptions = {}): Promise<void> {

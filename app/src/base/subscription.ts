@@ -509,7 +509,7 @@ export default class Subscription {
 
         this.meta = meta;
 
-        // Keep the local copy current, it is what the Subscription is rebuilt from on the next load
+        // The stored copy is what the Subscription is rebuilt from on the next load
         await db.subscription.update(this.guid, {
             meta: JSON.parse(JSON.stringify(meta)),
         });

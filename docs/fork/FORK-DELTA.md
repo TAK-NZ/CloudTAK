@@ -1108,6 +1108,21 @@ Tests: `tasks/pmtiles/test/basemap-proxy.test.ts` and the two header and 502 cas
 See [`README-EMPTY-ICONSET-FIX.md`](README-EMPTY-ICONSET-FIX.md) and
 [`README-SPRITE-ICON-DOTS.md`](README-SPRITE-ICON-DOTS.md).
 
+### Direction of travel in 3D (course arrow)
+`app/src/utils/styles.ts` (`-course-flat`, `iconRotation()`, `courseFilter()`), `app/src/utils/course-arrow.ts`,
+`app/src/stores/modules/icons.ts` (`course-flat` image), `updateIconRotation()` in `app/src/stores/map.ts`
+- A unit icon stands upright facing the camera, so rotating it by its course, or drawing the screen-aligned
+  arrow beside it, shows the wrong direction on a pitched map. While the `3d` global state is on, the icons
+  are not rotated, the screen-aligned `-course` arrow is hidden and a map-aligned `-course-flat` arrow lies
+  on the map plane beside every unit with a course (`icon-rotation-alignment` and `icon-pitch-alignment`
+  `map`), below its icon. Elevated units get it at the symbol height through `withElevation()`.
+- The `-course` arrow is also map-aligned, so it follows the map rotation. The unit icons are not: a
+  map-aligned icon turns with the map and ends up sideways. The cost is that with "Rotate Icons with Course"
+  on, a rotated icon is turned by its course relative to the screen, not the map. Fixing that needs separate
+  layers for icons that turn with the map and icons that stay upright, and a rule for when a course means
+  movement (a track element does not).
+- The arrow image is drawn on demand by the missing style image resolver, so there is no sprite change.
+- Sent upstream as dfpc-coe/CloudTAK#2188 (issues #2186 and #2187). Drop this entry when it is merged.
 ### ATAK icon set
 
 `app/src/stores/modules/menu.ts`,
@@ -2320,6 +2335,12 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
    `/api/server/oidc`. Upstream's new certificate prompt (`GET`/`POST /api/login/certificate`, `CertificateRenewalModal.vue`) asks for a
    password, which an SSO session does not have, so `certificateStatus()` in `api/stateless/lib/user/session.ts` first calls
    `renewCertificateAutomatically()` (see "Certificate lifecycle", which also covers locked accounts and revoked certificates). The modal only appears when that could not renew.
+8. **`ContactManager` keeps its own sync and `liveList` on top of upstream's base interface** (`app/src/base/contact.ts`).
+   Upstream's `sync(opts)` clears `db.contact` and stores the server list; ours only updates contacts that are already stored
+   (they arrive through live CoT presence), carries `lastSeen` over, skips the user (`selfUid`) and never lists a contact the
+   server knows alone. It takes upstream's `coalesce()` and `maxAge`, so `sync({ selfUid })` replaces `sync(selfUid)`.
+   The `liveList()` override never syncs, because the base one calls `list()` and so hydrates. After a sync check that
+   `contact.ts` still has both.
 3. **Keep the paths in this document current.** It is keyed by real paths, and
    upstream restructures directories — that is precisely what invalidated the
    patch files it replaced. After a sync that moves files, re-run the `git diff`

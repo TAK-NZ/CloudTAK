@@ -392,7 +392,7 @@ async function fetchMission(reload = false): Promise<void> {
 
         setSubscription(sub);
 
-        // The local copy can predate fields such as the default role, pick them up
+        // The stored copy can predate fields added since it was saved, so catch up once it is shown
         if (!reload && navigator.onLine && subscription.value) {
             subscription.value.fetch()
                 .then(() => {
