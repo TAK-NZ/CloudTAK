@@ -6,6 +6,7 @@ import type {
     LineLayerSpecification,
     FillLayerSpecification,
 }  from 'maplibre-gl';
+import { FLAT_COURSE_IMAGE } from './course-arrow.ts';
 
 export const MinMaxFilter: Array<mapgl.ExpressionSpecification> = [
     [ 'any',
@@ -18,6 +19,38 @@ export const MinMaxFilter: Array<mapgl.ExpressionSpecification> = [
     ],
 ]
 
+/** True while 3D terrain is on (global state `3d`, set by Overlay.applyTerrain and applyStandaloneTerrain) */
+export const IN_3D: mapgl.ExpressionSpecification = ['boolean', ['global-state', '3d'], false];
+const ICON_SIZE: mapgl.ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    4, 0.8,
+    8, 1,
+    18, 1.2,
+];
+/**
+ * `icon-rotate` of the unit icons. A symbol stands upright facing the camera, so in 3D turning it
+ * by its course only tilts the card on the screen; the flat course arrow shows the direction instead.
+ */
+export function iconRotation(rotateIcons: boolean): mapgl.DataDrivenPropertyValueSpecification<number> {
+    return rotateIcons ? ['case', IN_3D, 0, ['get', 'course']] : 0;
+}
+/**
+ * Filter of the screen-aligned course arrow. It is replaced by the flat arrow while 3D is on.
+ * With icon rotation on, the icon itself shows the course, so only grouped units get an arrow.
+ */
+export function courseFilter(rotateIcons: boolean, ...extra: Array<mapgl.ExpressionSpecification>): mapgl.ExpressionSpecification {
+    return [
+        'all',
+        ['==', ['geometry-type'], 'Point'],
+        ['has', 'course'],
+        ...(rotateIcons ? [['has', 'group'] as mapgl.ExpressionSpecification] : []),
+        ...MinMaxFilter,
+        ['!', IN_3D],
+        ...extra,
+    ];
+}
 /**
  * Symbols carrying an `elevation` (CoT HAE in meters) are rendered by a clone of the
  * layer anchored at absolute height while terrain is on; everything else snaps to the ground.
@@ -230,6 +263,45 @@ export default function styles(id: string, opts: {
 
     styles.push(circle);
 
+    if (opts.course) {
+        // The direction of travel in 3D: an arrow lying on the map plane beside the unit, below
+        // its icon. Map-aligned, so it follows the terrain and the map rotation instead of the screen
+        const flat: SymbolLayerSpecification = {
+            id: `${id}-course-flat`,
+            type: 'symbol',
+            source: id,
+            filter: [
+                'all',
+                ['==', ["geometry-type"], 'Point'],
+                ['has', 'course'],
+                ...MinMaxFilter,
+                IN_3D
+            ],
+            paint: {
+                'icon-opacity': ["number", ["get", "marker-opacity"], 1]
+            },
+            layout: {
+                'icon-size': ICON_SIZE,
+                'icon-image': FLAT_COURSE_IMAGE,
+                'icon-anchor': 'bottom',
+                'icon-offset': [
+                    'case',
+                    ['has', 'icon'],
+                    ['literal', [0, -34]],
+                    ['literal', [0, -20]]
+                ],
+                'icon-rotate': ['get', 'course'],
+                'icon-rotation-alignment': 'map',
+                'icon-pitch-alignment': 'map',
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true,
+            }
+        }
+        if (opts.sourceLayer) {
+            flat['source-layer'] = opts.sourceLayer;
+        }
+        styles.push(...withElevation(flat));
+    }
     if (opts.icons) {
         // Marks where an elevated symbol sits on the ground. Circle layers cannot take a
         // height offset, so they stay draped on the terrain and are only shown while 3D is on.
@@ -286,15 +358,8 @@ export default function styles(id: string, opts: {
                 'icon-halo-width': 4
             },
             layout: {
-                'icon-size': [
-                    'interpolate',
-                    ['linear'],
-                    ['zoom'],
-                    4, 0.8,
-                    8, 1,
-                    18, 1.2,
-                ],
-                'icon-rotate': (opts.rotateIcons ?? true) ? ['get', 'course'] : 0,
+                'icon-size': ICON_SIZE,
+                'icon-rotate': iconRotation(opts.rotateIcons ?? true),
                 'icon-allow-overlap': true,
                 // Must agree with renderedIconImage() in base/cot.ts, which
                 // DOM previews use to request the same image
@@ -320,18 +385,7 @@ export default function styles(id: string, opts: {
             id: `${id}-course`,
             type: 'symbol',
             source: id,
-            filter: (opts.rotateIcons ?? true) ? [
-                'all',
-                ['==', ["geometry-type"], 'Point'],
-                ['has', 'course'],
-                ['has', 'group'],
-                ...MinMaxFilter
-            ] : [
-                'all',
-                ['==', ["geometry-type"], 'Point'],
-                ['has', 'course'],
-                ...MinMaxFilter
-            ],
+            filter: courseFilter(opts.rotateIcons ?? true),
             paint: {
                 'icon-opacity': ["number", ["get", "marker-opacity"], 1]
             },
