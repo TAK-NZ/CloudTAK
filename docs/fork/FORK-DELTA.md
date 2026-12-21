@@ -1150,6 +1150,19 @@ name), `utils/offline-packs.ts` (`readCatalog`, `packBytes`), `stores/map.ts` (`
 - While both are on the device the newer source date is asked first (`basemap-packs.ts`), so the switch has no gap.
 - Offline sprites need no change: sprite sheets from other hosts are already kept in the local database (`sprite-cache.ts`) and the built-in sheet has its own cache.
 
+**Offline maps only (Android and iOS)**: `app/src/stores/modules/offline-only.ts`, `basemap-packs.ts`, `tilejson.ts`, `app/src/stores/map.ts` (`watchOfflinePacks`),
+`app/src/plugins/basemaps/MenuOfflinePacks.vue` (the control), `app/src/components/CloudTAK/OfflineOnlyChip.vue` and `Map.vue` (the chip).
+- A per-device setting kept in `localStorage` (`cloudtak-offline-maps-only`): **Off** (default), **On mobile data**, **Always**. It only affects a basemap that has packs on the device.
+- On mobile data follows the link (`@capawesome/capacitor-network`): mobile data, satellite, or a link the system calls metered (`expensive`) or ultra-constrained turns it on; Wi-Fi turns it off.
+  A link that cannot be told is not taken for metered.
+- While it is active: a tile no pack holds is answered empty and the network is not asked, even online; the basemap's own TileJSON is not fetched (the cached copy, or one built from the packs, is used);
+  `maxzoom` is lowered to the packs' so the map overzooms. It covers the basemap only: terrain and hillshade, other overlays, sprites, and the TAK traffic still use data.
+- When it turns on or off, by choice or with the link, `watchOfflinePacks` asks the basemap sources for their TileJSON again (`refreshPackSources`).
+- The Offline Maps screen has the control (greyed out until a pack is on the device) with an "Active now" badge. While active, and the basemap on the map has packs, a small
+  "Offline maps only" chip sits under the top bar and opens that screen.
+- `watchOfflinePacks` checks `_map`, not the `map` getter: the getter throws until the map exists, so the check before it never guarded anything and a link or pack change before the map was ready threw.
+- Mockups: `docs/mockups/issue-318/offline-only/` on the `docs/issue-318-mockups` branch.
+
 ### Basemap tile proxy: upstream User-Agent, Referer and errors
 
 `tasks/pmtiles/routes/basemap.ts`, `tasks/pmtiles/lib/basemap.ts`,

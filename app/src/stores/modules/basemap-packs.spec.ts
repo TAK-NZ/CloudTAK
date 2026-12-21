@@ -12,6 +12,9 @@ const state = vi.hoisted(() => ({
 vi.mock('maplibre-gl', () => ({
     addProtocol: (name: string, fn: never) => { state.protocols.set(name, fn); },
 }));
+vi.mock('@capawesome/capacitor-network', () => ({
+    Network: { getStatus: vi.fn(async () => ({ connectionType: 'WIFI' })), addListener: vi.fn(async () => ({ remove: () => undefined })) },
+}));
 vi.mock('@capacitor/core', () => ({
     Capacitor: { getPlatform: () => 'android', convertFileSrc: (uri: string) => uri }
 }));
@@ -146,6 +149,18 @@ describe('onPacksChange', () => {
     });
 });
 
+describe('basemapsWithPacks', () => {
+    it('lists the basemaps that have a finished pack, and follows changes', async () => {
+        const { mod, db } = await load();
+        await db.offline_pack.bulkPut([row('pack-48-a'), row('pack-7-b', { basemap: 7 }), row('pack-9-c', { basemap: 9, state: 'pending' })]);
+        await mod.loadPackRegistry();
+        expect([...mod.basemapsWithPacks.value].sort()).toEqual([48, 7].sort());
+        await db.offline_pack.delete('pack-7-b');
+        await mod.reloadPackRegistry();
+        expect([...mod.basemapsWithPacks.value]).toEqual([48]);
+    });
+});
+
 describe('packTileJSON', () => {
     it('describes the packs as one tile source, covering all their areas', async () => {
         const { mod, db } = await load();
@@ -273,5 +288,59 @@ describe('cloudtak-basemap protocol', () => {
     it('rejects a URL it does not understand', async () => {
         await setup();
         await expect(request('cloudtak-basemap://48/6/1')).rejects.toThrow('Unsupported');
+    });
+});
+
+describe('cloudtak-basemap protocol with Offline maps only', () => {
+    async function withSetting(mode: 'off' | 'always') {
+        const loaded = await load();
+        state.files.set('OfflinePacks/pack-48-a.pmtiles', archive([[6, AX, AY, 5]]));
+        await loaded.db.offline_pack.put(row('pack-48-a'));
+        await loaded.mod.loadPackRegistry();
+        loaded.mod.registerBasemapPackProtocol();
+        const only = await import('./offline-only.ts');
+        only.setOfflineOnlyMode(mode);
+        return { ...loaded, only };
+    }
+
+    it('serves the tiles the packs hold as before', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        await withSetting('always');
+        expect(await request(`cloudtak-basemap://48/6/${AX}/${AY}`)).toEqual(Uint8Array.from([5]));
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('answers a tile no pack holds with an empty one, without a request, even online', async () => {
+        const fetchMock = vi.fn(async () => new Response(Uint8Array.from([7, 7]), { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+        const { mod } = await withSetting('always');
+        mod.setPackNetworkTemplate(48, 'https://tiles.example.com/48/{z}/{x}/{y}');
+        expect(await request(`cloudtak-basemap://48/6/${SX}/${SY}`)).toHaveLength(0);
+        expect(await request(`cloudtak-basemap://48/6/${AX - 1}/${AY}`)).toHaveLength(0);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('gives a transparent image for a raster pack', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        const loaded = await load();
+        state.files.set('OfflinePacks/pack-48-a.pmtiles', archive([]));
+        await loaded.db.offline_pack.put(row('pack-48-a', { tile_type: 'png' }));
+        await loaded.mod.loadPackRegistry();
+        loaded.mod.registerBasemapPackProtocol();
+        (await import('./offline-only.ts')).setOfflineOnlyMode('always');
+        const bytes = await request(`cloudtak-basemap://48/6/${SX}/${SY}`);
+        expect(Array.from(bytes.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('still uses the network for what the packs lack while the setting is off', async () => {
+        const fetchMock = vi.fn(async () => new Response(Uint8Array.from([7, 7]), { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+        const { mod } = await withSetting('off');
+        mod.setPackNetworkTemplate(48, 'https://tiles.example.com/48/{z}/{x}/{y}');
+        expect(await request(`cloudtak-basemap://48/6/${SX}/${SY}`)).toEqual(Uint8Array.from([7, 7]));
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 });

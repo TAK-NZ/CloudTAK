@@ -12,6 +12,7 @@ import { applyTileArgs, authorizeTileJSON, basemapIdFromUrl, fetchBasemapTileJSO
 import type { TileArgs } from '../../utils/tilejson.ts';
 import { profileAssetIdFromUrl } from '../../utils/offline-tiles.ts';
 import { registerPMTilesProtocol, offlineTileJSON, offlineTileTemplate, isOfflineTileJSON, setNetworkTileTemplate } from './pmtiles.ts';
+import { offlineOnlyActive } from './offline-only.ts';
 import { loadPackRegistry, packsOf, packTileJSON, packTileTemplate, packMaxZoom, registerBasemapPackProtocol, setPackNetworkTemplate } from './basemap-packs.ts';
 import type { OverlayTileJSON } from '../../types.ts';
 
@@ -135,6 +136,16 @@ export function registerTileJSONProtocol(): void {
 
         const basemapId = basemapIdFromUrl(entry.url);
         if (basemapId) await loadPackRegistry();
+
+        // Offline maps only: a basemap with packs on the device does not ask the network for its TileJSON or its tiles
+        if (basemapId && offlineOnlyActive.value && packsOf(basemapId).length) {
+            const own = entry.tilejson ?? packTileJSON(basemapId);
+            if (own) {
+                registerBasemapPackProtocol();
+                const packMax = packMaxZoom(basemapId);
+                return { data: { ...own, tiles: [packTileTemplate(basemapId)], maxzoom: Math.min(own.maxzoom ?? packMax, packMax) } };
+            }
+        }
 
         let tilejson = entry.tilejson;
         if (!tilejson) {

@@ -115,6 +115,13 @@
                 :menu-shown='!noMenuShown'
             />
             <div
+                v-if='mapStore.isMapLoaded && mode === "Default"'
+                class='position-absolute start-50 translate-middle-x'
+                style='z-index: 4; top: calc(var(--status-bar-height, 0px) + 72px);'
+            >
+                <OfflineOnlyChip />
+            </div>
+            <div
                 v-if='navigation.active'
                 class='position-absolute start-50 translate-middle-x'
                 style='z-index: 2; top: var(--status-bar-height, 0px);'
@@ -255,6 +262,7 @@ import MultipleSelect from './util/MultipleSelect.vue';
 import MainMenu from './MainMenu.vue';
 import ServerStatus from './ServerStatus.vue';
 import LowDataChip from './LowDataChip.vue';
+import OfflineOnlyChip from './OfflineOnlyChip.vue';
 import {
     TablerIconButton,
     TablerModal,
