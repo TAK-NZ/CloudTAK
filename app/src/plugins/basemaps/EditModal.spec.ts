@@ -134,4 +134,34 @@ describe('Basemaps/EditModal terrain assignment', () => {
         await (wrapper.vm as unknown as Vm).save();
         expect(PUT).toHaveBeenCalledWith('/api/config', { body: { 'map::terrain::by-basemap': { '5': 9 } } });
     });
+
+    it('saves the offline packs ticked in the form, although the form is replaced by a spinner while saving', async () => {
+        GET.mockImplementation(async (path: string) => {
+            if (path === '/api/basemap/{:basemapid}/offline') {
+                return { data: { basemap: 5, enabled: false, packs: [], issues: [] }, error: undefined };
+            }
+            return { data: stored, error: undefined };
+        });
+        PATCH.mockResolvedValue({ data: stored, error: undefined });
+        PUT.mockResolvedValue({ data: {}, error: undefined });
+        refresh.mockResolvedValue({});
+        const wrapper = mount(EditModal, {
+            props: { basemap: { id: 5, name: 'AWS Standard Dark' } },
+            global: { stubs: { TablerModal: { template: '<div><slot /></div>' }, BasemapTypeSelector: true } },
+        });
+        await flushPromises();
+        mounted.push(wrapper);
+        Array.from(document.body.querySelectorAll('label')).find((l) => l.textContent?.includes('Advanced Options'))!.click();
+        await flushPromises();
+        const section = Array.from(document.body.querySelectorAll('div.row.border.rounded')).find((el) => el.textContent?.includes('Offline Packs'));
+        expect(section).toBeTruthy();
+        const toggle = section!.querySelector('input[type=checkbox]') as HTMLInputElement;
+        toggle.click();
+        await flushPromises();
+        await (wrapper.vm as unknown as Vm).save();
+        expect(PUT).toHaveBeenCalledWith('/api/basemap/{:basemapid}/offline', {
+            params: { path: { ':basemapid': 5 } },
+            body: { enabled: true, packs: [] },
+        });
+    });
 });

@@ -248,6 +248,9 @@ async function fetchBasemap(basemapId: number): Promise<void> {
 async function save(): Promise<void> {
     errors.value = validateEditing(editing.value);
     if (errors.value.name || errors.value.url) return;
+    // While saving, a spinner replaces the form, which unmounts the parts that registered a hook and removes
+    // them from the set. Take the hooks now, while the form is still there
+    const hooks = [...saveHooks];
 
     const protocol = activeMode.value?.protocol;
     if (!protocol) throw new Error('Select a basemap type before saving');
@@ -285,7 +288,7 @@ async function save(): Promise<void> {
         }
 
         await saveTerrain(basemapId);
-        for (const hook of saveHooks) await hook(basemapId);
+        for (const hook of hooks) await hook(basemapId);
 
         emit('close');
     } finally {
