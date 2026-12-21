@@ -104,7 +104,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue';
+import { computed, provide, ref, onMounted } from 'vue';
 import { Preferences } from '@capacitor/preferences';
 import { server, std, stdurl } from '../../std.ts';
 import { fetchBasemapTileJSON } from '../../utils/tilejson.ts';
@@ -114,6 +114,8 @@ import Icon from '../../base/icon.ts';
 import { spriteFieldsError, readSpriteFields } from '../../utils/basemap-config.ts';
 import { readTerrainAssignment, writeTerrainAssignment } from '../../utils/terrain-assignment.ts';
 import BasemapTypeSelector from './TypeSelector.vue';
+import { SAVE_HOOKS } from './offline-hooks.ts';
+import type { SaveHook } from './offline-hooks.ts';
 import {
     BasemapModes,
     beginMode,
@@ -147,6 +149,9 @@ const props = withDefaults(defineProps<{
     basemap: () => ({})
 });
 
+// Parts of the form that save through their own API calls, run once the basemap itself is saved
+const saveHooks = new Set<SaveHook>();
+provide(SAVE_HOOKS, saveHooks);
 const loading = ref(false);
 const warnSharing = ref(false);
 const isSystemAdmin = ref(false);
@@ -280,6 +285,7 @@ async function save(): Promise<void> {
         }
 
         await saveTerrain(basemapId);
+        for (const hook of saveHooks) await hook(basemapId);
 
         emit('close');
     } finally {

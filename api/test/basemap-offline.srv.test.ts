@@ -58,6 +58,26 @@ test('GET: api/basemap/1/offline - off until an admin sets it up', async () => {
     assert.deepEqual(res.body, { basemap: 1, enabled: false, packs: [], issues: [] });
 });
 
+test('GET: api/offline/tileset/pack-north - what a hosted tileset says about itself', async () => {
+    const res = await flight.fetch('/api/offline/tileset/pack-north', { method: 'GET', auth: admin() }, true);
+    assert.equal(res.body.tileset, 'pack-north');
+    assert.equal(res.body.label, '');
+    assert.equal(res.body.available, true);
+    assert.equal(res.body.size, 1401908806);
+    assert.equal(res.body.source_date, '2026-12-01');
+    assert.deepEqual(res.body.bounds, [172.5, -41.8, 178.9, -34.2]);
+});
+
+test('GET: api/offline/tileset/nope - a tileset that does not exist', async () => {
+    const res = await flight.fetch('/api/offline/tileset/nope', { method: 'GET', auth: admin() }, false);
+    assert.equal(res.status, 404);
+});
+
+test('GET: api/offline/tileset/pack-north - only a System Administrator', async () => {
+    const res = await flight.fetch('/api/offline/tileset/pack-north', { method: 'GET', auth: user() }, false);
+    assert.equal(res.status, 401);
+});
+
 test('PUT: api/basemap/1/offline - only a System Administrator', async () => {
     const res = await flight.fetch('/api/basemap/1/offline', {
         method: 'PUT',

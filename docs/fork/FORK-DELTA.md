@@ -1074,12 +1074,22 @@ stored: size, area, zoom range, vector layers, source date and sha256 are read f
   `PUT` replaces it and is for System Administrators. It refuses a tileset that does not exist, a name that is a path, a kind of tile that
   does not fit the basemap type, and packs that do not fit together: the same tile type, zoom range, source date and vector layers
   (otherwise gaps or seams appear where two packs meet). Terrain basemaps cannot have packs.
+- `GET /api/offline/tileset/:tileset` (admin) is what one hosted tileset says about itself. The admin form shows it before a tileset is added as a pack.
 - `GET /api/offline/basemap` lists the basemaps the user can see that have packs, with the packs. It is what the packs screen reads.
 - `GET /api/basemap/:id/offline/pack/:tileset/download` answers 302 with a presigned S3 link valid for an hour, so a 1.5 GB file never
   streams through the API. It takes the `token` query parameter, so the Android downloader can use a plain URL. A resumed download asks
   again and gets a fresh link.
 - The tileset name is one path segment because the hosted tileset route (`tasks/pmtiles/routes/public.ts`) only serves one.
 - Raster packs pass the validation, but nothing builds them yet.
+
+**Admin form** (system administrators, server basemaps that are not overlays or terrain):
+`app/src/plugins/basemaps/OfflinePacksSection.vue`, `OfflinePackAddDialog.vue`, `offline-hooks.ts`, `app/src/utils/offline-packs.ts`
+(placed in `TypeSelectorBase.vue`, saved from `EditModal.vue`). The "Offline Packs" section of the basemap editor has the on/off switch and
+the pack list. The "Add Offline Pack" dialog lists the hosted tilesets (from the tile server), reads each picked one with
+`GET /api/offline/tileset/:tileset`, shows what the file says, and refuses a pack that does not fit the packs already listed. Several can be
+added at once, with labels taken from the names without the words they share. The list is saved with the basemap: the editor provides a
+set of save hooks (`SAVE_HOOKS`) that it runs after the basemap itself is saved, so the section keeps its own API calls. The server
+repeats every check, so the form is only the early warning.
 
 ### Basemap tile proxy: upstream User-Agent, Referer and errors
 

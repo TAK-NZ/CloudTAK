@@ -208,6 +208,26 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }
     });
 
+    await schema.get('/offline/tileset/:tileset', {
+        name: 'Get Offline Tileset',
+        group: 'BaseMap',
+        description: 'What a hosted tileset says about itself (size, area, zoom range, layers, source date, checksum), for choosing it as an offline pack',
+        params: Type.Object({
+            tileset: Type.String({ pattern: TILESET_PATTERN }),
+        }),
+        res: OfflinePackResponse,
+        security: Auth.security({ admin: true }),
+    }, async (req, res) => {
+        try {
+            await Auth.as_user(config, req, { admin: true });
+            const info = await packInfo(req.params.tileset);
+            if (!info) throw new Err(404, null, `Hosted tileset ${req.params.tileset} does not exist`);
+            res.json(view({ tileset: info.tileset, label: '', group: '' }, info));
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
     await schema.get('/offline/basemap', {
         name: 'List Offline Basemaps',
         group: 'BaseMap',
