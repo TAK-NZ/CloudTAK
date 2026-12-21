@@ -219,21 +219,23 @@ async function toggle(name: string): Promise<void> {
     selected.value = next;
 }
 
-watch(selected, async (now) => {
-    const missing = [...now].filter((name) => !known.value.has(name));
-    if (!missing.length) return;
-    reading.value = true;
-    await Promise.all(missing.map(async (name) => {
-        try {
-            known.value.set(name, await readTileset(name));
-        } catch (err) {
-            known.value.set(name, err instanceof Error ? err : new Error(String(err)));
-        }
-    }));
-    known.value = new Map(known.value);
-    reading.value = false;
+// Tilesets being read now. A pick made while earlier reads are still running must neither read the same file again nor
+// end the reading state early
+const inflight = new Set<string>();
+watch(selected, (now) => {
+    for (const name of [...now].filter((name) => !known.value.has(name) && !inflight.has(name))) {
+        inflight.add(name);
+        reading.value = true;
+        readTileset(name)
+            .catch((err: unknown) => err instanceof Error ? err : new Error(String(err)))
+            .then((result) => {
+                // A new map each time, taken now: a read that finished meanwhile has already replaced it
+                known.value = new Map(known.value).set(name, result);
+                inflight.delete(name);
+                reading.value = inflight.size > 0;
+            });
+    }
 });
-
 function add(): void {
     const one = selected.value.size === 1;
     emit('add', infos.value.map((info) => ({

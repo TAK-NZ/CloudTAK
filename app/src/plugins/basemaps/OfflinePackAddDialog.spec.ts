@@ -165,4 +165,29 @@ describe('Basemaps/OfflinePackAddDialog', () => {
         expect(wrapper.emitted('close')).toHaveLength(1);
         expect(wrapper.emitted('add')).toBeUndefined();
     });
+
+    it('keeps every file read when tilesets are picked while earlier reads are still running', async () => {
+        const wrapper = await open([]);
+        const requests: Array<{ name: string; answer: () => void }> = [];
+        GET.mockImplementation((_path: string, req: { params: { path: { ':tileset': string } } }) => new Promise((resolve) => {
+            const name = req.params.path[':tileset'];
+            requests.push({ name, answer: () => resolve({ data: info(name, { size: 1000 }) }) });
+        }));
+        const click = async (name: string) => {
+            const row = wrapper.findAll('.tileset-list > *').find((item) => item.text() === name)!;
+            await row.trigger('click');
+            await flushPromises();
+        };
+        await click('linz-vector-north-island');
+        await click('linz-vector-south-island');
+        await click('linz-vector-otago');
+        // Answer in the order the requests were made, one at a time
+        for (const request of [...requests]) {
+            request.answer();
+            await flushPromises();
+        }
+        expect(wrapper.text()).toContain('3 packs');
+        const add = wrapper.findAll('button').find((b) => b.text().startsWith('Add'))!;
+        expect(add.attributes('disabled')).toBeUndefined();
+    });
 });

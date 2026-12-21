@@ -218,6 +218,8 @@ async function save(basemapId: number): Promise<void> {
 }
 
 const hooks = inject(SAVE_HOOKS, null);
+// Without an editor that provides the hooks nothing here would ever be saved, and the form would not say so
+if (!hooks) console.error('The Offline Packs section is used outside an editor that saves it');
 hooks?.add(save);
 onUnmounted(() => hooks?.delete(save));
 

@@ -100,6 +100,7 @@ import type { TileJSON } from '../../types.ts';
 import StyleContainer from '../ETL/Styling/Style.vue';
 import UserSelect from '../util/UserSelect.vue';
 import BasemapTypeSelector from '../../plugins/basemaps/TypeSelector.vue';
+import { provideSaveHooks } from '../../plugins/basemaps/offline-hooks.ts';
 import {
     BasemapModes,
     beginMode,
@@ -129,6 +130,8 @@ const isNew = computed(() => route.params.overlay === 'new');
 const basemapId = computed(() => isNew.value ? undefined : Number(route.params.overlay));
 
 const loading = ref(true);
+// Parts of the form that save through their own API calls (the offline packs), run once the basemap itself is saved
+const saveHooks = provideSaveHooks();
 const warnSharing = ref(false);
 const username = ref('');
 const scope = ref<BasemapScope>('server');
@@ -189,6 +192,9 @@ async function saveOverlay(): Promise<void> {
     const protocol = activeMode.value?.protocol;
     if (!protocol) throw new Error('Select a basemap type before saving');
 
+    // The spinner replaces the form, which removes each part's hook from the set. Take them while the form is still there
+    const hooks = saveHooks.take();
+
     loading.value = true;
     try {
         const body = toBasemapBody(editing.value, protocol, scope.value);
@@ -204,6 +210,7 @@ async function saveOverlay(): Promise<void> {
             });
             if (res.error) throw new Error(res.error.message);
             await saveTerrain(basemapId.value);
+            for (const hook of hooks) await hook(basemapId.value);
         } else {
             const res = await server.POST('/api/basemap', {
                 params: { query },
@@ -211,6 +218,7 @@ async function saveOverlay(): Promise<void> {
             });
             if (res.error) throw new Error(res.error.message);
             await saveTerrain(res.data.id);
+            for (const hook of hooks) await hook(res.data.id);
 
             router.push(`/admin/overlay/${res.data.id}`);
         }
