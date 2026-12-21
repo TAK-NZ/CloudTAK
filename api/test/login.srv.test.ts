@@ -104,6 +104,33 @@ test('POST: api/login - username is case insensitive', async () => {
     `));
 });
 
+test('POST: api/login - wrong password answers with an HTML page from the TAK Server', async () => {
+    // TAK Server answers a rejected password on /oauth/token with a 200 HTML page, not JSON
+    flight.tak.mockWebtak.unshift(async (request, response) => {
+        if (request.method === 'POST' && request.url && request.url.startsWith('/oauth/token')) {
+            response.setHeader('Content-Type', 'text/html');
+            response.write('<!DOCTYPE html><html><head><title>Login</title></head><body>Login failed</body></html>');
+            response.end();
+            return true;
+        }
+        return false;
+    });
+    try {
+        const res = await flight.fetch('/api/login', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { username: 'admin@example.com', password: 'wrong-password' },
+        }, false);
+        assert.equal(res.status, 400);
+        assert.deepEqual(res.body, {
+            status: 400,
+            message: 'Invalid Username or Password',
+            messages: [],
+        });
+    } finally {
+        flight.tak.mockWebtak.shift();
+    }
+});
 test('GET: api/login - certificate revoked on the TAK Server', async () => {
     const login = await flight.fetch('/api/login', {
         method: 'POST',

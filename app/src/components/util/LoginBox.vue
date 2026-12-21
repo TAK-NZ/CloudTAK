@@ -29,6 +29,13 @@
             :description='ssoError'
             severity='danger'
         />
+        <TablerInlineAlert
+            v-if='loginError && !loading && !renewing'
+            class='mb-3'
+            title='Login Failed'
+            :description='loginError'
+            severity='danger'
+        />
         <TablerLoading
             v-if='loading'
             :desc='renewing ? "Renewing Certificate" : loadingMessage'
@@ -261,6 +268,8 @@ const albOidcForced = ref(false);
 // set whenever an SSO login fails, or is rejected for an account restricted to
 // local login.
 const ssoError = ref<string | null>(null);
+// The reason the last username and password login was rejected, shown above the form
+const loginError = ref<string | null>(null);
 const storedUsername = ref<string | null>(null);
 const body = ref<Login_Create>({
     username: '',
@@ -543,6 +552,7 @@ async function handleSSOCallback(callback: SSOCallback): Promise<void> {
 
 async function createLogin() {
     loading.value = true;
+    loginError.value = null;
 
     try {
         const res = await server.POST('/api/login', {
@@ -564,7 +574,7 @@ async function createLogin() {
         if (albOidcForced.value && err instanceof Error && err.message.includes('restricted')) {
             void loginWithSSO();
         } else {
-            throw err;
+            loginError.value = err instanceof Error ? err.message : String(err);
         }
     }
 }
