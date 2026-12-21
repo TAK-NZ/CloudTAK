@@ -3,6 +3,19 @@ import type { PluginListenerHandle } from '@capacitor/core';
 import type { GetStatusResult } from '@capawesome/capacitor-network';
 import { WorkerMessageType } from '../../utils/events.ts';
 import type { WorkerMessage, NetworkChangeBody } from '../../utils/events.ts';
+import { lowDataReason, parseLowDataSetting, DEFAULT_LOW_DATA_SETTING } from '../../utils/low-data.ts';
+import type { LowDataSetting, LowDataReason } from '../../utils/low-data.ts';
+
+/** Where this device keeps its low-data setting (TAK-NZ/CloudTAK#354) */
+export const LOW_DATA_STORAGE_KEY = 'cloudtak-low-data';
+
+function readLowDataSetting(): LowDataSetting {
+    try {
+        return parseLowDataSetting(globalThis.localStorage?.getItem(LOW_DATA_STORAGE_KEY));
+    } catch {
+        return DEFAULT_LOW_DATA_SETTING;
+    }
+}
 
 /**
  * Network status exposed by `@capawesome/capacitor-network` 0.1.3.
@@ -18,6 +31,9 @@ export class NetworkStatus {
     private ultraConstrained: boolean | null = null;
     private reachable: boolean | null = null;
     private listener: PluginListenerHandle | null = null;
+    private lowDataChoice: LowDataSetting = readLowDataSetting();
+    private lowReason: LowDataReason | null = lowDataReason(this.lowDataChoice, { constrained: null, ultraConstrained: null });
+    private lowDataListeners = new Set<(on: boolean) => void>();
     private channel: BroadcastChannel | null = null;
 
     // General connection state
@@ -55,6 +71,37 @@ export class NetworkStatus {
      */
     get isUltraConstrained(): boolean | null {
         return this.ultraConstrained;
+    }
+
+    // Low-data mode (TAK-NZ/CloudTAK#354)
+    /** What the user chose for this device: follow the network, always on, or never */
+    get lowDataSetting(): LowDataSetting {
+        return this.lowDataChoice;
+    }
+    /** True when this device should use less data, from the setting and the network signals */
+    get isLowData(): boolean {
+        return this.lowReason !== null;
+    }
+    /** Why low-data mode is on, or null when it is off */
+    get lowDataReason(): LowDataReason | null {
+        return this.lowReason;
+    }
+    setLowDataSetting(setting: LowDataSetting): void {
+        this.lowDataChoice = setting;
+        try {
+            globalThis.localStorage?.setItem(LOW_DATA_STORAGE_KEY, setting);
+        } catch (err) {
+            // The choice then lasts until the app is closed
+            console.warn('Could not save the low-data setting', err);
+        }
+        if (this.refreshLowData()) this.broadcast();
+    }
+    /** Called with the new value each time low-data mode turns on or off */
+    onLowDataChange(listener: (on: boolean) => void): () => void {
+        this.lowDataListeners.add(listener);
+        return () => {
+            this.lowDataListeners.delete(listener);
+        };
     }
 
     // Android-only connection conditions
@@ -98,7 +145,7 @@ export class NetworkStatus {
 
         this.channel.postMessage({
             type: WorkerMessageType.Network_Change,
-            body: { online: this.online } satisfies NetworkChangeBody
+            body: { online: this.online, lowData: this.lowReason !== null, lowDataReason: this.lowReason } satisfies NetworkChangeBody
         } satisfies WorkerMessage);
     }
 
@@ -112,6 +159,28 @@ export class NetworkStatus {
         this.ultraConstrained = status.ultraConstrained;
         this.reachable = status.internetReachable;
 
-        if (this.online !== wasOnline) this.broadcast();
+        const lowDataChanged = this.refreshLowData();
+        if (this.online !== wasOnline || lowDataChanged) this.broadcast();
+    }
+
+    /** Recompute low-data mode. Returns true when it, or the reason for it, changed */
+    private refreshLowData(): boolean {
+        const before = this.lowReason;
+        this.lowReason = lowDataReason(this.lowDataChoice, {
+            constrained: this.constrained,
+            ultraConstrained: this.ultraConstrained
+        });
+        if (this.lowReason === before) return false;
+        // Listeners hear about the mode, not the reason
+        if ((before === null) !== (this.lowReason === null)) {
+            for (const listener of this.lowDataListeners) {
+                try {
+                    listener(this.lowReason !== null);
+                } catch (err) {
+                    console.error('Low-data listener failed', err);
+                }
+            }
+        }
+        return true;
     }
 }

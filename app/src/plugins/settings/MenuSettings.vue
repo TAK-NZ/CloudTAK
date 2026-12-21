@@ -28,6 +28,19 @@
                 </div>
             </StandardItem>
             <StandardItem
+                @click='router.push("/menu/settings/data-use")'
+            >
+                <div class='d-flex align-items-center px-2 py-2'>
+                    <IconAntennaBars3
+                        :size='32'
+                        stroke='1'
+                    />
+                    <div class='ms-2 flex-grow-1 font-weight-bold'>
+                        Data Use
+                    </div>
+                </div>
+            </StandardItem>
+            <StandardItem
                 @click='router.push("/menu/settings/permissions")'
             >
                 <div class='d-flex align-items-center px-2 py-2'>
@@ -146,6 +159,7 @@ import {
     IconRobot,
     IconUserCog,
     IconAdjustments,
+    IconAntennaBars3,
     IconLock,
     IconFingerprint,
     IconDeviceDesktop,

@@ -53,6 +53,11 @@ export default {
         }, 'home-menu');
 
         api.routes.add({
+            path: 'settings/data-use',
+            name: 'home-menu-settings-data-use',
+            component: () => import('./MenuSettingsDataUse.vue')
+        }, 'home-menu');
+        api.routes.add({
             path: 'settings/plugins',
             name: 'home-menu-settings-plugins',
             component: () => import('./MenuSettingsPlugins.vue')

@@ -15,6 +15,23 @@ export const ProfileLocationBody = Type.Object({
     time: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
 });
 
+/** The native location layer sends how often it reports in this header (milliseconds); its body is fixed */
+export const LOCATION_INTERVAL_HEADER = 'x-location-interval';
+
+const MIN_STALE_MS = 60_000;
+const STALE_INTERVALS = 3;
+const MAX_INTERVAL_MS = 10 * 60_000;
+
+/**
+ * How long a position stays valid: a minute, or three reporting intervals when the device reports less often
+ * (low-data mode). A missing, unparsable or absurd interval means a minute.
+ */
+export function selfStaleMs(interval: unknown): number {
+    const ms = Number(interval);
+    if (!Number.isFinite(ms) || ms <= 0) return MIN_STALE_MS;
+    return Math.max(MIN_STALE_MS, Math.min(ms, MAX_INTERVAL_MS) * STALE_INTERVALS);
+}
+
 /**
  * Type reported for the user's own position - always the TAK team member type.
  * `profile.tak_type` is the Default Point Type for features the user creates
@@ -27,9 +44,10 @@ export function selfLocationFeature(
     username: string,
     profile: Partial<Pick<Static<typeof Profile>, 'tak_callsign' | 'tak_remarks' | 'tak_group' | 'tak_role'>>,
     body: Static<typeof ProfileLocationBody>,
+    intervalMs?: unknown,
 ) {
     const now = typeof body.time === 'number' ? new Date(body.time) : new Date();
-    const stale = new Date(now.getTime() + 60_000);
+    const stale = new Date(now.getTime() + selfStaleMs(intervalMs));
     const callsign = profile.tak_callsign || 'Unknown';
     const uid = profileUid(username);
 
