@@ -1088,7 +1088,8 @@ stored: size, area, zoom range, vector layers, source date and sha256 are read f
 the pack list. The "Add Offline Pack" dialog lists the hosted tilesets (from the tile server), reads each picked one with
 `GET /api/offline/tileset/:tileset`, shows what the file says, and refuses a pack that does not fit the packs already listed. Several can be
 added at once, with labels taken from the names without the words they share. The list is saved with the basemap: the editor provides a
-set of save hooks (`SAVE_HOOKS`) that it runs after the basemap itself is saved, so the section keeps its own API calls. The server
+set of save hooks (`SAVE_HOOKS`) that it runs after the basemap itself is saved, so the section keeps its own API calls. The editor takes the hooks
+when Save is pressed, because the spinner that replaces the form while saving unmounts the section and removes its hook from the set. The server
 repeats every check, so the form is only the early warning.
 
 **Client core (Android and iOS)**: `app/src/stores/modules/offline-packs.ts`, `basemap-packs.ts`, `app/src/utils/offline-pack-files.ts`,
