@@ -350,8 +350,9 @@ export interface DBSprite {
  */
 export type DBOfflinePack = {
     /**
-     * `pack-<tileset>` (or the same with `.update`): which pack this is. Rows from before packs were shared between
-     * basemaps have `pack-<basemap>-<tileset>`; they still work, and are replaced when the pack is updated.
+     * `pack-t-<tileset>` (or `pack-u-<tileset>`, the place an update goes to): which pack this is. Rows from before packs
+     * were shared between basemaps have `pack-<basemap>-<tileset>` (or the same with `.update`); they still work, and are
+     * replaced when the pack is updated.
      */
     id: string;
     /**

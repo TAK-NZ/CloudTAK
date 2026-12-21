@@ -28,9 +28,14 @@ export function supportsOfflinePacks(): boolean {
 /** Every pack id starts with this, which is how the downloader events of a pack are told from those of an overlay file */
 export const PACK_ID_PREFIX = 'pack-';
 
-/** One pack per tileset: basemaps that list the same tileset share the file, and it is downloaded once */
+/**
+ * One pack per tileset: basemaps that list the same tileset share the file, and it is downloaded once. The `t-` and `u-`
+ * (below) keep one pack's ids from ever being another's, whatever a tileset is called: a tileset name may contain dots and
+ * start with digits, so `pack-<tileset>` could equal `pack-<basemap>-<tileset>` of a pack saved before sharing, and
+ * `<id>.update` could equal the id of a tileset called `<name>.update`. Ids from before always have a number after `pack-`.
+ */
 export function packId(tileset: string): string {
-    return `${PACK_ID_PREFIX}${tileset}`;
+    return `${PACK_ID_PREFIX}t-${tileset}`;
 }
 /** The basemaps a pack on the device serves */
 export function packBasemaps(row: { basemap: number; basemaps?: Array<number> }): Array<number> {
@@ -43,8 +48,7 @@ export function packBasemaps(row: { basemap: number; basemaps?: Array<number> })
  * with each update.
  */
 export function packSlots(tileset: string): [string, string] {
-    const id = packId(tileset);
-    return [id, `${id}.update`];
+    return [packId(tileset), `${PACK_ID_PREFIX}u-${tileset}`];
 }
 
 /** What names a pack's file: its row, or just the pack id */

@@ -384,9 +384,17 @@ async function cancel(pack: OfflinePack): Promise<void> {
 async function remove(pack: OfflinePack): Promise<void> {
     // Also a pack saved under the id it had before packs were shared between basemaps
     const ids = new Set([...slotsOf(pack), ...rows.value.filter((row) => row.tileset === pack.tileset).map((row) => row.id)]);
+    // Every place is tried, so one that cannot be deleted does not leave the others behind
+    const failed: Array<unknown> = [];
     for (const id of ids) {
-        if (packDownloads.has(id) || rows.value.some((row) => row.id === id)) await removeOfflinePack(id);
+        if (!packDownloads.has(id) && !rows.value.some((row) => row.id === id)) continue;
+        try {
+            await removeOfflinePack(id);
+        } catch (err) {
+            failed.push(err);
+        }
     }
+    if (failed.length) console.warn('Failed to delete part of an offline pack', failed);
 }
 
 async function load(): Promise<void> {

@@ -441,14 +441,22 @@ export async function installOfflinePack(
  * Tell the packs on the device which basemaps use them, from the catalog: a tileset an admin attached to another basemap
  * afterwards serves that basemap too, with no new download. A tileset the catalog no longer lists keeps what it had.
  */
-export async function syncPackBasemaps(catalog: Array<{ id: number, packs: Array<{ tileset: string }> }>): Promise<void> {
+export async function syncPackBasemaps(catalog: Array<{ id: number, name?: string, packs: Array<{ tileset: string }> }>): Promise<void> {
     let changed = false;
     for (const row of await db.offline_pack.toArray()) {
-        const ids = catalog.filter((item) => item.packs.some((pack) => pack.tileset === row.tileset)).map((item) => item.id).sort((a, b) => a - b);
+        const listing = catalog.filter((item) => item.packs.some((pack) => pack.tileset === row.tileset));
+        const ids = listing.map((item) => item.id).sort((a, b) => a - b);
         if (!ids.length) continue;
         const have = [...packBasemaps(row)].sort((a, b) => a - b);
-        if (ids.length === have.length && ids.every((id, i) => id === have[i])) continue;
-        await db.offline_pack.update(row.id, { basemaps: ids });
+        // The download address names `basemap`, and the server only serves a tileset through a basemap that lists it: when
+        // that basemap no longer does, a retry would be refused, so the pack is moved to one that does
+        const via = ids.includes(row.basemap) ? undefined : listing.find((item) => item.id === ids[0])!;
+        const same = ids.length === have.length && ids.every((id, i) => id === have[i]);
+        if (same && !via) continue;
+        await db.offline_pack.update(row.id, {
+            basemaps: ids,
+            ...(via ? { basemap: via.id, basemap_name: via.name ?? row.basemap_name } : {}),
+        });
         changed = true;
     }
     if (changed) await reloadPackRegistry();

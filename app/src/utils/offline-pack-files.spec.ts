@@ -57,11 +57,18 @@ describe('offline pack files', () => {
 
     it('names a pack by its tileset, so basemaps that share a tileset share the pack', () => {
         const id = packId('linz-vector-north');
-        expect(id).toBe('pack-linz-vector-north');
+        expect(id).toBe('pack-t-linz-vector-north');
         expect(id.startsWith(PACK_ID_PREFIX)).toBe(true);
     });
     it('gives a pack two places, so an update can be downloaded next to it', () => {
-        expect(packSlots('linz-vector-north')).toEqual(['pack-linz-vector-north', 'pack-linz-vector-north.update']);
+        expect(packSlots('linz-vector-north')).toEqual(['pack-t-linz-vector-north', 'pack-u-linz-vector-north']);
+    });
+    it('never gives two packs the same id, whatever the tilesets are called', () => {
+        // A tileset name may contain dots and start with digits
+        const ids = ['north', 'north.update', '48-north', 'u-north', 't-north'].flatMap((tileset) => packSlots(tileset));
+        expect(new Set(ids).size).toBe(ids.length);
+        // Ids from before sharing have a basemap number straight after "pack-"
+        for (const id of ids) expect(/^pack-\d+-/.test(id)).toBe(false);
     });
     it('says which basemaps a pack serves: the listed ones, or for an older row the one it was downloaded for', () => {
         expect(packBasemaps({ basemap: 48, basemaps: [48, 7] })).toEqual([48, 7]);
