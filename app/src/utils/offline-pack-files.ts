@@ -24,6 +24,16 @@ export function packId(basemap: number, tileset: string): string {
     return `${PACK_ID_PREFIX}${basemap}-${tileset}`;
 }
 
+/**
+ * A pack has two places on the device, so an update can be downloaded next to the pack it replaces: the pack in use
+ * stays until the new file is verified, then the old one is deleted. Which of the two holds the pack in use changes
+ * with each update.
+ */
+export function packSlots(basemap: number, tileset: string): [string, string] {
+    const id = packId(basemap, tileset);
+    return [id, `${id}.update`];
+}
+
 /** Relative to the app's own files directory, which is where the downloader puts it */
 export function packDestination(id: string): string {
     return `${PACKS_DIR}/${id}.pmtiles`;

@@ -258,6 +258,77 @@ describe('removeOfflinePack', () => {
     });
 });
 
+describe('updating a pack', () => {
+    const NEWER = { ...PACK as object, source_date: '2026-12-01', sha256: 'abc123' } as never;
+    const UPDATE_ID = `${ID}.update`;
+    const UPDATE_PATH = `OfflinePacks/${UPDATE_ID}.pmtiles`;
+
+    async function installed() {
+        const loaded = await load();
+        const stop = loaded.store.initOfflinePacks();
+        await vi.waitFor(() => expect(state.listeners.has('downloadCompleted')).toBe(true));
+        await loaded.store.installOfflinePack(BASEMAP, PACK, { wifiOnly: true });
+        state.files.set(PATH, 100);
+        state.listeners.get('downloadCompleted')?.({ id: ID });
+        await vi.waitFor(async () => expect((await loaded.db.offline_pack.get(ID))?.state).toBe('complete'));
+        downloader.download.mockClear();
+        return { ...loaded, stop };
+    }
+
+    it('does not download a pack again when the source data is not newer', async () => {
+        const { store, stop } = await installed();
+        await store.installOfflinePack(BASEMAP, PACK, { wifiOnly: true });
+        expect(downloader.download).not.toHaveBeenCalled();
+        stop();
+    });
+
+    it('downloads newer source data next to the pack in use', async () => {
+        const { store, db, stop } = await installed();
+        await store.installOfflinePack(BASEMAP, NEWER, { wifiOnly: true });
+        expect(downloader.download).toHaveBeenCalledWith(expect.objectContaining({ id: UPDATE_ID, destination: UPDATE_PATH }));
+        expect((await db.offline_pack.get(ID))?.state).toBe('complete');
+        expect((await db.offline_pack.get(UPDATE_ID))?.state).toBe('pending');
+        stop();
+    });
+
+    it('removes the old pack once the update is verified, and the next update goes back to the first place', async () => {
+        const { store, registry, db, stop } = await installed();
+        await store.installOfflinePack(BASEMAP, NEWER, { wifiOnly: true });
+        state.files.set(UPDATE_PATH, 100);
+        state.listeners.get('downloadCompleted')?.({ id: UPDATE_ID });
+        await vi.waitFor(async () => expect((await db.offline_pack.get(UPDATE_ID))?.state).toBe('complete'));
+        await vi.waitFor(async () => expect(await db.offline_pack.get(ID)).toBeUndefined());
+        expect(state.files.has(PATH)).toBe(false);
+        expect(state.files.has(UPDATE_PATH)).toBe(true);
+        expect(registry.packsOf(48).map((pack) => pack.id)).toEqual([UPDATE_ID]);
+        downloader.download.mockClear();
+        await store.installOfflinePack(BASEMAP, { ...NEWER as object, source_date: '2027-01-01' } as never, { wifiOnly: true });
+        expect(downloader.download).toHaveBeenCalledWith(expect.objectContaining({ id: ID }));
+        stop();
+    });
+
+    it('keeps the pack in use when the update fails its check', async () => {
+        const { store, registry, db, stop } = await installed();
+        await store.installOfflinePack(BASEMAP, NEWER, { wifiOnly: true });
+        state.files.set(UPDATE_PATH, 60);
+        state.listeners.get('downloadCompleted')?.({ id: UPDATE_ID });
+        await vi.waitFor(() => expect(store.packDownloads.get(UPDATE_ID)?.state).toBe('failed'));
+        expect((await db.offline_pack.get(ID))?.state).toBe('complete');
+        expect(state.files.has(PATH)).toBe(true);
+        expect(registry.packsOf(48).map((pack) => pack.id)).toEqual([ID]);
+        stop();
+    });
+
+    it('keeps the pack in use when the update is cancelled', async () => {
+        const { store, db, stop } = await installed();
+        await store.installOfflinePack(BASEMAP, NEWER, { wifiOnly: true });
+        await store.removeOfflinePack(UPDATE_ID);
+        expect((await db.offline_pack.get(ID))?.state).toBe('complete');
+        expect(await db.offline_pack.get(UPDATE_ID)).toBeUndefined();
+        stop();
+    });
+});
+
 describe('initOfflinePacks', () => {
     it('does nothing where packs are not supported', async () => {
         state.platform = 'ios';

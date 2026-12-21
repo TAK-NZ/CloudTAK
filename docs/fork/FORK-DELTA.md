@@ -1121,6 +1121,15 @@ name), `utils/offline-packs.ts` (`readCatalog`, `packBytes`), `stores/map.ts` (`
   takes effect without restarting the app.
 - There is no free-space figure: Capacitor has no API for it.
 
+**Pack updates (Android)**: `utils/offline-pack-files.ts` (`packSlots`), `stores/modules/offline-packs.ts` (`installOfflinePack`, `finish`),
+`utils/offline-packs.ts` (`isNewer`), `OfflinePackRow.vue`, `MenuOfflinePacks.vue`.
+- The admin's packs are rebuilt each month with a new `source-date`. When the catalog's date for a pack is later than the one on the device, the row says
+  "Update from <month> available" and shows an update button.
+- A pack has two places on the device: `pack-<basemap>-<tileset>` and the same with `.update`. An update downloads to the one the pack in use is not in. The pack in use
+  stays, and is read, until the new file has the right size and sha256; then the old file and its record are deleted. A failed or cancelled update leaves the old pack as it was.
+- While both are on the device the newer source date is asked first (`basemap-packs.ts`), so the switch has no gap.
+- Offline sprites need no change: sprite sheets from other hosts are already kept in the local database (`sprite-cache.ts`) and the built-in sheet has its own cache.
+
 ### Basemap tile proxy: upstream User-Agent, Referer and errors
 
 `tasks/pmtiles/routes/basemap.ts`, `tasks/pmtiles/lib/basemap.ts`,

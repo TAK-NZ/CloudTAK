@@ -11,6 +11,7 @@ const remove = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('../../utils/offline-pack-files.ts', () => ({
     supportsOfflinePacks: () => state.supported,
     packId: (basemap: number, tileset: string) => `pack-${basemap}-${tileset}`,
+    packSlots: (basemap: number, tileset: string) => [`pack-${basemap}-${tileset}`, `pack-${basemap}-${tileset}.update`],
 }));
 vi.mock('../../utils/offline-packs.ts', async (importOriginal) => ({
     ...await importOriginal<typeof import('../../utils/offline-packs.ts')>(),
@@ -47,7 +48,7 @@ const pack = (tileset: string, label: string, group: string, bounds: Array<numbe
     tileset, label, group, available: true, size, updated: null, source_date: '2026-12-01', sha256: null,
     tile_type: 'mvt', bounds, minzoom: 0, maxzoom: 15, layers: [],
 });
-const NORTH = pack('north', 'North Island', 'Islands', [172.5, -41.8, 178.9, -34.2], 1_401_908_806);
+const NORTH = { ...pack('north', 'North Island', 'Islands', [172.5, -41.8, 178.9, -34.2], 1_401_908_806), source_date: '2026-12-01' };
 const AUCKLAND = pack('auckland', 'Auckland', 'Regions', [173.7, -37.5, 176.1, -35.6], 246_386_119);
 
 const mounted: Array<{ unmount(): void }> = [];
@@ -109,6 +110,33 @@ describe('Basemaps/MenuOfflinePacks', () => {
         await wrapper.findAll('[role=button]').find((el) => el.text().includes('Covered by'))!.trigger('click');
         expect(wrapper.text()).toContain('Included in North Island');
         expect(wrapper.text()).toContain('1.4 GB of offline maps on this device');
+    });
+
+    it('updates an installed pack when newer source data is published, and deletes both places on delete', async () => {
+        await db.offline_pack.put({
+            id: 'pack-49-north', basemap: 49, basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',
+            size: 1_401_908_806, sha256: null, source_date: '2026-11-01', tile_type: 'mvt', bounds: [172.5, -41.8, 178.9, -34.2],
+            minzoom: 0, maxzoom: 15, layers: [], state: 'complete', started: 1, installed: 1,
+        });
+        const wrapper = await open();
+        await vi.waitFor(() => expect(wrapper.find('[title="Update North Island"]').exists()).toBe(true));
+        expect(wrapper.text()).toContain('Update from Dec 2026 available');
+        await wrapper.find('[title="Update North Island"]').trigger('click');
+        expect(install).toHaveBeenCalledWith({ id: 49, name: 'LINZ Topographic Vector' }, NORTH, { wifiOnly: true });
+    });
+
+    it('cancels an update without deleting the pack in use', async () => {
+        await db.offline_pack.put({
+            id: 'pack-49-north', basemap: 49, basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',
+            size: 1_401_908_806, sha256: null, source_date: '2026-11-01', tile_type: 'mvt', bounds: [172.5, -41.8, 178.9, -34.2],
+            minzoom: 0, maxzoom: 15, layers: [], state: 'complete', started: 1, installed: 1,
+        });
+        const wrapper = await open();
+        packDownloads.set('pack-49-north.update', { state: 'downloading', progress: 0.2, waiting: false });
+        await vi.waitFor(() => expect(wrapper.find('[title="Cancel download"]').exists()).toBe(true));
+        await wrapper.find('[title="Cancel download"]').trigger('click');
+        expect(remove).toHaveBeenCalledTimes(1);
+        expect(remove).toHaveBeenCalledWith('pack-49-north.update');
     });
 
     it('falls back to the packs on the device when the server cannot be reached', async () => {

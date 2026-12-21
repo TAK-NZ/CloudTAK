@@ -113,3 +113,8 @@ export function packBytes(size: number): string {
     if (size >= 1e9) return `${(size / 1e9).toFixed(1)} GB`;
     return size >= 1e8 ? `${Math.round(size / 1e6)} MB` : `${(size / 1e6).toFixed(size >= 1e7 ? 0 : 1)} MB`;
 }
+
+/** A source date (2026-12-01) later than the one the pack on the device has */
+export function isNewer(published: string | null, installed: string | null): boolean {
+    return !!published && !!installed && published > installed;
+}

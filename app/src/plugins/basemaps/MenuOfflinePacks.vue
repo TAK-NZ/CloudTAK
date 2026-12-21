@@ -86,13 +86,15 @@
                             v-if='row.kind === "pack"'
                             :pack='row.pack'
                             :installed='installed.has(row.pack.tileset)'
+                            :installed-date='installed.get(row.pack.tileset)?.source_date'
                             :busy='busyOf(row.pack)'
                             :seconds-left='secondsLeftOf(row.pack)'
                             :slow-rate='link.slowRate'
                             :waiting-text='waitingText'
                             @download='start(row.pack)'
-                            @cancel='stop(row.pack)'
-                            @remove='stop(row.pack)'
+                            @update='start(row.pack)'
+                            @cancel='cancel(row.pack)'
+                            @remove='remove(row.pack)'
                         />
                         <template v-else>
                             <StandardItem
@@ -194,7 +196,7 @@ import type { DBOfflinePack } from '../../database.ts';
 import OverlayManager from '../../base/overlay.ts';
 import { packBytes, readCatalog } from '../../utils/offline-packs.ts';
 import type { OfflineCatalogBasemap, OfflinePack } from '../../utils/offline-packs.ts';
-import { packId, supportsOfflinePacks } from '../../utils/offline-pack-files.ts';
+import { packSlots, supportsOfflinePacks } from '../../utils/offline-pack-files.ts';
 import { installOfflinePack, packDownloads, reconcileOfflinePacks, removeOfflinePack } from '../../stores/modules/offline-packs.ts';
 import {
     arrange,
@@ -238,9 +240,17 @@ watch(wifiOnly, (value) => {
 const selected = computed(() => items.value.find((item) => item.id === selectedId.value));
 const packs = computed(() => selected.value?.packs ?? []);
 const mine = computed(() => rows.value.filter((row) => row.basemap === selectedId.value));
-const installed = computed(() => new Set(mine.value.filter((row) => row.state === 'complete').map((row) => row.tileset)));
+// The pack in use for each tileset: the newest source data, when an update is downloaded next to it
+const installed = computed(() => {
+    const found = new Map<string, DBOfflinePack>();
+    for (const row of mine.value) {
+        const had = found.get(row.tileset);
+        if (row.state === 'complete' && (!had || (row.source_date ?? '') > (had.source_date ?? ''))) found.set(row.tileset, row);
+    }
+    return found;
+});
 const busyTilesets = computed(() => new Set(packs.value.filter((pack) => busyOf(pack)).map((pack) => pack.tileset)));
-const sections = computed(() => arrange(packs.value, installed.value, busyTilesets.value));
+const sections = computed(() => arrange(packs.value, new Set(installed.value.keys()), busyTilesets.value));
 
 const waitingText = computed(() => {
     if (link.value.kind === 'none') return 'Waiting for a connection';
@@ -250,9 +260,16 @@ const waitingText = computed(() => {
 const usedBytes = computed(() => installedBytes(rows.value));
 const storageText = computed(() => `${packBytes(usedBytes.value)} of offline maps on this device`);
 
+function slotsOf(pack: OfflinePack): [string, string] | [] {
+    return selectedId.value ? packSlots(selectedId.value, pack.tileset) : [];
+}
+
 function busyOf(pack: OfflinePack) {
-    if (!selectedId.value) return undefined;
-    return packDownloads.get(packId(selectedId.value, pack.tileset));
+    for (const slot of slotsOf(pack)) {
+        const found = packDownloads.get(slot);
+        if (found) return found;
+    }
+    return undefined;
 }
 
 // What this screen first saw of each download, to work out its speed
@@ -260,9 +277,8 @@ const seen = new Map<string, { at: number; progress: number }>();
 
 function secondsLeftOf(pack: OfflinePack): number | undefined {
     const busy = busyOf(pack);
-    if (!busy || busy.state !== 'downloading' || busy.waiting || !selectedId.value) return undefined;
-    const id = packId(selectedId.value, pack.tileset);
-    const from = seen.get(id);
+    if (!busy || busy.state !== 'downloading' || busy.waiting) return undefined;
+    const from = slotsOf(pack).map((slot) => seen.get(slot)).find(Boolean);
     return from ? secondsLeft(busy.progress, from, now.value) : undefined;
 }
 
@@ -293,9 +309,16 @@ async function start(pack: OfflinePack): Promise<void> {
     }
 }
 
-async function stop(pack: OfflinePack): Promise<void> {
-    if (!selected.value) return;
-    await removeOfflinePack(packId(selected.value.id, pack.tileset));
+/** Stop a download, and keep the pack that is in use */
+async function cancel(pack: OfflinePack): Promise<void> {
+    for (const slot of slotsOf(pack)) if (packDownloads.has(slot)) await removeOfflinePack(slot);
+}
+
+/** Delete the pack from the device, with any download of an update */
+async function remove(pack: OfflinePack): Promise<void> {
+    for (const slot of slotsOf(pack)) {
+        if (packDownloads.has(slot) || rows.value.some((row) => row.id === slot)) await removeOfflinePack(slot);
+    }
 }
 
 async function load(): Promise<void> {

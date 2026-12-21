@@ -59,4 +59,27 @@ describe('Basemaps/OfflinePackRow', () => {
         expect(wrapper.text()).toContain('Offline');
         expect(wrapper.find('[title="Download North Island"]').exists()).toBe(false);
     });
+
+    it('offers an update when a newer source date is published', async () => {
+        const wrapper = row({ installed: true, installedDate: '2026-11-01' });
+        expect(wrapper.text()).toContain('Installed Nov 2026. Update from Dec 2026 available');
+        expect(wrapper.find('.text-warning').exists()).toBe(true);
+        await wrapper.find('[title="Update North Island"]').trigger('click');
+        expect(wrapper.emitted('update')).toHaveLength(1);
+    });
+
+    it('offers no update when the pack on the device is current', () => {
+        const wrapper = row({ installed: true, installedDate: '2026-12-01' });
+        expect(wrapper.text()).toContain('Installed Dec 2026');
+        expect(wrapper.text()).not.toContain('Update');
+        expect(wrapper.find('[title="Update North Island"]').exists()).toBe(false);
+    });
+
+    it('shows the progress of an update with the pack still in use, and a cancel button', async () => {
+        const wrapper = row({ installed: true, installedDate: '2026-11-01', busy: { state: 'downloading', progress: 0.5, waiting: false } });
+        expect(wrapper.text()).toContain('701 MB of 1.4 GB');
+        expect(wrapper.find('[title="Update North Island"]').exists()).toBe(false);
+        await wrapper.find('[title="Cancel download"]').trigger('click');
+        expect(wrapper.emitted('cancel')).toHaveLength(1);
+    });
 });

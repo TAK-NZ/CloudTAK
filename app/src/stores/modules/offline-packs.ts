@@ -19,9 +19,10 @@ import {
     packDestination,
     packFileSize,
     packFileUrl,
-    packId,
+    packSlots,
     supportsOfflinePacks,
 } from '../../utils/offline-pack-files.ts';
+import { isNewer } from '../../utils/offline-packs.ts';
 import type { OfflinePack } from '../../utils/offline-packs.ts';
 import { loadPackRegistry, reloadPackRegistry } from './basemap-packs.ts';
 
@@ -101,6 +102,10 @@ async function finish(id: string): Promise<void> {
         }
 
         await db.offline_pack.update(id, { state: 'complete', installed: Date.now() });
+        // The pack this one replaces goes now that the new file is in use: both are read until then, the newer first
+        for (const other of await db.offline_pack.where('basemap').equals(row.basemap).toArray()) {
+            if (other.id !== id && other.tileset === row.tileset && other.state === 'complete') await forget(other.id);
+        }
         packDownloads.delete(id);
         await reloadPackRegistry();
     } catch (err) {
@@ -140,22 +145,26 @@ function stopPolling(): void {
 
 export type PackBasemap = { id: number; name: string };
 
+
 /**
  * Start downloading a pack of a basemap. Resolves when the download has been handed to the system, not when it ends:
  * watch packDownloads for that.
  */
 export async function installOfflinePack(basemap: PackBasemap, pack: OfflinePack, opts: { wifiOnly: boolean }): Promise<void> {
     if (!supportsOfflinePacks()) throw new Error('Offline packs are not available on this device yet');
-
-    const id = packId(basemap.id, pack.tileset);
-    const existing = await db.offline_pack.get(id);
-    if (existing?.state === 'complete') return;
-    const running = packDownloads.get(id);
-    if (running && running.state !== 'failed') return;
-
+    const slots = packSlots(basemap.id, pack.tileset);
+    if (slots.some((slot) => {
+        const running = packDownloads.get(slot);
+        return running && running.state !== 'failed';
+    })) return;
+    const rows = await Promise.all(slots.map((slot) => db.offline_pack.get(slot)));
+    const current = rows.find((row) => row?.state === 'complete');
+    // A pack that is already here is only downloaded again when the source data is newer. The new file goes to the
+    // other place, and the pack in use stays until it is done
+    if (current && !isNewer(pack.source_date, current.source_date)) return;
+    const id = current ? slots.find((slot) => slot !== current.id)! : slots[0];
     // Whatever a failed or abandoned try left behind
     await forget(id);
-
     const row: DBOfflinePack = {
         id,
         basemap: basemap.id,

@@ -26,6 +26,7 @@ import {
     packFileSize,
     packFileUrl,
     packId,
+    packSlots,
     deletePackFile,
     supportsOfflinePacks,
     PACK_ID_PREFIX,
@@ -50,6 +51,11 @@ describe('offline pack files', () => {
         expect(id).toBe('pack-48-linz-vector-north');
         expect(id.startsWith(PACK_ID_PREFIX)).toBe(true);
         expect(packDestination(id)).toBe('OfflinePacks/pack-48-linz-vector-north.pmtiles');
+    });
+
+    it('gives a pack two places, so an update can be downloaded next to it', () => {
+        expect(packSlots(48, 'linz-vector-north')).toEqual(['pack-48-linz-vector-north', 'pack-48-linz-vector-north.update']);
+        expect(packDestination('pack-48-linz-vector-north.update')).toBe('OfflinePacks/pack-48-linz-vector-north.update.pmtiles');
     });
 
     it('reports the size on disk, or nothing when the file is gone', async () => {

@@ -32,7 +32,17 @@
             </div>
         </div>
         <div class='d-flex align-items-center gap-2 flex-shrink-0'>
-            <template v-if='installed'>
+            <TablerIconButton
+                v-if='busy && busy.state !== "failed"'
+                title='Cancel download'
+                @click='emit("cancel")'
+            >
+                <IconX
+                    :size='24'
+                    stroke='1'
+                />
+            </TablerIconButton>
+            <template v-else-if='installed'>
                 <TablerBadge
                     class='rounded-pill d-inline-flex align-items-center gap-1'
                     background-color='#206bc4'
@@ -45,21 +55,22 @@
                     />
                     Offline
                 </TablerBadge>
+                <TablerIconButton
+                    v-if='updateAvailable'
+                    :title='`Update ${pack.label}`'
+                    @click='emit("update")'
+                >
+                    <IconRefresh
+                        :size='24'
+                        stroke='1'
+                        class='text-warning'
+                    />
+                </TablerIconButton>
                 <TablerDelete
                     displaytype='icon'
                     @delete='emit("remove")'
                 />
             </template>
-            <TablerIconButton
-                v-else-if='busy && busy.state !== "failed"'
-                title='Cancel download'
-                @click='emit("cancel")'
-            >
-                <IconX
-                    :size='24'
-                    stroke='1'
-                />
-            </TablerIconButton>
             <TablerIconButton
                 v-else
                 :title='busy ? "Try again" : `Download ${pack.label}`'
@@ -77,9 +88,9 @@
 <script setup lang='ts'>
 import { computed } from 'vue';
 import { TablerBadge, TablerDelete, TablerIconButton } from '@tak-ps/vue-tabler';
-import { IconDeviceMobileDown, IconDownload, IconMapPin, IconX } from '@tabler/icons-vue';
+import { IconDeviceMobileDown, IconDownload, IconMapPin, IconRefresh, IconX } from '@tabler/icons-vue';
 import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
-import { packBytes } from '../../utils/offline-packs.ts';
+import { isNewer, packBytes } from '../../utils/offline-packs.ts';
 import type { OfflinePack } from '../../utils/offline-packs.ts';
 import type { PackProgress } from '../../stores/modules/offline-packs.ts';
 import { formatDuration, monthYear } from './offline-screen.ts';
@@ -87,6 +98,8 @@ import { formatDuration, monthYear } from './offline-screen.ts';
 const props = defineProps<{
     pack: OfflinePack;
     installed: boolean;
+    /** Source date of the pack on the device. The catalog's date is newer when an update is published */
+    installedDate?: string | null;
     /** The download in flight, or the one that failed */
     busy?: PackProgress;
     /** From the speed so far, for a download in flight */
@@ -98,20 +111,25 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    (e: 'download' | 'cancel' | 'remove'): void;
+    (e: 'download' | 'cancel' | 'remove' | 'update'): void;
 }>();
 
-const warn = computed(() => props.busy?.state === 'failed' || (!props.installed && !props.busy && props.slowRate !== undefined));
+const updateAvailable = computed(() => props.installed && isNewer(props.pack.source_date, props.installedDate ?? null));
+
+const warn = computed(() => props.busy?.state === 'failed' || updateAvailable.value || (!props.installed && !props.busy && props.slowRate !== undefined));
 
 const detail = computed(() => {
     const { pack, busy } = props;
-    if (props.installed) return `Installed ${monthYear(pack.source_date)}`;
     if (busy?.state === 'failed') return busy.message || 'The download failed';
     if (busy?.state === 'verifying') return 'Checking the file';
     if (busy) {
         if (busy.waiting) return props.waitingText;
         const done = `${packBytes(busy.progress * pack.size)} of ${packBytes(pack.size)}`;
         return props.secondsLeft === undefined ? done : `${done}, about ${formatDuration(props.secondsLeft)} left`;
+    }
+    if (props.installed) {
+        const installed = `Installed ${monthYear(props.installedDate ?? pack.source_date)}`;
+        return updateAvailable.value ? `${installed}. Update from ${monthYear(pack.source_date)} available` : installed;
     }
     if (props.slowRate !== undefined) return `about ${formatDuration(pack.size / props.slowRate)} on this link`;
     return `Zoom ${pack.minzoom} to ${pack.maxzoom}`;
