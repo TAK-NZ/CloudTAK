@@ -115,6 +115,19 @@ describe('installOfflinePack', () => {
         await store.removeOfflinePack(ID);
     });
 
+    it('starts a pack taken from reactive component state, which the database cannot store as it is', async () => {
+        const { reactive } = await import('vue');
+        const { store, db } = await load();
+        // The screen hands over what it reads from its reactive list: Vue proxies, nested arrays included
+        const fromScreen = reactive({ ...(PACK as object), bounds: [172.5, -41.8, 178.9, -34.2], layers: ['water', 'road'] }) as never;
+        await store.installOfflinePack(BASEMAP, fromScreen, { wifiOnly: true });
+        expect(downloader.download).toHaveBeenCalledTimes(1);
+        const stored = await db.offline_pack.get(ID);
+        expect(stored?.bounds).toEqual([172.5, -41.8, 178.9, -34.2]);
+        expect(stored?.layers).toEqual(['water', 'road']);
+        await store.removeOfflinePack(ID);
+    });
+
     it('allows cellular when the user chose so', async () => {
         const { store } = await load();
         await store.installOfflinePack(BASEMAP, PACK, { wifiOnly: false });
@@ -365,5 +378,16 @@ describe('initOfflinePacks', () => {
         const { store } = await load();
         store.initOfflinePacks()();
         expect(downloader.addListener).not.toHaveBeenCalled();
+    });
+});
+
+describe('a pack that cannot be recorded', () => {
+    it('shows the reason on the pack instead of failing silently', async () => {
+        const { store, db } = await load();
+        const put = vi.spyOn(db.offline_pack, 'put').mockRejectedValueOnce(new Error('Quota exceeded'));
+        await expect(store.installOfflinePack(BASEMAP, PACK, { wifiOnly: true })).rejects.toThrow('Quota exceeded');
+        expect(store.packDownloads.get(ID)).toMatchObject({ state: 'failed', message: 'Could not start the download: Quota exceeded' });
+        expect(downloader.download).not.toHaveBeenCalled();
+        put.mockRestore();
     });
 });

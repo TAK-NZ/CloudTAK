@@ -1103,7 +1103,8 @@ Tests: the `*.spec.ts` next to them and `app/src/test/pmtiles-fixture.ts` (a sma
   (`sha256Ranged`) instead of one stream (`hashPackFile`); the downloader (`@capgo/capacitor-downloader` 9) resolves a relative destination in Documents, honours
   `network: "wifi-only"` with a separate background session that allows no cellular access, and keeps going with the app closed. The packs folder
   `Documents/OfflinePacks` is excluded from backups in `AppDelegate.swift`, like `Overlays`.
-- `installOfflinePack` hands the file to `CapacitorDownloader` with the login token in the URL (a signed storage link refuses an
+- `installOfflinePack` copies the pack's `bounds` and `layers` into plain arrays (the pack arrives as Vue state and IndexedDB cannot store a proxy; a failure to record
+  the pack shows on its row). It hands the file to `CapacitorDownloader` with the login token in the URL (a signed storage link refuses an
   Authorization header as well) and `wifi-only` or `cellular`. A download keeps going with the app closed; `reconcileOfflinePacks` settles
   finished, failed and vanished downloads at start and on resume. A file is accepted when its size and sha256 match what the server gave,
   otherwise it is deleted. The `offline_pack` row is the only record: `pending`, then `complete`.
