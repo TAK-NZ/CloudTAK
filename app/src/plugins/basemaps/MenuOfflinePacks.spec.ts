@@ -179,6 +179,24 @@ describe('Basemaps/MenuOfflinePacks', () => {
         await vi.waitFor(() => expect(wrapper.text()).toContain('still partly on this device'));
         expect(wrapper.text()).toContain('Could not delete the file');
     });
+    it('stops showing a failed delete once another basemap is shown', async () => {
+        state.catalog = [
+            { id: 49, name: 'LINZ Topographic Vector', type: 'vector', attribution: null, packs: [NORTH] },
+            { id: 50, name: 'LINZ Topolite Vector', type: 'vector', attribution: null, packs: [AUCKLAND] },
+        ];
+        await db.offline_pack.put({
+            id: 'pack-t-north', basemap: 49, basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',
+            size: 1_401_908_806, sha256: null, source_date: '2026-11-01', tile_type: 'mvt', bounds: [172.5, -41.8, 178.9, -34.2],
+            minzoom: 0, maxzoom: 15, layers: [], state: 'complete', started: 1, installed: 1,
+        });
+        remove.mockRejectedValueOnce(new Error('Could not delete the file'));
+        const wrapper = await open();
+        await vi.waitFor(() => expect(wrapper.findAllComponents(OfflinePackRow).length).toBeGreaterThan(0));
+        wrapper.findAllComponents(OfflinePackRow)[0].vm.$emit('remove');
+        await vi.waitFor(() => expect(wrapper.text()).toContain('still partly on this device'));
+        await wrapper.find('#offline-basemap').setValue(50);
+        await vi.waitFor(() => expect(wrapper.text()).not.toContain('still partly on this device'));
+    });
     it('cancels an update without deleting the pack in use', async () => {
         await db.offline_pack.put({
             id: 'pack-t-north', basemap: 49, basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',

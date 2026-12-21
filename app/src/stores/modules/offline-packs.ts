@@ -278,8 +278,16 @@ async function verify(id: string, confirmed: boolean): Promise<void> {
 
         await db.offline_pack.update(id, { state: 'complete', installed: Date.now() });
         // The pack this one replaces goes now that the new file is in use: both are read until then, the newer first
+        // One with newer source data than this stays: this was only the newest the catalog knew when it started. A copy that
+        // cannot be deleted now is not a reason to fail a pack that is verified: it is found again at the next update
         for (const other of await db.offline_pack.toArray()) {
-            if (other.id !== id && other.tileset === row.tileset && other.state === 'complete') await forget(other.id);
+            if (other.id === id || other.tileset !== row.tileset || other.state !== 'complete') continue;
+            if ((other.source_date ?? '') > (row.source_date ?? '')) continue;
+            try {
+                await forget(other.id);
+            } catch (err) {
+                console.warn('Failed to delete the offline pack this one replaces', err);
+            }
         }
         packDownloads.delete(id);
         clearTracking(id);

@@ -278,6 +278,8 @@ function readWifiOnly(): boolean {
     }
 }
 
+// What a failed delete said belongs to the pack list it was shown on
+watch(selectedId, () => { deleteError.value = undefined; });
 watch(wifiOnly, (value) => {
     try {
         globalThis.localStorage?.setItem(WIFI_ONLY_KEY, String(value));
@@ -409,6 +411,7 @@ async function remove(pack: OfflinePack): Promise<void> {
 async function load(): Promise<void> {
     loading.value = true;
     error.value = undefined;
+    deleteError.value = undefined;
     try {
         items.value = await readCatalog();
         void syncPackBasemaps(items.value).catch((err) => console.warn('Failed to update which basemaps the offline packs serve', err));

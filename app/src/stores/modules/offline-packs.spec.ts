@@ -710,6 +710,25 @@ describe('packs shared between basemaps', () => {
         await loaded.store.installOfflinePack(BASEMAP, { ...PACK as object, source_date: '2026-12-01' } as never, { wifiOnly: true });
         expect(downloader.download).not.toHaveBeenCalled();
     });
+    it('keeps a copy with newer source data than the pack that was just verified, and still finishes', async () => {
+        const loaded = await load();
+        const newer = 'pack-50-linz-vector-north';
+        put(`${newer}.pmtiles`, ARCHIVE.length);
+        await loaded.db.offline_pack.put({
+            id: newer, basemap: 50, basemap_name: 'LINZ', tileset: 'linz-vector-north', label: 'North', group: 'Islands',
+            size: ARCHIVE.length, sha256: null, source_date: '2027-01-01', tile_type: 'mvt', bounds: [0, 0, 1, 1], minzoom: 0, maxzoom: 5,
+            layers: [], state: 'complete', started: 1, installed: 1,
+        });
+        // A pack that is not on the device yet, as a catalog with older data than the copy above would offer it
+        await loaded.store.installOfflinePack(BASEMAP, { ...PACK as object, source_date: '2027-02-01' } as never, { wifiOnly: true });
+        const row = await rowOf(loaded);
+        await loaded.db.offline_pack.update(ID, { source_date: '2026-11-01' });
+        put(row.file!, ARCHIVE.length);
+        emit('downloadCompleted', { id: row.download });
+        await vi.waitFor(async () => expect((await rowOf(loaded)).state).toBe('complete'));
+        expect(await loaded.db.offline_pack.get(newer)).toBeDefined();
+        expect(state.files.has(pathOf(`${newer}.pmtiles`))).toBe(true);
+    });
     it('replaces a pack saved under the id it had before sharing, which keeps working until then', async () => {
         const loaded = await load();
         const oldId = 'pack-48-linz-vector-north';
