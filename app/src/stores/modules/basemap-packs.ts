@@ -10,10 +10,10 @@
 import { ref } from 'vue';
 import * as mapgl from 'maplibre-gl';
 import { PMTiles } from 'pmtiles';
+import { offlineOnlyActive } from './offline-only.ts';
 import { db } from '../../database.ts';
 import type { DBOfflinePack } from '../../database.ts';
 import { PackFileSource } from '../../utils/offline-pack-files.ts';
-import { offlineOnlyActive } from './offline-only.ts';
 import type { OverlayTileJSON } from '../../types.ts';
 
 export const BASEMAP_PACK_PROTOCOL = 'cloudtak-basemap';
