@@ -11,7 +11,7 @@ import * as mapgl from 'maplibre-gl';
 import { PMTiles } from 'pmtiles';
 import { db } from '../../database.ts';
 import type { DBOfflinePack } from '../../database.ts';
-import { PackFileSource } from '../../utils/offline-pack-files.ts';
+import { PackFileSource, packFileName } from '../../utils/offline-pack-files.ts';
 import type { OverlayTileJSON } from '../../types.ts';
 
 export const BASEMAP_PACK_PROTOCOL = 'cloudtak-basemap';
@@ -126,10 +126,12 @@ function covers(pack: DBOfflinePack, z: number, tile: [number, number, number, n
 }
 
 function archive(pack: DBOfflinePack): PMTiles {
-    let found = archives.get(pack.id);
+    // By file: an update puts the same pack in a new file
+    const file = packFileName(pack);
+    let found = archives.get(file);
     if (!found) {
-        found = new PMTiles(new PackFileSource(pack.id));
-        archives.set(pack.id, found);
+        found = new PMTiles(new PackFileSource(file));
+        archives.set(file, found);
     }
     return found;
 }

@@ -2,8 +2,14 @@
 * Offline basemap packs on this device: download, verify, forget.
 *
 * The offline_pack table is the only record of a pack. A row is `pending` from the moment a download starts and
-* `complete` once the file has the size and the sha256 the server gave. The downloader keeps going when the app
-* is closed, so whatever finished in the meantime is settled the next time the app starts or comes back.
+* `complete` once the file has the size and the sha256 the server gave.
+*
+* The system keeps downloading when the app is closed or the phone sleeps, but the Android downloader plugin forgets
+* what it was doing when the app restarts. So "the plugin does not know this download" is not "the download failed":
+* nothing is deleted on that account. What is true is told by the file: it has its full size and has stopped
+* changing. Each attempt has a file of its own, so an attempt the app has lost track of can never share a file with
+* the next one. A file that fails its check after the system said it was done is downloaded again, once; a file that
+* fails while the system has not said so may simply not be finished, and is checked again later.
 */
 import { reactive } from 'vue';
 import { App } from '@capacitor/app';
@@ -14,13 +20,19 @@ import type { DBOfflinePack } from '../../database.ts';
 import { getRuntimeToken, stdurl } from '../../std.ts';
 import {
     PACK_ID_PREFIX,
+    attemptDownloadId,
+    attemptFileName,
     deletePackFile,
     hashPackFile,
+    listPackFiles,
     packDestination,
-    packFileSize,
+    packFileName,
+    packFileStat,
     packSlots,
+    readPackBytes,
     supportsOfflinePacks,
 } from '../../utils/offline-pack-files.ts';
+import { HEADER_BYTES, structureProblem } from '../../utils/pmtiles-structure.ts';
 import { isNewer } from '../../utils/offline-packs.ts';
 import type { OfflinePack } from '../../utils/offline-packs.ts';
 import { loadPackRegistry, reloadPackRegistry } from './basemap-packs.ts';
@@ -32,6 +44,10 @@ export type PackProgress = {
     /** The downloader is waiting for a network it may use, for example Wi-Fi */
     waiting: boolean;
     message?: string;
+    /** Bytes a second while downloading, smoothed. Missing until there is something to measure */
+    speed?: number;
+    /** Something to tell the person while the download goes on, for example that it seems to have stopped */
+    note?: string;
 };
 
 /** Every download in flight, by pack id, plus the ones that failed since the packs were last listed */
@@ -40,21 +56,46 @@ export const packDownloads = reactive(new Map<string, PackProgress>());
 // A pending download that has shown nothing for this long is given up
 const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
 const POLL_MS = 2000;
+// A file that has not changed for this long is not being written
+const QUIET_MS = 20_000;
+// No movement for this long and the person is told the download may have stopped. Nothing is deleted
+const STALL_MS = 3 * 60_000;
+// A file that does not match while the system has not said it is done is looked at again after this long
+const RECHECK_MS = 60_000;
+const MAX_CHECKS = 3;
+// Fresh downloads, on their own, after a file failed its check once the system said it was done
+const MAX_ATTEMPTS = 1;
+// A file in the packs folder that no pack refers to is deleted once it is this old
+const ORPHAN_MS = 10 * 60_000;
+// Progress shown on the page changes at most this often
+const REPORT_EVERY_MS = 250;
 // Android DownloadManager status codes
 const STATUS_PAUSED = 4;
 const STATUS_SUCCESSFUL = 8;
 const STATUS_FAILED = 16;
 
 const finishing = new Set<string>();
+const lastChecked = new Map<string, number>();
+const lastReported = new Map<string, number>();
+const flow = new Map<string, { bytes: number; at: number; changedAt: number; speed?: number }>();
 let poll: ReturnType<typeof setInterval> | undefined;
+let ticking = false;
+
+/** A file that is not what it should be, as opposed to one that is not finished */
+class PackFileError extends Error {}
 
 type Status = { state: 'active' | 'paused' | 'done' | 'failed' | 'unknown'; progress: number };
 
-async function status(id: string): Promise<Status> {
+function downloadIdOf(row: DBOfflinePack): string {
+    return row.download ?? row.id;
+}
+
+async function status(downloadId: string): Promise<Status> {
     let raw: Record<string, unknown>;
     try {
-        raw = await CapacitorDownloader.checkStatus({ id }) as unknown as Record<string, unknown>;
+        raw = await CapacitorDownloader.checkStatus({ id: downloadId }) as unknown as Record<string, unknown>;
     } catch {
+        // The plugin forgets its downloads when the app restarts. That says nothing about the download itself
         return { state: 'unknown', progress: 0 };
     }
     // Android reports DownloadManager's { status, bytesDownloaded, bytesTotal }, iOS { state, progress }
@@ -71,10 +112,55 @@ async function status(id: string): Promise<Status> {
     return { state: 'active', progress: Number(raw.progress ?? 0) };
 }
 
+/** Show progress, at most a few times a second unless something other than the number changed */
+function report(id: string, entry: PackProgress, force = false): void {
+    const now = Date.now();
+    const before = packDownloads.get(id);
+    const same = before && before.state === entry.state && before.waiting === entry.waiting
+        && before.note === entry.note && before.message === entry.message;
+    if (!force && same && now - (lastReported.get(id) ?? 0) < REPORT_EVERY_MS) return;
+    lastReported.set(id, now);
+    packDownloads.set(id, entry);
+}
+
+/** How fast bytes arrive, and for how long they have not */
+function observe(id: string, bytes: number, now: number): { speed?: number; idleMs: number } {
+    const seen = flow.get(id);
+    if (!seen) {
+        flow.set(id, { bytes, at: now, changedAt: now });
+        return { idleMs: 0 };
+    }
+    if (bytes !== seen.bytes) {
+        const seconds = (now - seen.at) / 1000;
+        if (seconds > 0 && bytes > seen.bytes) {
+            const rate = (bytes - seen.bytes) / seconds;
+            seen.speed = seen.speed ? seen.speed * 0.7 + rate * 0.3 : rate;
+        }
+        seen.bytes = bytes;
+        seen.at = now;
+        seen.changedAt = now;
+    }
+    return { speed: seen.speed, idleMs: now - seen.changedAt };
+}
+
+function clearTracking(id: string): void {
+    flow.delete(id);
+    lastChecked.delete(id);
+    lastReported.delete(id);
+}
+
+/** Whether this attempt of the pack is still the one recorded: not cancelled, not replaced by a fresh one */
+async function stillCurrent(row: DBOfflinePack): Promise<boolean> {
+    const now = await db.offline_pack.get(row.id);
+    return !!now && now.state === 'pending' && downloadIdOf(now) === downloadIdOf(row);
+}
+
 async function forget(id: string): Promise<void> {
-    await CapacitorDownloader.stop({ id }).catch(() => undefined);
-    await deletePackFile(id);
+    const row = await db.offline_pack.get(id);
+    await CapacitorDownloader.stop({ id: row ? downloadIdOf(row) : id }).catch(() => undefined);
+    await deletePackFile(row ? packFileName(row) : `${id}.pmtiles`);
     await db.offline_pack.delete(id);
+    clearTracking(id);
 }
 
 async function fail(id: string, message: string): Promise<void> {
@@ -83,22 +169,110 @@ async function fail(id: string, message: string): Promise<void> {
     await reloadPackRegistry();
 }
 
-async function finish(id: string): Promise<void> {
+/** Hand a pack's current attempt to the system downloader */
+async function beginDownload(row: DBOfflinePack): Promise<void> {
+    // The token goes in the URL, not a header: the API answers with a redirect to a signed storage link, and
+    // storage refuses a signed link that also carries an Authorization header
+    const url = stdurl(`/api/basemap/${row.basemap}/offline/pack/${encodeURIComponent(row.tileset)}/download`);
+    const token = await getRuntimeToken();
+    if (token) url.searchParams.set('token', token);
+
+    await CapacitorDownloader.download({
+        id: downloadIdOf(row),
+        url: String(url),
+        destination: packDestination(packFileName(row)),
+        network: row.wifiOnly === false ? 'cellular' : 'wifi-only',
+        notification: 'progress',
+        title: row.label,
+        description: 'Downloading for offline use',
+        downloadCompletedNotificationText: `${row.label} is available offline`,
+    });
+}
+
+/** Download a pack again, into a new file, after the one it had failed its check */
+async function redownload(row: DBOfflinePack, why: string): Promise<void> {
+    await CapacitorDownloader.stop({ id: downloadIdOf(row) }).catch(() => undefined);
+    await deletePackFile(packFileName(row));
+    clearTracking(row.id);
+    const next: DBOfflinePack = {
+        ...row,
+        file: attemptFileName(row.id),
+        download: attemptDownloadId(row.id),
+        attempts: (row.attempts ?? 0) + 1,
+        checks: 0,
+        state: 'pending',
+        started: Date.now(),
+    };
+    await db.offline_pack.put(next);
+    report(row.id, { state: 'downloading', progress: 0, waiting: false, note: `${why} Downloading it again.` }, true);
+    try {
+        await beginDownload(next);
+    } catch (err) {
+        await fail(row.id, `Could not download it again: ${err instanceof Error ? err.message : String(err)}`);
+        return;
+    }
+    startPolling();
+}
+
+/**
+ * The file is, or may be, all there: look at it, and make the pack usable if it is right. `confirmed` says that the
+ * system downloader reported the download finished. Without that, a file that does not match may just be unfinished.
+ */
+async function verify(id: string, confirmed: boolean): Promise<void> {
     if (finishing.has(id)) return;
     finishing.add(id);
+    let row: DBOfflinePack | undefined;
     try {
-        const row = await db.offline_pack.get(id);
+        row = await db.offline_pack.get(id);
         if (!row || row.state === 'complete') return;
+        const file = packFileName(row);
 
-        const size = await packFileSize(id);
-        if (size !== row.size) throw new Error(`The file has ${size ?? 0} bytes instead of ${row.size}`);
+        const stat = await packFileStat(file);
+        if (!stat || stat.size !== row.size) {
+            if (!confirmed) return;
+            throw new PackFileError(`The file has ${stat?.size ?? 0} bytes instead of ${row.size}.`);
+        }
+        const problem = structureProblem(await readPackBytes(file, 0, HEADER_BYTES), row);
+        if (problem) throw new PackFileError(problem);
 
         if (row.sha256) {
-            packDownloads.set(id, { state: 'verifying', progress: 0, waiting: false });
-            const hex = await hashPackFile(id, row.size, (bytes) => {
-                packDownloads.set(id, { state: 'verifying', progress: Math.min(bytes / row.size, 1), waiting: false });
-            });
-            if (hex !== row.sha256) throw new Error('The file does not match its checksum');
+            report(id, { state: 'verifying', progress: 0, waiting: false }, true);
+            lastChecked.set(id, Date.now());
+            let cancelled = false;
+            let hex: string;
+            try {
+                hex = await hashPackFile(file, row.size, (bytes) => {
+                    // Progress of a pack that was cancelled meanwhile must not bring it back onto the screen
+                    if (cancelled || !packDownloads.has(id)) { cancelled = true; return; }
+                    report(id, { state: 'verifying', progress: Math.min(bytes / row!.size, 1), waiting: false });
+                });
+            } catch (err) {
+                // A file that cannot be read is not a file that is wrong: keep it, try again a few times, then say why
+                if (!(await stillCurrent(row))) return;
+                const checks = (row.checks ?? 0) + 1;
+                await db.offline_pack.update(id, { checks });
+                const why = err instanceof Error ? err.message : String(err);
+                report(id, {
+                    state: 'downloading',
+                    progress: 0.99,
+                    waiting: false,
+                    note: checks > MAX_CHECKS
+                        ? `The file could not be checked (${why}). Cancel and try again.`
+                        : `The file could not be read to be checked (${why}). Trying again shortly.`,
+                }, true);
+                return;
+            }
+            // Cancelled or replaced while the file was being checked: what is recorded now is not this attempt's to finish
+            if (!(await stillCurrent(row))) return;
+            if (hex !== row.sha256) {
+                if (!confirmed && (row.checks ?? 0) < MAX_CHECKS) {
+                    // The system may still be writing it: look again later, without deleting anything
+                    await db.offline_pack.update(id, { checks: (row.checks ?? 0) + 1 });
+                    report(id, { state: 'downloading', progress: 0.99, waiting: false, note: 'Checking the file again in a moment.' }, true);
+                    return;
+                }
+                throw new PackFileError('The file does not match its checksum.');
+            }
         }
 
         await db.offline_pack.update(id, { state: 'complete', installed: Date.now() });
@@ -107,35 +281,86 @@ async function finish(id: string): Promise<void> {
             if (other.id !== id && other.tileset === row.tileset && other.state === 'complete') await forget(other.id);
         }
         packDownloads.delete(id);
+        clearTracking(id);
         await reloadPackRegistry();
     } catch (err) {
-        await fail(id, err instanceof Error ? err.message : String(err));
+        // A pack cancelled meanwhile stays cancelled
+        if (row && !(await stillCurrent(row))) return;
+        const message = err instanceof Error ? err.message : String(err);
+        if (err instanceof PackFileError && row && (row.attempts ?? 0) < MAX_ATTEMPTS) {
+            await redownload(row, message);
+        } else {
+            await fail(id, message);
+        }
     } finally {
         finishing.delete(id);
     }
 }
 
-async function tick(): Promise<void> {
-    for (const [id, entry] of [...packDownloads]) {
-        if (entry.state !== 'downloading') continue;
-        const now = await status(id);
-        if (now.state === 'done') {
-            await finish(id);
-        } else if (now.state === 'failed') {
-            await fail(id, 'The download failed');
-        } else if (now.state === 'unknown') {
-            // The downloader no longer knows it: finished while this page was not running, or gone
-            if (await packFileSize(id) === (await db.offline_pack.get(id))?.size) await finish(id);
-            else await fail(id, 'The download was interrupted');
-        } else {
-            packDownloads.set(id, { state: 'downloading', progress: now.progress, waiting: now.state === 'paused' });
-        }
+/** Not again straight after the last check, which can take minutes, and not for ever */
+function shouldCheck(id: string, row: DBOfflinePack, now: number): boolean {
+    return (row.checks ?? 0) <= MAX_CHECKS && now - (lastChecked.get(id) ?? 0) >= RECHECK_MS;
+}
+
+/**
+ * Look at one pack that is not finished and settle what can be settled. Never waits for a check of the file, which can
+ * take minutes, so that the other packs keep moving.
+ */
+async function settle(id: string): Promise<void> {
+    if (finishing.has(id)) return;
+    const row = await db.offline_pack.get(id);
+    if (!row || row.state === 'complete') return;
+    const now = Date.now();
+    const [system, stat] = await Promise.all([status(downloadIdOf(row)), packFileStat(packFileName(row))]);
+
+    if (system.state === 'failed') {
+        await fail(id, 'The download failed.');
+        return;
     }
-    if (![...packDownloads.values()].some((entry) => entry.state === 'downloading')) stopPolling();
+    if (system.state === 'done') {
+        if (shouldCheck(id, row, now)) void verify(id, true);
+        return;
+    }
+    if (system.state === 'active' || system.state === 'paused') {
+        const { speed } = observe(id, system.progress * row.size, now);
+        report(id, { state: 'downloading', progress: system.progress, waiting: system.state === 'paused', speed: system.state === 'paused' ? undefined : speed });
+        return;
+    }
+
+    // The plugin does not know this download. The file says how it is going
+    if (stat && stat.size === row.size && now - stat.mtime > QUIET_MS) {
+        if (shouldCheck(id, row, now)) void verify(id, false);
+        return;
+    }
+    if (now - row.started > PENDING_TTL_MS) {
+        await fail(id, 'The download did not finish.');
+        return;
+    }
+    const { speed, idleMs } = observe(id, stat?.size ?? 0, now);
+    report(id, {
+        state: 'downloading',
+        // A file the system reserved at its full size is not a finished one
+        progress: stat ? Math.min(stat.size / row.size, 0.99) : 0,
+        waiting: false,
+        speed,
+        note: idleMs > STALL_MS ? 'The download may have stopped. Cancel and try again if it does not continue.' : undefined,
+    });
+}
+
+async function tick(): Promise<void> {
+    if (ticking) return;
+    ticking = true;
+    try {
+        const pending = (await db.offline_pack.toArray()).filter((row) => row.state === 'pending');
+        await Promise.all(pending.map((row) => settle(row.id).catch((err) => console.warn('Failed to check an offline pack download', err))));
+        if (!pending.length) stopPolling();
+    } finally {
+        ticking = false;
+    }
 }
 
 function startPolling(): void {
-    poll ??= setInterval(() => void tick().catch((err) => console.warn('Failed to check offline pack downloads', err)), POLL_MS);
+    poll ??= setInterval(() => void tick(), POLL_MS);
 }
 
 function stopPolling(): void {
@@ -144,7 +369,6 @@ function stopPolling(): void {
 }
 
 export type PackBasemap = { id: number; name: string };
-
 
 /**
  * Start downloading a pack of a basemap. Resolves when the download has been handed to the system, not when it ends:
@@ -167,6 +391,10 @@ export async function installOfflinePack(basemap: PackBasemap, pack: OfflinePack
     await forget(id);
     const row: DBOfflinePack = {
         id,
+        file: attemptFileName(id),
+        download: attemptDownloadId(id),
+        attempts: 0,
+        wifiOnly: opts.wifiOnly,
         basemap: basemap.id,
         basemap_name: basemap.name,
         tileset: pack.tileset,
@@ -194,23 +422,8 @@ export async function installOfflinePack(basemap: PackBasemap, pack: OfflinePack
     }
     packDownloads.set(id, { state: 'downloading', progress: 0, waiting: false });
 
-    // The token goes in the URL, not a header: the API answers with a redirect to a signed storage link, and
-    // storage refuses a signed link that also carries an Authorization header
-    const url = stdurl(`/api/basemap/${basemap.id}/offline/pack/${encodeURIComponent(pack.tileset)}/download`);
-    const token = await getRuntimeToken();
-    if (token) url.searchParams.set('token', token);
-
     try {
-        await CapacitorDownloader.download({
-            id,
-            url: String(url),
-            destination: packDestination(id),
-            network: opts.wifiOnly ? 'wifi-only' : 'cellular',
-            notification: 'progress',
-            title: pack.label,
-            description: 'Downloading for offline use',
-            downloadCompletedNotificationText: `${pack.label} is available offline`,
-        });
+        await beginDownload(row);
     } catch (err) {
         await fail(id, err instanceof Error ? err.message : String(err));
         throw err;
@@ -225,30 +438,32 @@ export async function removeOfflinePack(id: string): Promise<void> {
     await reloadPackRegistry();
 }
 
-/** Settle what happened while this page was not watching: finished downloads, downloads that died, files that went missing */
+/** Delete the files in the packs folder that no pack refers to: attempts that were given up or lost track of */
+async function collectOrphans(rows: Array<DBOfflinePack>): Promise<void> {
+    const kept = new Set(rows.map((row) => packFileName(row)));
+    const now = Date.now();
+    for (const file of await listPackFiles()) {
+        if (!kept.has(file.name) && now - file.mtime > ORPHAN_MS) await deletePackFile(file.name);
+    }
+}
+
+/** Settle what happened while this page was not watching: finished downloads, downloads that went on, files that went missing */
 export async function reconcileOfflinePacks(): Promise<void> {
     for (const row of await db.offline_pack.toArray()) {
-        if (finishing.has(row.id)) continue;
-        if (row.state === 'complete') {
-            // The user can delete the file from outside the app
-            if (await packFileSize(row.id) !== row.size) {
-                await db.offline_pack.delete(row.id);
-                await reloadPackRegistry();
-            }
-            continue;
-        }
-
-        const now = await status(row.id);
-        const size = await packFileSize(row.id);
-        if (now.state === 'done' || size === row.size) {
-            await finish(row.id);
-        } else if (now.state === 'active' || now.state === 'paused') {
-            packDownloads.set(row.id, { state: 'downloading', progress: now.progress, waiting: now.state === 'paused' });
-        } else if (now.state === 'failed' || Date.now() - row.started > PENDING_TTL_MS || now.state === 'unknown') {
-            await fail(row.id, 'The download was interrupted');
+        // The person can delete the file from outside the app
+        if (row.state === 'complete' && (await packFileStat(packFileName(row)))?.size !== row.size) {
+            await db.offline_pack.delete(row.id);
+            await reloadPackRegistry();
         }
     }
-    if ([...packDownloads.values()].some((entry) => entry.state === 'downloading')) startPolling();
+    await collectOrphans(await db.offline_pack.toArray());
+    await tick();
+    if ((await db.offline_pack.toArray()).some((row) => row.state === 'pending')) startPolling();
+}
+
+/** The pack whose current attempt the system downloader calls `downloadId` */
+async function rowOfDownload(downloadId: string): Promise<DBOfflinePack | undefined> {
+    return (await db.offline_pack.toArray()).find((row) => downloadIdOf(row) === downloadId);
 }
 
 /** Start watching the downloader. Returns the function that stops. Does nothing where packs are not supported */
@@ -257,10 +472,12 @@ export function initOfflinePacks(): () => void {
 
     const handles: Array<Promise<PluginListenerHandle>> = [
         CapacitorDownloader.addListener('downloadCompleted', ({ id }) => {
-            if (id.startsWith(PACK_ID_PREFIX)) void finish(id);
+            if (!id.startsWith(PACK_ID_PREFIX)) return;
+            void rowOfDownload(id).then((row) => row && verify(row.id, true));
         }),
         CapacitorDownloader.addListener('downloadFailed', ({ id, error }) => {
-            if (id.startsWith(PACK_ID_PREFIX)) void fail(id, error || 'The download failed');
+            if (!id.startsWith(PACK_ID_PREFIX)) return;
+            void rowOfDownload(id).then((row) => row && fail(row.id, error || 'The download failed.'));
         }),
         App.addListener('resume', () => {
             void reconcileOfflinePacks().catch((err) => console.warn('Failed to settle offline packs', err));

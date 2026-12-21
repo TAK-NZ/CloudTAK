@@ -1105,11 +1105,23 @@ Tests: the `*.spec.ts` next to them and `app/src/test/pmtiles-fixture.ts` (a sma
   `Documents/OfflinePacks` is excluded from backups in `AppDelegate.swift`, like `Overlays`.
 - `installOfflinePack` copies the pack's `bounds` and `layers` into plain arrays (the pack arrives as Vue state and IndexedDB cannot store a proxy; a failure to record
   the pack shows on its row). It hands the file to `CapacitorDownloader` with the login token in the URL (a signed storage link refuses an
-  Authorization header as well) and `wifi-only` or `cellular`. A download keeps going with the app closed; `reconcileOfflinePacks` settles
-  finished, failed and vanished downloads at start and on resume. A file is accepted when its size and sha256 match what the server gave,
-  otherwise it is deleted. The `offline_pack` row is the only record: `pending`, then `complete`.
+  Authorization header as well) and `wifi-only` or `cellular`. The `offline_pack` row is the only record: `pending`, then `complete`.
+- **Downloads survive sleep and restarts (`stores/modules/offline-packs.ts`).** The system keeps downloading when the app closes or the phone sleeps, but the
+  Android plugin keeps its downloads in memory only, so after a restart `checkStatus` says "Download not found" for a download that is still running.
+  That is never taken as a failure and nothing is deleted for it. What is true is told by the file: it has its full size and has not changed for 20 s
+  (a file the system reserved at its full size is not a finished one). A download with no sign of movement for 3 min says it may have stopped and
+  offers Cancel; only the person cancels, or a day passes. `reconcileOfflinePacks` (start, resume, and every 2 s while something is pending) looks at every pending row.
+- **Every attempt has its own file and downloader id** (`pack-<id>.<token>.pmtiles`, `pack-<id>~<token>`, kept on the row). A retry can therefore never write into a file
+  that a lost download is still filling, which is what produced "does not match its checksum" after "interrupted". Rows from before have no `file` and use
+  `<id>.pmtiles`. Files in the packs folder that no row names, and are older than 10 min, are deleted at start.
+- **Checking a finished file.** Size, then the PMTiles header (`utils/pmtiles-structure.ts`: magic, version, tile type and zoom range as the catalog said, sections inside the file), then the sha256,
+  in a worker (`workers/sha256.ts`; the page does it when the worker cannot start, dies or cannot read the file). A file that cannot be read at all is kept, tried again up to three times a minute apart, and then left with a note to cancel: it is never deleted for that. When the system said the download was done and the file still fails, it is deleted and downloaded once more
+  into a new file; a second failure stops with the reason. When the system never said so, a mismatch may mean the file is unfinished: it is checked again after a minute, up to three times, and nothing is deleted.
+  Cancelling during a check is respected: the result of a check is ignored if the pack is no longer the one recorded.
+- Progress on the page changes at most four times a second, and the check of a file no longer writes it once per chunk, which made the screen too busy to take a tap.
+  The row shows the speed and, from it, the time left.
 - A pack is read with `Filesystem.readFile({ offset, length })`, not through the WebView file URL: Capacitor's Android file server
-  answers a Range request with the rest of the file (ionic-team/capacitor#8418). A pack is hashed by one plain GET of the whole file.
+  answers a Range request with the rest of the file (ionic-team/capacitor#8418). On Android a pack is hashed by one plain GET of the whole file.
 - A basemap with packs on the device gets its tile URL replaced by `cloudtak-basemap://<id>/{z}/{x}/{y}` in the `cloudtak-tilejson`
   protocol. Per tile, the packs that cover it are asked, the newest source date first. A tile no pack holds goes to the basemap's own URL,
   except inside a pack's area while offline, where it is empty at once. Offline, `maxzoom` is lowered to the packs' so MapLibre overzooms,

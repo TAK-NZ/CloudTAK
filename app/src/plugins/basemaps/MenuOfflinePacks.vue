@@ -278,6 +278,8 @@ const seen = new Map<string, { at: number; progress: number }>();
 function secondsLeftOf(pack: OfflinePack): number | undefined {
     const busy = busyOf(pack);
     if (!busy || busy.state !== 'downloading' || busy.waiting) return undefined;
+    // The speed the downloader has shown lately is steadier than the average since this screen was opened
+    if (busy.speed && busy.speed > 0) return (1 - busy.progress) * pack.size / busy.speed;
     const from = slotsOf(pack).map((slot) => seen.get(slot)).find(Boolean);
     return from ? secondsLeft(busy.progress, from, now.value) : undefined;
 }

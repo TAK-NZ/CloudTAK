@@ -42,8 +42,15 @@ describe('Basemaps/OfflinePackRow', () => {
         expect(wrapper.text()).not.toContain('Zoom');
     });
 
-    it('says when it is checking the file', () => {
-        expect(row({ busy: { state: 'verifying', progress: 0.5, waiting: false } }).text()).toContain('Checking the file');
+    it('says how far the check of the file has got', () => {
+        expect(row({ busy: { state: 'verifying', progress: 0.5, waiting: false } }).text()).toContain('Checking the file, 50%');
+    });
+
+    it('shows the speed and what the person should know while a download goes on', () => {
+        const fast = row({ busy: { state: 'downloading', progress: 0.5, waiting: false, speed: 11_000_000 }, secondsLeft: 70 });
+        expect(fast.text()).toContain('701 MB of 1.4 GB, 11 MB/s, about 1 min left');
+        const stalled = row({ busy: { state: 'downloading', progress: 0.1, waiting: false, note: 'The download may have stopped. Cancel and try again if it does not continue.' } });
+        expect(stalled.text()).toContain('140 MB of 1.4 GB. The download may have stopped.');
     });
 
     it('shows why a download failed and offers to try again', async () => {
