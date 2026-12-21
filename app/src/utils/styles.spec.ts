@@ -85,9 +85,13 @@ describe('styles course direction in 3D', () => {
     it('adds no flat arrow without the course option', () => {
         expect(styles('ov', { icons: true }).some((l) => l.id.includes('course'))).toBe(false);
     });
-    it('turns icons and the screen-aligned arrow with the map, not the screen', () => {
-        for (const id of ['ov-icon', 'ov-icon-elevated', 'ov-course', 'ov-course-elevated']) {
+    it('turns the screen-aligned arrow with the map but keeps the icons upright on the screen', () => {
+        for (const id of ['ov-course', 'ov-course-elevated']) {
             expect(byId(id)!.layout?.['icon-rotation-alignment']).toEqual('map');
+        }
+        // A map-aligned icon would turn with the map, ending up sideways or upside down
+        for (const id of ['ov-icon', 'ov-icon-elevated']) {
+            expect(byId(id)!.layout?.['icon-rotation-alignment']).toBeUndefined();
         }
     });
 });
