@@ -33,6 +33,7 @@ import {
     packFileSize,
     packFileStat,
     packFileUrl,
+    packBasemaps,
     packId,
     packSlots,
     readPackBytes,
@@ -54,16 +55,19 @@ describe('offline pack files', () => {
         expect(supportsOfflinePacks()).toBe(false);
     });
 
-    it('names a pack by basemap and tileset', () => {
-        const id = packId(48, 'linz-vector-north');
-        expect(id).toBe('pack-48-linz-vector-north');
+    it('names a pack by its tileset, so basemaps that share a tileset share the pack', () => {
+        const id = packId('linz-vector-north');
+        expect(id).toBe('pack-linz-vector-north');
         expect(id.startsWith(PACK_ID_PREFIX)).toBe(true);
     });
-
     it('gives a pack two places, so an update can be downloaded next to it', () => {
-        expect(packSlots(48, 'linz-vector-north')).toEqual(['pack-48-linz-vector-north', 'pack-48-linz-vector-north.update']);
+        expect(packSlots('linz-vector-north')).toEqual(['pack-linz-vector-north', 'pack-linz-vector-north.update']);
     });
-
+    it('says which basemaps a pack serves: the listed ones, or for an older row the one it was downloaded for', () => {
+        expect(packBasemaps({ basemap: 48, basemaps: [48, 7] })).toEqual([48, 7]);
+        expect(packBasemaps({ basemap: 48 })).toEqual([48]);
+        expect(packBasemaps({ basemap: 48, basemaps: [] })).toEqual([48]);
+    });
     it('gives every download attempt a file and a downloader id of its own', () => {
         const first = attemptFileName('pack-48-a', 1_000_000);
         const second = attemptFileName('pack-48-a', 1_000_001);

@@ -237,7 +237,7 @@ import OverlayManager from '../../base/overlay.ts';
 import { packBytes, readCatalog } from '../../utils/offline-packs.ts';
 import type { OfflineCatalogBasemap, OfflinePack } from '../../utils/offline-packs.ts';
 import { packSlots, supportsOfflinePacks } from '../../utils/offline-pack-files.ts';
-import { installOfflinePack, packDownloads, reconcileOfflinePacks, removeOfflinePack } from '../../stores/modules/offline-packs.ts';
+import { installOfflinePack, packDownloads, reconcileOfflinePacks, removeOfflinePack, syncPackBasemaps } from '../../stores/modules/offline-packs.ts';
 import { offlineOnlyActive, offlineOnlyMode, setOfflineOnlyMode } from '../../stores/modules/offline-only.ts';
 import type { OfflineOnlyMode } from '../../stores/modules/offline-only.ts';
 import {
@@ -281,7 +281,11 @@ watch(wifiOnly, (value) => {
 
 const selected = computed(() => items.value.find((item) => item.id === selectedId.value));
 const packs = computed(() => selected.value?.packs ?? []);
-const mine = computed(() => rows.value.filter((row) => row.basemap === selectedId.value));
+// The packs on the device that this basemap's tilesets are in, whichever basemap they were downloaded through
+const mine = computed(() => {
+    const tilesets = new Set(packs.value.map((pack) => pack.tileset));
+    return rows.value.filter((row) => tilesets.has(row.tileset));
+});
 // The pack in use for each tileset: the newest source data, when an update is downloaded next to it
 const installed = computed(() => {
     const found = new Map<string, DBOfflinePack>();
@@ -318,8 +322,8 @@ const offlineOnlyText = computed(() => {
 });
 const storageText = computed(() => `${packBytes(usedBytes.value)} of offline maps on this device`);
 
-function slotsOf(pack: OfflinePack): [string, string] | [] {
-    return selectedId.value ? packSlots(selectedId.value, pack.tileset) : [];
+function slotsOf(pack: OfflinePack): [string, string] {
+    return packSlots(pack.tileset);
 }
 
 function busyOf(pack: OfflinePack) {
@@ -362,7 +366,9 @@ function toggle(tileset: string): void {
 async function start(pack: OfflinePack): Promise<void> {
     if (!selected.value) return;
     try {
-        await installOfflinePack({ id: selected.value.id, name: selected.value.name }, pack, { wifiOnly: wifiOnly.value });
+        // Every basemap that lists the tileset uses the file, so it is downloaded once
+        const basemaps = items.value.filter((item) => item.packs.some((other) => other.tileset === pack.tileset)).map((item) => item.id);
+        await installOfflinePack({ id: selected.value.id, name: selected.value.name }, pack, { wifiOnly: wifiOnly.value, basemaps });
     } catch (err) {
         // The download shows as failed on its row
         console.warn('Failed to start the offline pack download', err);
@@ -376,8 +382,10 @@ async function cancel(pack: OfflinePack): Promise<void> {
 
 /** Delete the pack from the device, with any download of an update */
 async function remove(pack: OfflinePack): Promise<void> {
-    for (const slot of slotsOf(pack)) {
-        if (packDownloads.has(slot) || rows.value.some((row) => row.id === slot)) await removeOfflinePack(slot);
+    // Also a pack saved under the id it had before packs were shared between basemaps
+    const ids = new Set([...slotsOf(pack), ...rows.value.filter((row) => row.tileset === pack.tileset).map((row) => row.id)]);
+    for (const id of ids) {
+        if (packDownloads.has(id) || rows.value.some((row) => row.id === id)) await removeOfflinePack(id);
     }
 }
 
@@ -386,6 +394,7 @@ async function load(): Promise<void> {
     error.value = undefined;
     try {
         items.value = await readCatalog();
+        void syncPackBasemaps(items.value).catch((err) => console.warn('Failed to update which basemaps the offline packs serve', err));
     } catch (err) {
         error.value = err instanceof Error ? err : new Error(String(err));
         items.value = catalogFromDevice(await db.offline_pack.toArray());

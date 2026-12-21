@@ -28,8 +28,13 @@ export function supportsOfflinePacks(): boolean {
 /** Every pack id starts with this, which is how the downloader events of a pack are told from those of an overlay file */
 export const PACK_ID_PREFIX = 'pack-';
 
-export function packId(basemap: number, tileset: string): string {
-    return `${PACK_ID_PREFIX}${basemap}-${tileset}`;
+/** One pack per tileset: basemaps that list the same tileset share the file, and it is downloaded once */
+export function packId(tileset: string): string {
+    return `${PACK_ID_PREFIX}${tileset}`;
+}
+/** The basemaps a pack on the device serves */
+export function packBasemaps(row: { basemap: number; basemaps?: Array<number> }): Array<number> {
+    return row.basemaps?.length ? row.basemaps : [row.basemap];
 }
 
 /**
@@ -37,8 +42,8 @@ export function packId(basemap: number, tileset: string): string {
  * stays until the new file is verified, then the old one is deleted. Which of the two holds the pack in use changes
  * with each update.
  */
-export function packSlots(basemap: number, tileset: string): [string, string] {
-    const id = packId(basemap, tileset);
+export function packSlots(tileset: string): [string, string] {
+    const id = packId(tileset);
     return [id, `${id}.update`];
 }
 

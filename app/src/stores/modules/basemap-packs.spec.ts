@@ -108,6 +108,21 @@ describe('registry', () => {
         expect(mod.packsOf(99)).toEqual([]);
     });
 
+    it('serves every basemap a pack lists, from the one file', async () => {
+        const { mod, db } = await load();
+        await db.offline_pack.put(row('pack-shared', { basemap: 48, basemaps: [48, 7] }));
+        await mod.loadPackRegistry();
+        expect(mod.packsOf(48).map((pack) => pack.id)).toEqual(['pack-shared']);
+        expect(mod.packsOf(7).map((pack) => pack.id)).toEqual(['pack-shared']);
+        expect([...mod.basemapsWithPacks.value].sort()).toEqual([48, 7].sort());
+    });
+    it('serves only the basemap a pack from before sharing was downloaded for', async () => {
+        const { mod, db } = await load();
+        await db.offline_pack.put(row('pack-48-old'));
+        await mod.loadPackRegistry();
+        expect(mod.packsOf(48)).toHaveLength(1);
+        expect(mod.packsOf(7)).toEqual([]);
+    });
     it('reads the packs again after one is removed', async () => {
         const { mod, db } = await load();
         await db.offline_pack.put(row('pack-48-a'));

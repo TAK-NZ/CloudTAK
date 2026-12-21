@@ -344,11 +344,15 @@ export interface DBSprite {
 }
 
 /**
- * An offline pack of a basemap on this device. The file is `OfflinePacks/<id>.pmtiles` (see utils/offline-pack-files.ts);
- * this row is the only record of it. `pending` rows have a download in flight or one that finished while the app was closed.
+ * An offline pack on this device: one hosted tileset, whichever basemaps use it. The file is in the packs folder, named by
+ * `file` (see utils/offline-pack-files.ts); this row is the only record of it. `pending` rows have a download in flight or
+ * one that finished while the app was closed.
  */
 export type DBOfflinePack = {
-    /** `pack-<basemap>-<tileset>` (or the same with `.update`): which pack this is */
+    /**
+     * `pack-<tileset>` (or the same with `.update`): which pack this is. Rows from before packs were shared between
+     * basemaps have `pack-<basemap>-<tileset>`; they still work, and are replaced when the pack is updated.
+     */
     id: string;
     /**
      * The file this pack is in, inside the packs folder. Each download attempt gets a name of its own, so a retry never
@@ -364,8 +368,11 @@ export type DBOfflinePack = {
     wifiOnly?: boolean;
     /** Checks that found the file not (yet) matching, while the system downloader had not said it was done */
     checks?: number;
+    /** The basemap the pack was downloaded through, which is also the one its download address names */
     basemap: number;
     basemap_name: string;
+    /** Every basemap this pack serves, as the catalog listed them when the screen last read it. Rows from before have none: only `basemap` */
+    basemaps?: Array<number>;
     tileset: string;
     label: string;
     group: string;

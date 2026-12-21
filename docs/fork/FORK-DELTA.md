@@ -1145,9 +1145,18 @@ name), `utils/offline-packs.ts` (`readCatalog`, `packBytes`), `stores/map.ts` (`
 `utils/offline-packs.ts` (`isNewer`), `OfflinePackRow.vue`, `MenuOfflinePacks.vue`.
 - The admin's packs are rebuilt each month with a new `source-date`. When the catalog's date for a pack is later than the one on the device, the row says
   "Update from <month> available" and shows an update button.
-- A pack has two places on the device: `pack-<basemap>-<tileset>` and the same with `.update`. An update downloads to the one the pack in use is not in. The pack in use
+- A pack has two places on the device: `pack-<tileset>` and the same with `.update`. An update downloads to the one the pack in use is not in. The pack in use
   stays, and is read, until the new file has the right size and sha256; then the old file and its record are deleted. A failed or cancelled update leaves the old pack as it was.
 - While both are on the device the newer source date is asked first (`basemap-packs.ts`), so the switch has no gap.
+**Packs shared between basemaps**: `utils/offline-pack-files.ts` (`packId`, `packSlots`, `packBasemaps`), `stores/modules/offline-packs.ts` (`installOfflinePack`, `syncPackBasemaps`),
+`stores/modules/basemap-packs.ts`, `MenuOfflinePacks.vue`, `MenuBasemaps.vue`.
+- A pack belongs to a tileset, not to a basemap: its id is `pack-<tileset>`. Two basemaps that list the same tileset (two styles on one source) share the file, which is downloaded
+  and stored once. The row's `basemaps` lists every basemap it serves and `basemap` is the one it was downloaded through, which its download address names.
+- `installOfflinePack` finds an installed pack by tileset, so a second basemap's download button finds the pack already there. The screen reads the catalog and calls
+  `syncPackBasemaps`, which sets `basemaps` from it: a tileset an admin attaches to another basemap later serves that basemap with no new download, and one taken off a basemap stops serving it.
+- There is no migration. A row saved before this (`pack-<basemap>-<tileset>`, no `basemaps`) keeps working for the basemap it was downloaded for, and is replaced under the new id,
+  with its old file and row deleted, when the pack is next updated. Until then the screen shows it as installed and Delete removes it.
+- The `basemap_name` of a shared pack is that of the basemap it was downloaded through. It is only used to describe the pack when the basemap's own TileJSON cannot be fetched.
 - Offline sprites need no change: sprite sheets from other hosts are already kept in the local database (`sprite-cache.ts`) and the built-in sheet has its own cache.
 
 **Offline maps only (Android and iOS)**: `app/src/stores/modules/offline-only.ts`, `basemap-packs.ts`, `tilejson.ts`, `app/src/stores/map.ts` (`watchOfflinePacks`),

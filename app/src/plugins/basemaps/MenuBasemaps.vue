@@ -237,7 +237,7 @@ import type { FullConfig } from '../../base/config.ts';
 import { server, stdurl } from '../../std.ts';
 import { db } from '../../database.ts';
 import { liveQuery } from 'dexie';
-import { supportsOfflinePacks } from '../../utils/offline-pack-files.ts';
+import { packBasemaps, supportsOfflinePacks } from '../../utils/offline-pack-files.ts';
 import { readCatalog } from '../../utils/offline-packs.ts';
 import { useMapStore } from '../../stores/map.ts';
 import OverlayManager from '../../base/overlay.ts';
@@ -284,7 +284,7 @@ onMounted(() => {
     if (supportsOfflinePacks()) {
         packSubscription = liveQuery(() => db.offline_pack.toArray()).subscribe({
             next: (rows) => {
-                offlineBasemapIds.value = new Set(rows.filter((row) => row.state === 'complete').map((row) => row.basemap));
+                offlineBasemapIds.value = new Set(rows.filter((row) => row.state === 'complete').flatMap((row) => packBasemaps(row)));
                 if (offlineBasemapIds.value.size) offlineAvailable.value = true;
             },
             error: (err) => console.warn('Failed to read the offline packs', err),

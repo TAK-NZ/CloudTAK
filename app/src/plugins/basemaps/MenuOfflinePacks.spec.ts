@@ -7,11 +7,12 @@ import { defineComponent, h } from 'vue';
 const state = vi.hoisted(() => ({ supported: true, catalog: [] as unknown[], catalogError: undefined as Error | undefined }));
 const install = vi.hoisted(() => vi.fn(async () => undefined));
 const remove = vi.hoisted(() => vi.fn(async () => undefined));
+const sync = vi.hoisted(() => vi.fn(async () => undefined));
 
 vi.mock('../../utils/offline-pack-files.ts', () => ({
     supportsOfflinePacks: () => state.supported,
-    packId: (basemap: number, tileset: string) => `pack-${basemap}-${tileset}`,
-    packSlots: (basemap: number, tileset: string) => [`pack-${basemap}-${tileset}`, `pack-${basemap}-${tileset}.update`],
+    packId: (tileset: string) => `pack-${tileset}`,
+    packSlots: (tileset: string) => [`pack-${tileset}`, `pack-${tileset}.update`],
 }));
 vi.mock('../../utils/offline-packs.ts', async (importOriginal) => ({
     ...await importOriginal<typeof import('../../utils/offline-packs.ts')>(),
@@ -27,6 +28,7 @@ vi.mock('../../stores/modules/offline-packs.ts', async () => {
         installOfflinePack: install,
         removeOfflinePack: remove,
         reconcileOfflinePacks: vi.fn(async () => undefined),
+        syncPackBasemaps: sync,
     };
 });
 vi.mock('@capawesome/capacitor-network', () => ({
@@ -88,20 +90,20 @@ describe('Basemaps/MenuOfflinePacks', () => {
         const wrapper = await open();
         await vi.waitFor(() => expect(wrapper.find('[title="Download North Island"]').exists()).toBe(true));
         await wrapper.find('[title="Download North Island"]').trigger('click');
-        expect(install).toHaveBeenCalledWith({ id: 49, name: 'LINZ Topographic Vector' }, NORTH, { wifiOnly: true });
+        expect(install).toHaveBeenCalledWith({ id: 49, name: 'LINZ Topographic Vector' }, NORTH, { wifiOnly: true, basemaps: [49] });
     });
 
     it('cancels a download in flight', async () => {
         const wrapper = await open();
-        packDownloads.set('pack-49-north', { state: 'downloading', progress: 0.4, waiting: false });
+        packDownloads.set('pack-north', { state: 'downloading', progress: 0.4, waiting: false });
         await vi.waitFor(() => expect(wrapper.find('[title="Cancel download"]').exists()).toBe(true));
         await wrapper.find('[title="Cancel download"]').trigger('click');
-        expect(remove).toHaveBeenCalledWith('pack-49-north');
+        expect(remove).toHaveBeenCalledWith('pack-north');
     });
 
     it('folds a region under an installed island and expands on tap', async () => {
         await db.offline_pack.put({
-            id: 'pack-49-north', basemap: 49, basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',
+            id: 'pack-north', basemap: 49, basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',
             size: 1_401_908_806, sha256: null, source_date: '2026-12-01', tile_type: 'mvt', bounds: [172.5, -41.8, 178.9, -34.2],
             minzoom: 0, maxzoom: 15, layers: [], state: 'complete', started: 1, installed: 1,
         });
@@ -116,7 +118,7 @@ describe('Basemaps/MenuOfflinePacks', () => {
 
     it('updates an installed pack when newer source data is published, and deletes both places on delete', async () => {
         await db.offline_pack.put({
-            id: 'pack-49-north', basemap: 49, basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',
+            id: 'pack-north', basemap: 49, basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',
             size: 1_401_908_806, sha256: null, source_date: '2026-11-01', tile_type: 'mvt', bounds: [172.5, -41.8, 178.9, -34.2],
             minzoom: 0, maxzoom: 15, layers: [], state: 'complete', started: 1, installed: 1,
         });
@@ -124,27 +126,57 @@ describe('Basemaps/MenuOfflinePacks', () => {
         await vi.waitFor(() => expect(wrapper.find('[title="Update North Island"]').exists()).toBe(true));
         expect(wrapper.text()).toContain('Update from Dec 2026 available');
         await wrapper.find('[title="Update North Island"]').trigger('click');
-        expect(install).toHaveBeenCalledWith({ id: 49, name: 'LINZ Topographic Vector' }, NORTH, { wifiOnly: true });
+        expect(install).toHaveBeenCalledWith({ id: 49, name: 'LINZ Topographic Vector' }, NORTH, { wifiOnly: true, basemaps: [49] });
     });
 
+    it('downloads a tileset once for every basemap that lists it', async () => {
+        state.catalog = [
+            { id: 49, name: 'LINZ Topographic Vector', type: 'vector', attribution: null, packs: [NORTH, AUCKLAND] },
+            { id: 50, name: 'LINZ Topolite Vector', type: 'vector', attribution: null, packs: [NORTH] },
+        ];
+        const wrapper = await open();
+        await vi.waitFor(() => expect(wrapper.find('[title="Download North Island"]').exists()).toBe(true));
+        await wrapper.find('[title="Download North Island"]').trigger('click');
+        expect(install).toHaveBeenCalledWith({ id: 49, name: 'LINZ Topographic Vector' }, NORTH, { wifiOnly: true, basemaps: [49, 50] });
+    });
+    it('tells the packs on the device which basemaps use them when the catalog is read', async () => {
+        state.catalog = [{ id: 49, name: 'LINZ Topographic Vector', type: 'vector', attribution: null, packs: [NORTH] }];
+        await open();
+        await vi.waitFor(() => expect(sync).toHaveBeenCalledWith(state.catalog));
+    });
+    it('shows a pack that was downloaded through another basemap as installed', async () => {
+        state.catalog = [
+            { id: 50, name: 'LINZ Topolite Vector', type: 'vector', attribution: null, packs: [NORTH] },
+            { id: 49, name: 'LINZ Topographic Vector', type: 'vector', attribution: null, packs: [NORTH] },
+        ];
+        await db.offline_pack.put({
+            id: 'pack-north', basemap: 49, basemaps: [49, 50], basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',
+            size: 1_401_908_806, sha256: null, source_date: '2026-12-01', tile_type: 'mvt', bounds: [172.5, -41.8, 178.9, -34.2],
+            minzoom: 0, maxzoom: 15, layers: [], state: 'complete', started: 1, installed: 1,
+        });
+        const wrapper = await open();
+        // The screen opens on the first basemap of the catalog, which did not download it
+        await vi.waitFor(() => expect(wrapper.text()).toContain('Installed Dec 2026'));
+        expect(wrapper.find('[title="Download North Island"]').exists()).toBe(false);
+    });
     it('cancels an update without deleting the pack in use', async () => {
         await db.offline_pack.put({
-            id: 'pack-49-north', basemap: 49, basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',
+            id: 'pack-north', basemap: 49, basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',
             size: 1_401_908_806, sha256: null, source_date: '2026-11-01', tile_type: 'mvt', bounds: [172.5, -41.8, 178.9, -34.2],
             minzoom: 0, maxzoom: 15, layers: [], state: 'complete', started: 1, installed: 1,
         });
         const wrapper = await open();
-        packDownloads.set('pack-49-north.update', { state: 'downloading', progress: 0.2, waiting: false });
+        packDownloads.set('pack-north.update', { state: 'downloading', progress: 0.2, waiting: false });
         await vi.waitFor(() => expect(wrapper.find('[title="Cancel download"]').exists()).toBe(true));
         await wrapper.find('[title="Cancel download"]').trigger('click');
         expect(remove).toHaveBeenCalledTimes(1);
-        expect(remove).toHaveBeenCalledWith('pack-49-north.update');
+        expect(remove).toHaveBeenCalledWith('pack-north.update');
     });
 
     it('falls back to the packs on the device when the server cannot be reached', async () => {
         state.catalogError = new Error('Failed to fetch');
         await db.offline_pack.put({
-            id: 'pack-49-north', basemap: 49, basemap_name: 'LINZ Topographic Vector', tileset: 'north', label: 'North Island', group: 'Islands',
+            id: 'pack-north', basemap: 49, basemap_name: 'LINZ Topographic Vector', tileset: 'north', label: 'North Island', group: 'Islands',
             size: 100, sha256: null, source_date: '2026-12-01', tile_type: 'mvt', bounds: [0, 0, 1, 1],
             minzoom: 0, maxzoom: 15, layers: [], state: 'complete', started: 1, installed: 1,
         });
@@ -162,7 +194,7 @@ describe('Basemaps/MenuOfflinePacks', () => {
 
     describe('Offline maps only', () => {
         const installedPack = {
-            id: 'pack-49-north', basemap: 49, basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',
+            id: 'pack-north', basemap: 49, basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',
             size: 100, sha256: null, source_date: '2026-12-01', tile_type: 'mvt', bounds: [0, 0, 1, 1],
             minzoom: 0, maxzoom: 15, layers: [], state: 'complete', started: 1, installed: 1,
         };
