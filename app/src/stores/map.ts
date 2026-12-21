@@ -23,6 +23,7 @@ import { useDeviceStore, type BatteryInfo, type NativeDeliveryOptions } from './
 import { useAppStore } from './app.ts';
 import { useSharingStore } from './sharing.ts';
 import { sessionLabel } from '../utils/session-label.ts';
+import { positionIntervalMs, LOCATION_INTERVAL_HEADER } from '../utils/low-data.ts';
 import * as Comlink from 'comlink';
 import AtlasWorker from '../workers/atlas.ts?worker&url';
 import COT from '../base/cot.ts';
@@ -234,6 +235,8 @@ export const useMapStore = defineStore('cloudtak', {
         connectionClosedAt: number | null;
         // Device network status as reported by the device store
         isOnline: boolean;
+        /** TAK.NZ: low-data mode, from the setting and the network signals (TAK-NZ/CloudTAK#354) */
+        isLowData: boolean;
         // Last connectivity restoration - watch it to retry deferred work
         syncTrigger: { reason: SyncTriggerReason; at: number } | null;
         userOrientationMode: boolean;
@@ -297,6 +300,7 @@ export const useMapStore = defineStore('cloudtak', {
             isOpen: false,
             connectionClosedAt: null,
             isOnline: typeof navigator === 'undefined' || navigator.onLine !== false,
+            isLowData: false,
             syncTrigger: null,
             isMapLoaded: false,
             isMapLoadedFully: false,
@@ -364,6 +368,15 @@ export const useMapStore = defineStore('cloudtak', {
             }
         },
 
+        // TAK.NZ: low-data mode changed. The native location layer fixes its reporting interval when the
+        // watch starts, so the watch is started again (the worker restarts its own timer)
+        setLowData: function(on: boolean): void {
+            if (this.isLowData === on) return;
+            this.isLowData = on;
+            if (isNativePlatform() && this.workerStarted && this.location === LocationState.Live) {
+                void this.startLocationWatch();
+            }
+        },
         // A refreshed login token - the worker reconnects its WebSocket with it
         updateToken: async function(token: string): Promise<void> {
             if (!atlasWorker) return;
@@ -393,11 +406,16 @@ export const useMapStore = defineStore('cloudtak', {
             // reporting must not depend on the WebView, which iOS suspends.
             let native: NativeDeliveryOptions | undefined;
             if (isNativePlatform()) {
-                const freq = Number((await ProfileConfig.get('tak_loc_freq'))?.value) || 5000;
+                // TAK.NZ: low-data mode slows the reports down. The interval is sent along so the server can
+                // keep the position valid for as long as it needs to be (the plugin's body is fixed)
+                const freq = positionIntervalMs(Number((await ProfileConfig.get('tak_loc_freq'))?.value), this.isLowData);
                 const token = await getRuntimeToken();
                 native = {
                     url: `${serverUrl}/api/profile/location`,
-                    ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+                    headers: {
+                        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                        [LOCATION_INTERVAL_HEADER]: String(freq)
+                    },
                     minIntervalMs: freq
                 };
             }
@@ -1360,6 +1378,10 @@ export const useMapStore = defineStore('cloudtak', {
             }
             // TAK.NZ: what the user's other sessions call this one when it is the broadcaster
             await withTimeout(this.worker.setSessionLabel(sessionLabel()), WORKER_INIT_TIMEOUT_MS, 'Session label');
+            // TAK.NZ: a device set to always use less data does so from the first report. The network signals
+            // arrive later with Network_Change
+            this.isLowData = useDeviceStore().network.isLowData;
+            await withTimeout(this.worker.setLowData(this.isLowData), WORKER_INIT_TIMEOUT_MS, 'Low-data mode');
             await withTimeout(this.worker.init(token || ''), WORKER_INIT_TIMEOUT_MS, 'Atlas worker init');
 
             this._removeOfflineTiles?.();
@@ -1441,6 +1463,7 @@ export const useMapStore = defineStore('cloudtak', {
                     await useAppStore().sessionRevoked();
                 } else if (msg.type === WorkerMessageType.Network_Change) {
                     this.isOnline = msg.body.online === true;
+                    if (typeof msg.body.lowData === 'boolean') this.setLowData(msg.body.lowData);
                 } else if (msg.type === WorkerMessageType.Sync_Trigger) {
                     this.syncTrigger = { reason: msg.body.reason, at: Date.now() };
                 } else if (msg.type === WorkerMessageType.Sync_Complete) {

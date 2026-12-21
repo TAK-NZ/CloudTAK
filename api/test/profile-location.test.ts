@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { CoTParser } from '@tak-ps/node-cot';
 import { TAKGroup, TAKRole } from '@tak-ps/node-tak/lib/api/types';
-import { selfLocationFeature, SELF_COT_TYPE } from '../stateless/lib/profile-location.js';
+import { selfLocationFeature, selfStaleMs, SELF_COT_TYPE } from '../stateless/lib/profile-location.js';
 
 const body = { longitude: -105.1, latitude: 39.9, altitude: 1600, accuracy: 4.2, speed: 1.5, bearing: 90, time: null };
 
@@ -38,4 +38,20 @@ test('Profile Location: profile defaults', async () => {
     assert.deepEqual(cot.raw.event.detail?.__group?._attributes, { name: 'Cyan', role: 'Team Member' });
     assert.equal(cot.raw.event.detail?.track, undefined);
     assert.equal(cot.raw.event.point._attributes.hae, 0);
+});
+
+test('Profile Location: a device that reports less often keeps the position valid for three intervals', async () => {
+    const at = { longitude: 0, latitude: 0, altitude: null, accuracy: null, speed: null, bearing: null, time: 1_700_000_000_000 };
+    const cot = await CoTParser.from_geojson(selfLocationFeature('test@example.com', {}, at, '30000'));
+    assert.equal(cot.raw.event._attributes.stale, '2023-11-14T22:14:50.000Z');
+});
+test('Profile Location: stale time from the reporting interval', () => {
+    assert.equal(selfStaleMs(undefined), 60_000);
+    assert.equal(selfStaleMs('5000'), 60_000);
+    assert.equal(selfStaleMs('30000'), 90_000);
+    assert.equal(selfStaleMs(120_000), 360_000);
+    assert.equal(selfStaleMs('not a number'), 60_000);
+    assert.equal(selfStaleMs('-5'), 60_000);
+    // A hostile or mistaken value is capped at ten minutes of interval
+    assert.equal(selfStaleMs('999999999'), 1_800_000);
 });

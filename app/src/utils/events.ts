@@ -117,6 +117,8 @@ export type SyncTriggerBody = {
 
 export type NetworkChangeBody = {
     online: boolean;
+    /** Low-data mode (TAK-NZ/CloudTAK#354); absent from senders that predate it */
+    lowData?: boolean;
 };
 
 /** Trails whose history points or metadata changed; `all` means start over */

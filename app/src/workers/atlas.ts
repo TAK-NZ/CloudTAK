@@ -34,6 +34,8 @@ export default class Atlas {
     broadcastStandby: boolean;
     // What the user's other sessions call this one ("Pixel 8 (app)")
     sessionLabel: string;
+    // TAK.NZ: low-data mode (TAK-NZ/CloudTAK#354). Set by the main thread, which reads the network signals
+    lowData: boolean;
 
     db = Comlink.proxy(new AtlasDatabase(this));
     conn = Comlink.proxy(new AtlasConnection(this));
@@ -50,6 +52,7 @@ export default class Atlas {
         this.sharingPaused = false;
         this.broadcastStandby = false;
         this.sessionLabel = '';
+        this.lowData = false;
 
         this.channel.onmessage = (event: MessageEvent<WorkerMessage>) => {
             const msg = event.data;
@@ -76,6 +79,7 @@ export default class Atlas {
                 this.profile.update(msg.body);
             } else if (msg.type === WorkerMessageType.Network_Change) {
                 this.conn.setOnline(msg.body.online === true);
+                if (typeof msg.body.lowData === 'boolean') this.setLowData(msg.body.lowData);
             }
         }
     }
@@ -99,6 +103,15 @@ export default class Atlas {
 
     setSessionLabel(label: string): void {
         this.sessionLabel = label;
+    }
+    /**
+     * TAK.NZ: turn low-data mode on or off. The position report interval and stale time follow it, so the
+     * timer is restarted when it changes (not while suspended, resume() starts it again)
+     */
+    setLowData(on: boolean): void {
+        if (this.lowData === on) return;
+        this.lowData = on;
+        if (this.initialized && !this.suspended) this.profile.setupTimer();
     }
     /** Take over / Resume: ask the server to make this session the location broadcaster */
     claimBroadcast(): void {

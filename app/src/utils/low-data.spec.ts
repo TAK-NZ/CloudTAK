@@ -1,0 +1,60 @@
+import { describe, it, expect } from 'vitest';
+import {
+    isLowData,
+    parseLowDataSetting,
+    positionIntervalMs,
+    selfStaleMs,
+    LOW_DATA_MIN_POSITION_INTERVAL_MS,
+    MIN_SELF_STALE_MS,
+} from './low-data.ts';
+
+const none = { constrained: null, ultraConstrained: null };
+
+describe('isLowData', () => {
+    it('follows the constrained signals in auto', () => {
+        expect(isLowData('auto', none)).toBe(false);
+        expect(isLowData('auto', { constrained: false, ultraConstrained: false })).toBe(false);
+        expect(isLowData('auto', { constrained: true, ultraConstrained: false })).toBe(true);
+        expect(isLowData('auto', { constrained: false, ultraConstrained: true })).toBe(true);
+        expect(isLowData('auto', { constrained: null, ultraConstrained: true })).toBe(true);
+    });
+
+    it('ignores the signals when the user has chosen', () => {
+        expect(isLowData('always', none)).toBe(true);
+        expect(isLowData('never', { constrained: true, ultraConstrained: true })).toBe(false);
+    });
+});
+
+describe('parseLowDataSetting', () => {
+    it('accepts the three values and falls back to auto', () => {
+        expect(parseLowDataSetting('always')).toBe('always');
+        expect(parseLowDataSetting('never')).toBe('never');
+        expect(parseLowDataSetting('auto')).toBe('auto');
+        expect(parseLowDataSetting(null)).toBe('auto');
+        expect(parseLowDataSetting('on')).toBe('auto');
+    });
+});
+
+describe('positionIntervalMs', () => {
+    it('uses the user choice, or 5 s, when not in low-data mode', () => {
+        expect(positionIntervalMs(undefined, false)).toBe(5000);
+        expect(positionIntervalMs(NaN, false)).toBe(5000);
+        expect(positionIntervalMs(0, false)).toBe(5000);
+        expect(positionIntervalMs(2000, false)).toBe(2000);
+    });
+
+    it('never goes below the floor in low-data mode, and never overrides a slower choice', () => {
+        expect(positionIntervalMs(undefined, true)).toBe(LOW_DATA_MIN_POSITION_INTERVAL_MS);
+        expect(positionIntervalMs(2000, true)).toBe(LOW_DATA_MIN_POSITION_INTERVAL_MS);
+        expect(positionIntervalMs(120_000, true)).toBe(120_000);
+    });
+});
+
+describe('selfStaleMs', () => {
+    it('keeps the 60 s minimum and covers three intervals', () => {
+        expect(selfStaleMs(5000)).toBe(MIN_SELF_STALE_MS);
+        expect(selfStaleMs(20_000)).toBe(MIN_SELF_STALE_MS);
+        expect(selfStaleMs(30_000)).toBe(90_000);
+        expect(selfStaleMs(120_000)).toBe(360_000);
+    });
+});

@@ -6,6 +6,7 @@ import ProfileConfig from '../base/profile.ts';
 import ServerManager from '../base/server.ts';
 import GroupManager from '../base/group.ts';
 import COT from '../base/cot.ts';
+import { positionIntervalMs, selfStaleMs } from '../utils/low-data.ts';
 
 /**
  * Marker/icon styling the user's own position must never put on the wire:
@@ -279,7 +280,11 @@ export default class AtlasProfile {
                 }
                 this.atlas.conn.sendCOT(feat)
             }
-        }, (this.profile_loc_freq && this.profile_loc_freq.value) ? Number(this.profile_loc_freq.value) : 5000);
+        }, this.reportIntervalMs());
+    }
+    /** TAK.NZ: how often the position is reported, which low-data mode slows down (TAK-NZ/CloudTAK#354) */
+    reportIntervalMs(): number {
+        return positionIntervalMs(Number(this.profile_loc_freq?.value), this.atlas.lowData);
     }
 
     private selfArgs(): [number[]?, number?, (number | null)?] {
@@ -632,7 +637,7 @@ export default class AtlasProfile {
                 droid: callsign as string,
                 time: new Date().toISOString(),
                 start: new Date().toISOString(),
-                stale: new Date(new Date().getTime() + (1000 * 60)).toISOString(),
+                stale: new Date(new Date().getTime() + selfStaleMs(this.reportIntervalMs())).toISOString(),
                 center: coordinates,
                 contact: {
                     endpoint: '*:-1:stcp',
