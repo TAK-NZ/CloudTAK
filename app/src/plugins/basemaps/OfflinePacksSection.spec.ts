@@ -171,4 +171,14 @@ describe('Basemaps/OfflinePacksSection', () => {
         wrapper.unmount();
         expect(hooks.size).toBe(0);
     });
+
+    it('says so when no editor provides the save hooks, instead of silently saving nothing', async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        GET.mockResolvedValue({ data: { basemap: 5, enabled: false, packs: [], issues: [] } });
+        const wrapper = mount(OfflinePacksSection, { props: { basemapId: 5 }, global: { stubs: { teleport: true } } });
+        await flushPromises();
+        mounted.push(wrapper);
+        expect(error).toHaveBeenCalledWith('The Offline Packs section is used outside an editor that saves it');
+        error.mockRestore();
+    });
 });

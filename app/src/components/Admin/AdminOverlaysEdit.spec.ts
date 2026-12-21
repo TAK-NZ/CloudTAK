@@ -80,3 +80,34 @@ describe('Admin/AdminOverlaysEdit terrain assignment', () => {
         wrapper.unmount();
     });
 });
+describe('Admin/AdminOverlaysEdit offline packs', () => {
+    afterEach(() => { GET.mockReset(); PATCH.mockReset(); PUT.mockReset(); refresh.mockReset(); });
+    it('saves the offline packs ticked in the form', async () => {
+        GET.mockImplementation(async (path: string) => {
+            if (path === '/api/basemap/{:basemapid}/offline') {
+                return { data: { basemap: 5, enabled: false, packs: [], issues: [] }, error: undefined };
+            }
+            return { data: stored, error: undefined };
+        });
+        PATCH.mockResolvedValue({ data: stored, error: undefined });
+        PUT.mockResolvedValue({ data: {}, error: undefined });
+        refresh.mockResolvedValue({});
+        const wrapper = mount(AdminOverlaysEdit, {
+            attachTo: document.body,
+            global: { stubs: { UserSelect: true, StyleContainer: true, BasemapTypeSelector: true } },
+        });
+        await flushPromises();
+        Array.from(document.body.querySelectorAll('label')).find((l) => l.textContent?.includes('Advanced Options'))!.click();
+        await flushPromises();
+        const section = Array.from(document.body.querySelectorAll('div.row.border.rounded')).find((el) => el.textContent?.includes('Offline Packs'));
+        expect(section).toBeTruthy();
+        (section!.querySelector('input[type=checkbox]') as HTMLInputElement).click();
+        await flushPromises();
+        await (wrapper.vm as unknown as Vm).saveOverlay();
+        expect(PUT).toHaveBeenCalledWith('/api/basemap/{:basemapid}/offline', {
+            params: { path: { ':basemapid': 5 } },
+            body: { enabled: true, packs: [] },
+        });
+        wrapper.unmount();
+    });
+});

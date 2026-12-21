@@ -104,7 +104,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, provide, ref, onMounted } from 'vue';
+import { computed, ref, onMounted } from 'vue';
 import { Preferences } from '@capacitor/preferences';
 import { server, std, stdurl } from '../../std.ts';
 import { fetchBasemapTileJSON } from '../../utils/tilejson.ts';
@@ -114,8 +114,7 @@ import Icon from '../../base/icon.ts';
 import { spriteFieldsError, readSpriteFields } from '../../utils/basemap-config.ts';
 import { readTerrainAssignment, writeTerrainAssignment } from '../../utils/terrain-assignment.ts';
 import BasemapTypeSelector from './TypeSelector.vue';
-import { SAVE_HOOKS } from './offline-hooks.ts';
-import type { SaveHook } from './offline-hooks.ts';
+import { provideSaveHooks } from './offline-hooks.ts';
 import {
     BasemapModes,
     beginMode,
@@ -150,8 +149,7 @@ const props = withDefaults(defineProps<{
 });
 
 // Parts of the form that save through their own API calls, run once the basemap itself is saved
-const saveHooks = new Set<SaveHook>();
-provide(SAVE_HOOKS, saveHooks);
+const saveHooks = provideSaveHooks();
 const loading = ref(false);
 const warnSharing = ref(false);
 const isSystemAdmin = ref(false);
@@ -250,7 +248,7 @@ async function save(): Promise<void> {
     if (errors.value.name || errors.value.url) return;
     // While saving, a spinner replaces the form, which unmounts the parts that registered a hook and removes
     // them from the set. Take the hooks now, while the form is still there
-    const hooks = [...saveHooks];
+    const hooks = saveHooks.take();
 
     const protocol = activeMode.value?.protocol;
     if (!protocol) throw new Error('Select a basemap type before saving');
