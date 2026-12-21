@@ -41,10 +41,31 @@ export function parseLowDataSetting(raw: string | null | undefined): LowDataSett
     return LOW_DATA_SETTINGS.find((s) => s === raw) ?? DEFAULT_LOW_DATA_SETTING;
 }
 
+/**
+ * Why low-data mode is on. `ultra` is the platform's ultra-constrained signal: a satellite network, or on Android
+ * a network the system reports as bandwidth-constrained, so it is shown as "satellite or constrained". `constrained`
+ * is Data Saver or Low Data Mode. `setting` is the user's own choice with no signal from the network.
+ */
+export type LowDataReason = 'ultra' | 'constrained' | 'setting';
+
+export function lowDataReason(setting: LowDataSetting, signals: LinkSignals): LowDataReason | null {
+    if (setting === 'never') return null;
+    if (signals.ultraConstrained === true) return 'ultra';
+    if (signals.constrained === true) return 'constrained';
+    return setting === 'always' ? 'setting' : null;
+}
+
 export function isLowData(setting: LowDataSetting, signals: LinkSignals): boolean {
-    if (setting === 'always') return true;
-    if (setting === 'never') return false;
-    return signals.ultraConstrained === true || signals.constrained === true;
+    return lowDataReason(setting, signals) !== null;
+}
+
+/** What to tell the user when they ask why low-data mode is on */
+export function lowDataReasonText(reason: LowDataReason): string {
+    return {
+        ultra: 'satellite or bandwidth-constrained network',
+        constrained: 'Data Saver or Low Data Mode',
+        setting: 'set in Settings',
+    }[reason];
 }
 
 /** How often to report the position: the user's choice, but never faster than the floor in low-data mode */

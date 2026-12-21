@@ -451,12 +451,14 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
   re-encode falls back to the original. Per-iconset sprites (stored in the database) are not changed. The app
   caches the sheet in its local database and only downloads it on a first launch or after a sign-out wipes
   that database.
-### Low-data mode (position reports)
+### Data saver (low-data mode): position reports and the status chip
 `app/src/utils/low-data.ts`, `app/src/stores/device/network.ts`, `app/src/workers/atlas.ts` (`setLowData`),
 `app/src/workers/atlas-profile.ts`, `app/src/stores/map.ts`, `app/src/plugins/settings/MenuSettingsDataUse.vue`,
+`app/src/components/CloudTAK/LowDataChip.vue` (in `Map.vue` and `MainMenuContents.vue`),
 `api/stateless/lib/profile-location.ts`, `api/stateless/routes/profile-location.ts`
 TAK-NZ/CloudTAK#354, part of #345. One place decides whether this device should use less data:
-- **The decision** (`low-data.ts`, `NetworkStatus.isLowData`). A per-device setting (Settings, Data Use:
+- **The decision** (`low-data.ts`, `NetworkStatus.isLowData`). The user sees it as "Data saver" ("Low data" reads as running out of data on a per-GB plan; the code keeps the name
+  low-data, and the `cloudtak-low-data` key). A per-device setting (Settings, Data Use:
   Automatic, Always on, Always off; kept in `localStorage` as `cloudtak-low-data`, not in the profile). Automatic is
   on when `isUltraConstrained` or `isConstrained` is true. `isExpensive` is not used, or every phone on mobile
   data would be in low-data mode. The main thread works it out, because the plugin signals only exist there, and
@@ -468,6 +470,12 @@ TAK-NZ/CloudTAK#354, part of #345. One place decides whether this device should 
   3 intervals, at least 60 s (`selfStaleMs`), so one lost report does not stale the user out: 90 s at 30 s.
   Before this the stale time was a fixed 60 s, which also meant a user who chose an interval over 60 s went
   stale between reports.
+- **Status chip** (`LowDataChip.vue`). A "Data saver" pill above the logo on the phone layout, and under it in the main
+  menu, shown while the mode is on. Tapping it opens Settings, Data Use. The icon says why: a satellite for the
+  ultra-constrained signal, a cell-signal icon for Data Saver, Low Data Mode or the user's own setting. The words stay
+  because `isUltraConstrained` is not proof of a satellite (on Android it is also true for a network the system calls
+  bandwidth-constrained). The reason (`ultra`, `constrained`, `setting`) travels with `Network_Change`
+  (`lowDataReason`) and is in the tooltip and the status dot's tooltip.
 - **Native route.** The plugin's POST body is fixed, so the app sends its interval in an `X-Location-Interval`
   header and `POST/PUT /api/profile/location` uses it for the stale time (`selfStaleMs`, capped at 10 minutes of
   interval; a missing or invalid header means 60 s). Older apps send no header and behave as before.

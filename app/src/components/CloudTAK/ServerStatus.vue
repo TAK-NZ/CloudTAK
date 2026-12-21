@@ -66,9 +66,9 @@ const statusText = computed(() => ({
     reconnecting: 'reconnecting',
     disconnected: 'disconnected'
 }[status.value]));
-// TAK.NZ: low-data mode is named in the tooltip (TAK-NZ/CloudTAK#354)
-const statusTitle = computed(() => `Return Home (${statusText.value}${mapStore.isLowData ? ', low-data mode' : ''})`);
-const statusLabel = computed(() => `Return Home. Server ${statusText.value}${mapStore.isLowData ? '. Low-data mode is on' : ''}`);
+// TAK.NZ: the data saver is named in the tooltip (TAK-NZ/CloudTAK#354)
+const statusTitle = computed(() => `Return Home (${statusText.value}${mapStore.isLowData ? ', data saver' : ''})`);
+const statusLabel = computed(() => `Return Home. Server ${statusText.value}${mapStore.isLowData ? '. Data saver is on' : ''}`);
 
 watch(status, (value) => {
     if (value === 'reconnecting' && !ticker) {

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
     isLowData,
+    lowDataReason,
+    lowDataReasonText,
     parseLowDataSetting,
     positionIntervalMs,
     selfStaleMs,
@@ -56,5 +58,30 @@ describe('selfStaleMs', () => {
         expect(selfStaleMs(20_000)).toBe(MIN_SELF_STALE_MS);
         expect(selfStaleMs(30_000)).toBe(90_000);
         expect(selfStaleMs(120_000)).toBe(360_000);
+    });
+});
+
+describe('lowDataReason', () => {
+    it('names the signal that turned it on, the satellite one first', () => {
+        expect(lowDataReason('auto', none)).toBeNull();
+        expect(lowDataReason('auto', { constrained: true, ultraConstrained: null })).toBe('constrained');
+        expect(lowDataReason('auto', { constrained: true, ultraConstrained: true })).toBe('ultra');
+        expect(lowDataReason('auto', { constrained: false, ultraConstrained: true })).toBe('ultra');
+    });
+
+    it('says "setting" only when the user turned it on and the network does not say why', () => {
+        expect(lowDataReason('always', none)).toBe('setting');
+        expect(lowDataReason('always', { constrained: false, ultraConstrained: false })).toBe('setting');
+        expect(lowDataReason('always', { constrained: null, ultraConstrained: true })).toBe('ultra');
+    });
+
+    it('is nothing when the user turned it off', () => {
+        expect(lowDataReason('never', { constrained: true, ultraConstrained: true })).toBeNull();
+    });
+
+    it('has a sentence for every reason', () => {
+        expect(lowDataReasonText('ultra')).toContain('satellite');
+        expect(lowDataReasonText('constrained')).toContain('Data Saver');
+        expect(lowDataReasonText('setting')).toContain('Settings');
     });
 });

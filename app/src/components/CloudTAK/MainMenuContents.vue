@@ -27,6 +27,9 @@
                 <SharingToggle />
             </div>
             <div class='d-flex justify-content-center mb-1'>
+                <LowDataChip />
+            </div>
+            <div class='d-flex justify-content-center mb-1'>
                 <ServerStatus
                     :version='true'
                     :size='50'
@@ -257,6 +260,7 @@ import { useRouter } from 'vue-router';
 import MenuItemCard from './util/MenuItemCard.vue';
 import MenuTemplate from './util/MenuTemplate.vue';
 import ServerStatus from './ServerStatus.vue';
+import LowDataChip from './LowDataChip.vue';
 import SharingToggle from './SharingToggle.vue';
 import ProfileConfig from '../../base/profile.ts';
 

@@ -3,8 +3,8 @@ import type { PluginListenerHandle } from '@capacitor/core';
 import type { GetStatusResult } from '@capawesome/capacitor-network';
 import { WorkerMessageType } from '../../utils/events.ts';
 import type { WorkerMessage, NetworkChangeBody } from '../../utils/events.ts';
-import { isLowData, parseLowDataSetting, DEFAULT_LOW_DATA_SETTING } from '../../utils/low-data.ts';
-import type { LowDataSetting } from '../../utils/low-data.ts';
+import { lowDataReason, parseLowDataSetting, DEFAULT_LOW_DATA_SETTING } from '../../utils/low-data.ts';
+import type { LowDataSetting, LowDataReason } from '../../utils/low-data.ts';
 
 /** Where this device keeps its low-data setting (TAK-NZ/CloudTAK#354) */
 export const LOW_DATA_STORAGE_KEY = 'cloudtak-low-data';
@@ -32,7 +32,7 @@ export class NetworkStatus {
     private reachable: boolean | null = null;
     private listener: PluginListenerHandle | null = null;
     private lowDataChoice: LowDataSetting = readLowDataSetting();
-    private lowData: boolean = isLowData(this.lowDataChoice, { constrained: null, ultraConstrained: null });
+    private lowReason: LowDataReason | null = lowDataReason(this.lowDataChoice, { constrained: null, ultraConstrained: null });
     private lowDataListeners = new Set<(on: boolean) => void>();
     private channel: BroadcastChannel | null = null;
 
@@ -80,7 +80,11 @@ export class NetworkStatus {
     }
     /** True when this device should use less data, from the setting and the network signals */
     get isLowData(): boolean {
-        return this.lowData;
+        return this.lowReason !== null;
+    }
+    /** Why low-data mode is on, or null when it is off */
+    get lowDataReason(): LowDataReason | null {
+        return this.lowReason;
     }
     setLowDataSetting(setting: LowDataSetting): void {
         this.lowDataChoice = setting;
@@ -141,7 +145,7 @@ export class NetworkStatus {
 
         this.channel.postMessage({
             type: WorkerMessageType.Network_Change,
-            body: { online: this.online, lowData: this.lowData } satisfies NetworkChangeBody
+            body: { online: this.online, lowData: this.lowReason !== null, lowDataReason: this.lowReason } satisfies NetworkChangeBody
         } satisfies WorkerMessage);
     }
 
@@ -159,19 +163,22 @@ export class NetworkStatus {
         if (this.online !== wasOnline || lowDataChanged) this.broadcast();
     }
 
-    /** Recompute low-data mode. Returns true when it changed */
+    /** Recompute low-data mode. Returns true when it, or the reason for it, changed */
     private refreshLowData(): boolean {
-        const next = isLowData(this.lowDataChoice, {
+        const before = this.lowReason;
+        this.lowReason = lowDataReason(this.lowDataChoice, {
             constrained: this.constrained,
             ultraConstrained: this.ultraConstrained
         });
-        if (next === this.lowData) return false;
-        this.lowData = next;
-        for (const listener of this.lowDataListeners) {
-            try {
-                listener(next);
-            } catch (err) {
-                console.error('Low-data listener failed', err);
+        if (this.lowReason === before) return false;
+        // Listeners hear about the mode, not the reason
+        if ((before === null) !== (this.lowReason === null)) {
+            for (const listener of this.lowDataListeners) {
+                try {
+                    listener(this.lowReason !== null);
+                } catch (err) {
+                    console.error('Low-data listener failed', err);
+                }
             }
         }
         return true;

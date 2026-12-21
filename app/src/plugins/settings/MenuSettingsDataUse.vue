@@ -14,7 +14,7 @@
                             />
                         </div>
                         <div class='fw-bold text-white'>
-                            Low-data mode
+                            Data saver
                         </div>
                     </div>
                     <TablerEnum
@@ -65,9 +65,9 @@ const choice = computed<string>({
 });
 
 const state = computed(() => {
-    if (mapStore.isLowData) return 'Low-data mode is on.';
+    if (mapStore.isLowData) return 'Data saver is on.';
     return deviceStore.network.lowDataSetting === 'auto'
-        ? 'Low-data mode is off. It turns on by itself when the network is satellite, metered with Data Saver, or in Low Data Mode.'
-        : 'Low-data mode is off.';
+        ? 'Data saver is off. It turns on by itself when the network is satellite, metered with Data Saver, or in Low Data Mode.'
+        : 'Data saver is off.';
 });
 </script>

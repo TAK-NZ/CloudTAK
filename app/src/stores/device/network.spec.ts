@@ -62,7 +62,8 @@ describe('NetworkStatus: low-data mode (TAK-NZ/CloudTAK#354)', () => {
         await flush();
         expect(net.isLowData).toBe(true);
         expect(seen).toEqual([true]);
-        expect(heard.at(-1)?.body).toEqual({ online: true, lowData: true });
+        expect(heard.at(-1)?.body).toEqual({ online: true, lowData: true, lowDataReason: 'ultra' });
+        expect(net.lowDataReason).toBe('ultra');
 
         // The same status again is not a change
         plugin.state.onChange!({ ...wifi, ultraConstrained: true });
@@ -93,7 +94,7 @@ describe('NetworkStatus: low-data mode (TAK-NZ/CloudTAK#354)', () => {
         await flush();
         expect(net.isLowData).toBe(false);
         expect(localStorage.getItem(LOW_DATA_STORAGE_KEY)).toBe('never');
-        expect(heard.at(-1)?.body).toEqual({ online: true, lowData: false });
+        expect(heard.at(-1)?.body).toEqual({ online: true, lowData: false, lowDataReason: null });
 
         // A new instance, as after an app restart, reads it back
         const again = new NetworkStatus();
@@ -102,13 +103,16 @@ describe('NetworkStatus: low-data mode (TAK-NZ/CloudTAK#354)', () => {
 
         net.setLowDataSetting('always');
         expect(net.isLowData).toBe(true);
+        expect(net.lowDataReason).toBe('constrained');
         expect(new NetworkStatus().isLowData).toBe(true);
         await net.destroy();
     });
 
     it('is on from the start when the user chose always, before the signals arrive', () => {
         localStorage.setItem(LOW_DATA_STORAGE_KEY, 'always');
-        expect(new NetworkStatus().isLowData).toBe(true);
+        const net = new NetworkStatus();
+        expect(net.isLowData).toBe(true);
+        expect(net.lowDataReason).toBe('setting');
     });
 
     it('ignores a value in storage that it does not know', () => {

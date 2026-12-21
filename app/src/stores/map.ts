@@ -24,6 +24,7 @@ import { useAppStore } from './app.ts';
 import { useSharingStore } from './sharing.ts';
 import { sessionLabel } from '../utils/session-label.ts';
 import { positionIntervalMs, LOCATION_INTERVAL_HEADER } from '../utils/low-data.ts';
+import type { LowDataReason } from '../utils/low-data.ts';
 import * as Comlink from 'comlink';
 import AtlasWorker from '../workers/atlas.ts?worker&url';
 import COT from '../base/cot.ts';
@@ -237,6 +238,8 @@ export const useMapStore = defineStore('cloudtak', {
         isOnline: boolean;
         /** TAK.NZ: low-data mode, from the setting and the network signals (TAK-NZ/CloudTAK#354) */
         isLowData: boolean;
+        /** Why low-data mode is on, for the status chip */
+        lowDataReason: LowDataReason | null;
         // Last connectivity restoration - watch it to retry deferred work
         syncTrigger: { reason: SyncTriggerReason; at: number } | null;
         userOrientationMode: boolean;
@@ -301,6 +304,7 @@ export const useMapStore = defineStore('cloudtak', {
             connectionClosedAt: null,
             isOnline: typeof navigator === 'undefined' || navigator.onLine !== false,
             isLowData: false,
+            lowDataReason: null,
             syncTrigger: null,
             isMapLoaded: false,
             isMapLoadedFully: false,
@@ -1381,6 +1385,7 @@ export const useMapStore = defineStore('cloudtak', {
             // TAK.NZ: a device set to always use less data does so from the first report. The network signals
             // arrive later with Network_Change
             this.isLowData = useDeviceStore().network.isLowData;
+            this.lowDataReason = useDeviceStore().network.lowDataReason;
             await withTimeout(this.worker.setLowData(this.isLowData), WORKER_INIT_TIMEOUT_MS, 'Low-data mode');
             await withTimeout(this.worker.init(token || ''), WORKER_INIT_TIMEOUT_MS, 'Atlas worker init');
 
@@ -1463,7 +1468,10 @@ export const useMapStore = defineStore('cloudtak', {
                     await useAppStore().sessionRevoked();
                 } else if (msg.type === WorkerMessageType.Network_Change) {
                     this.isOnline = msg.body.online === true;
-                    if (typeof msg.body.lowData === 'boolean') this.setLowData(msg.body.lowData);
+                    if (typeof msg.body.lowData === 'boolean') {
+                        this.setLowData(msg.body.lowData);
+                        this.lowDataReason = msg.body.lowData ? (msg.body.lowDataReason ?? 'setting') : null;
+                    }
                 } else if (msg.type === WorkerMessageType.Sync_Trigger) {
                     this.syncTrigger = { reason: msg.body.reason, at: Date.now() };
                 } else if (msg.type === WorkerMessageType.Sync_Complete) {
