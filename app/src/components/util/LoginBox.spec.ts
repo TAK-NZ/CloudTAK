@@ -89,6 +89,22 @@ describe('LoginBox', () => {
         expect(appStore.certificatePrompt).toBe(true);
     });
 
+    it('shows the reason a password login was rejected above the form', async () => {
+        const { wrapper } = await render(false);
+        POST.mockResolvedValueOnce({ error: { message: 'Invalid Username or Password' } });
+        await wrapper.find('input[type=password]').setValue('wrong');
+        await button(wrapper, 'Sign In')!.trigger('click');
+        await flushPromises();
+        expect(wrapper.text()).toContain('Login Failed');
+        expect(wrapper.text()).toContain('Invalid Username or Password');
+        expect(button(wrapper, 'Sign In')).toBeDefined();
+        expect(wrapper.emitted('done')).toBeUndefined();
+        // The message is cleared when the next attempt starts
+        POST.mockReturnValue(new Promise(() => {}));
+        await button(wrapper, 'Sign In')!.trigger('click');
+        await flushPromises();
+        expect(wrapper.text()).not.toContain('Login Failed');
+    });
     it('keeps a revoked certificate prompt open until renewal succeeds', async () => {
         const { appStore, wrapper } = await render(true);
         appStore.user = true;

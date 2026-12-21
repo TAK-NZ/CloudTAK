@@ -75,9 +75,26 @@ export default class AuthProvider {
         }
     }
 
-    async login(username: string, password: string): Promise<string> {
+    /**
+     * Sign in to the TAK Server WebTAK API with a username and password
+     *
+     * The TAK Server answers a rejected password with an HTML page instead of the JSON token response,
+     * which node-tak surfaces as a SyntaxError - report that as a bad Username or Password, not a 500
+     */
+    async connect(username: string, password: string): Promise<{ api: TAKAPI; auth: APIAuthPassword }> {
         const auth = new APIAuthPassword(username, password);
-        const api = await TAKAPI.init(new URL(this.config.server.webtak), auth);
+        try {
+            return { api: await TAKAPI.init(new URL(this.config.server.webtak), auth), auth };
+        } catch (err) {
+            if (err instanceof SyntaxError) {
+                console.error(`Error: LoginNotJSON: ${username}: ${err.message}`);
+                throw new Err(400, err, 'Invalid Username or Password');
+            }
+            throw err;
+        }
+    }
+    async login(username: string, password: string): Promise<string> {
+        const { api, auth } = await this.connect(username, password);
 
         const contents = api.OAuth.parse(auth.jwt);
         const canonical = canonicalUsername(contents.sub);
@@ -119,7 +136,7 @@ export default class AuthProvider {
             }
 
             if (password) {
-                const api = await TAKAPI.init(new URL(this.config.server.webtak), new APIAuthPassword(login, password));
+                const { api } = await this.connect(login, password);
                 auth = await api.Credentials.generate();
                 profile = await this.config.models.Profile.commit(profile.username, { auth });
                 await this.profileSync(profile.username);
@@ -136,7 +153,7 @@ export default class AuthProvider {
             console.error(`Error: CertificateRejected: ${profile.username}: ${probe.reason}: ${probe.message}`);
 
             if (password) {
-                const api = await TAKAPI.init(new URL(this.config.server.webtak), new APIAuthPassword(login, password));
+                const { api } = await this.connect(login, password);
                 profile = await this.config.models.Profile.commit(profile.username, {
                     auth: await api.Credentials.generate(),
                 });
