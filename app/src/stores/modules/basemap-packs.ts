@@ -7,11 +7,13 @@
 * A tile no pack holds goes to the basemap's own tile URL, except inside a pack's area while the device is
 * offline: that tile is empty in the source data, and waiting for the network would only stall the map.
 */
+import { ref } from 'vue';
 import * as mapgl from 'maplibre-gl';
 import { PMTiles } from 'pmtiles';
 import { db } from '../../database.ts';
 import type { DBOfflinePack } from '../../database.ts';
 import { PackFileSource } from '../../utils/offline-pack-files.ts';
+import { offlineOnlyActive } from './offline-only.ts';
 import type { OverlayTileJSON } from '../../types.ts';
 
 export const BASEMAP_PACK_PROTOCOL = 'cloudtak-basemap';
@@ -23,6 +25,8 @@ const EMPTY_PNG = Uint8Array.from(
 );
 
 let registry = new Map<number, Array<DBOfflinePack>>();
+/** The basemaps that have packs on the device, for what has to show it on the screen */
+export const basemapsWithPacks = ref(new Set<number>());
 let loading: Promise<void> | undefined;
 let read = false;
 const archives = new Map<string, PMTiles>();
@@ -54,6 +58,7 @@ export async function reloadPackRegistry(): Promise<void> {
         if (before !== after) changed.add(id);
     }
     registry = next;
+    basemapsWithPacks.value = new Set(next.keys());
     archives.clear();
     // The first read is what the map sources are built from, so nothing has to be reloaded for it
     const first = !read;
@@ -183,6 +188,8 @@ export function registerBasemapPackProtocol(): void {
         await loadPackRegistry();
         const hit = await lookupTile(basemapId, z, x, y, abort.signal);
         if (hit.data) return { data: hit.data };
+        // Offline maps only: what the packs lack is empty, and the network is not asked
+        if (offlineOnlyActive.value) return { data: emptyTile(basemapId) };
         if (hit.inside && !navigator.onLine) return { data: emptyTile(basemapId) };
         return { data: await fromNetwork(basemapId, z, x, y, abort.signal) };
     });

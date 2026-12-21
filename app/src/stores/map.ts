@@ -42,6 +42,7 @@ import { invalidateOfflinePMTiles } from './modules/pmtiles.ts';
 import { initOfflineTiles } from './modules/offline-tiles.ts';
 import { initOfflinePacks } from './modules/offline-packs.ts';
 import { onPacksChange } from './modules/basemap-packs.ts';
+import { watchOfflineOnly } from './modules/offline-only.ts';
 import { refreshPackSources } from './modules/tilejson.ts';
 import { FeatureVisibility } from './modules/feature-visibility.ts';
 import Subscription from '../base/subscription.ts';
@@ -371,16 +372,20 @@ export const useMapStore = defineStore('cloudtak', {
         /** Offline basemap packs: watch downloads, and reload the basemap tiles when a pack is added or removed or the link changes */
         watchOfflinePacks(): () => void {
             const stopDownloads = initOfflinePacks();
+            // `map` throws until the map exists, and these run on their own: when the link changes, a pack arrives
             const reload = (only?: Set<number>) => {
-                if (this.map) refreshPackSources(this.map, OverlayManager.loaded, only);
+                if (this._map) refreshPackSources(this._map, OverlayManager.loaded, only);
             };
             const stopChanges = onPacksChange((basemaps) => reload(basemaps));
+            // Offline maps only turning on or off, by choice or with the link: the basemap asks for its TileJSON again
+            const stopOnly = watchOfflineOnly(() => reload());
             const onLink = () => reload();
             window.addEventListener('online', onLink);
             window.addEventListener('offline', onLink);
             return () => {
                 stopDownloads();
                 stopChanges();
+                stopOnly();
                 window.removeEventListener('online', onLink);
                 window.removeEventListener('offline', onLink);
             };

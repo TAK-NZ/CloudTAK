@@ -41,6 +41,7 @@ vi.mock('../../components/CloudTAK/util/MenuTemplate.vue', () => ({
 }));
 
 import MenuOfflinePacks from './MenuOfflinePacks.vue';
+import { offlineOnlyMode, setOfflineOnlyMode } from '../../stores/modules/offline-only.ts';
 import { packDownloads } from '../../stores/modules/offline-packs.ts';
 import { db } from '../../database.ts';
 
@@ -66,6 +67,7 @@ beforeEach(async () => {
     state.catalogError = undefined;
     state.catalog = [{ id: 49, name: 'LINZ Topographic Vector', type: 'vector', attribution: null, packs: [NORTH, AUCKLAND] }];
     packDownloads.clear();
+    setOfflineOnlyMode('off');
     localStorage.getItem = vi.fn(() => null);
     vi.clearAllMocks();
 });
@@ -156,5 +158,52 @@ describe('Basemaps/MenuOfflinePacks', () => {
         const wrapper = await open();
         expect(wrapper.text()).toContain('available in the Android app');
         expect(wrapper.text()).not.toContain('North Island');
+    });
+
+    describe('Offline maps only', () => {
+        const installedPack = {
+            id: 'pack-49-north', basemap: 49, basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',
+            size: 100, sha256: null, source_date: '2026-12-01', tile_type: 'mvt', bounds: [0, 0, 1, 1],
+            minzoom: 0, maxzoom: 15, layers: [], state: 'complete', started: 1, installed: 1,
+        };
+
+        it('is greyed out until a pack is on the device, and says why', async () => {
+            const wrapper = await open();
+            await vi.waitFor(() => expect(wrapper.text()).toContain('Offline maps only'));
+            expect(wrapper.text()).toContain('Download a pack first');
+            const buttons = wrapper.findAll('.btn-group button');
+            expect(buttons.map((b) => b.text())).toEqual(['Off', 'On mobile data', 'Always']);
+            expect(buttons.every((b) => b.attributes('disabled') !== undefined)).toBe(true);
+        });
+
+        it('offers Off, On mobile data and Always once a pack is on the device, with Off chosen', async () => {
+            await db.offline_pack.put(installedPack as never);
+            const wrapper = await open();
+            await vi.waitFor(() => expect(wrapper.findAll('.btn-group button').every((b) => b.attributes('disabled') === undefined)).toBe(true));
+            expect(wrapper.find('.btn-group .btn-primary').text()).toBe('Off');
+            expect(wrapper.text()).toContain('uses the network for what the packs on this device do not have');
+            expect(wrapper.text()).not.toContain('Active now');
+        });
+
+        it('keeps the choice, and Always says it is active now', async () => {
+            await db.offline_pack.put(installedPack as never);
+            const wrapper = await open();
+            await vi.waitFor(() => expect(wrapper.findAll('.btn-group button')[2].attributes('disabled')).toBeUndefined());
+            await wrapper.findAll('.btn-group button')[2].trigger('click');
+            expect(offlineOnlyMode.value).toBe('always');
+            expect(wrapper.find('.btn-group .btn-primary').text()).toBe('Always');
+            expect(wrapper.text()).toContain('Active now');
+            expect(wrapper.text()).toContain('The basemap uses no data. Outside the areas you downloaded it is blank.');
+        });
+
+        it('says On mobile data is not active while the link is not metered', async () => {
+            await db.offline_pack.put(installedPack as never);
+            const wrapper = await open();
+            await vi.waitFor(() => expect(wrapper.findAll('.btn-group button')[1].attributes('disabled')).toBeUndefined());
+            await wrapper.findAll('.btn-group button')[1].trigger('click');
+            expect(offlineOnlyMode.value).toBe('mobile');
+            expect(wrapper.text()).toContain('Not active on Wi-Fi. It turns on by itself over mobile data or satellite.');
+            expect(wrapper.text()).not.toContain('Active now');
+        });
     });
 });

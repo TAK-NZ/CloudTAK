@@ -71,6 +71,46 @@
                     </div>
                 </div>
 
+                <div class='card'>
+                    <div class='card-body d-flex flex-column gap-2 py-2'>
+                        <div class='d-flex align-items-center gap-2'>
+                            <IconCloudOff
+                                :size='20'
+                                stroke='1.5'
+                            />
+                            <span class='fw-semibold'>Offline maps only</span>
+                            <span
+                                v-if='offlineOnlyActive'
+                                class='badge bg-blue text-white ms-auto'
+                            >Active now</span>
+                        </div>
+                        <div
+                            class='btn-group w-100'
+                            role='group'
+                            aria-label='Offline maps only'
+                        >
+                            <button
+                                v-for='option in onlyOptions'
+                                :key='option.value'
+                                type='button'
+                                class='btn btn-sm'
+                                :class='offlineOnlyMode === option.value ? "btn-primary" : "btn-outline-primary"'
+                                :aria-pressed='offlineOnlyMode === option.value'
+                                :disabled='!anyInstalled'
+                                @click='setOfflineOnlyMode(option.value)'
+                            >
+                                {{ option.label }}
+                            </button>
+                        </div>
+                        <div
+                            class='small'
+                            :class='offlineOnlyActive ? "text-primary" : "text-secondary"'
+                        >
+                            {{ offlineOnlyText }}
+                        </div>
+                    </div>
+                </div>
+
                 <template
                     v-for='section in sections'
                     :key='section.group'
@@ -187,7 +227,7 @@ import type { Subscription } from 'dexie';
 import { Network } from '@capawesome/capacitor-network';
 import type { PluginListenerHandle } from '@capacitor/core';
 import { TablerAlert, TablerLoading, TablerNone, TablerRefreshButton, TablerToggle } from '@tak-ps/vue-tabler';
-import { IconCheck, IconChevronDown, IconChevronRight, IconMapPin } from '@tabler/icons-vue';
+import { IconCheck, IconChevronDown, IconChevronRight, IconCloudOff, IconMapPin } from '@tabler/icons-vue';
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
 import OfflinePackRow from './OfflinePackRow.vue';
@@ -198,6 +238,8 @@ import { packBytes, readCatalog } from '../../utils/offline-packs.ts';
 import type { OfflineCatalogBasemap, OfflinePack } from '../../utils/offline-packs.ts';
 import { packSlots, supportsOfflinePacks } from '../../utils/offline-pack-files.ts';
 import { installOfflinePack, packDownloads, reconcileOfflinePacks, removeOfflinePack } from '../../stores/modules/offline-packs.ts';
+import { offlineOnlyActive, offlineOnlyMode, setOfflineOnlyMode } from '../../stores/modules/offline-only.ts';
+import type { OfflineOnlyMode } from '../../stores/modules/offline-only.ts';
 import {
     arrange,
     canStartNow,
@@ -258,6 +300,22 @@ const waitingText = computed(() => {
 });
 
 const usedBytes = computed(() => installedBytes(rows.value));
+
+// Offline maps only works on the basemaps that have packs on the device, whichever basemap this screen is showing
+const anyInstalled = computed(() => rows.value.some((row) => row.state === 'complete'));
+const onlyOptions: ReadonlyArray<{ value: OfflineOnlyMode; label: string }> = [
+    { value: 'off', label: 'Off' },
+    { value: 'mobile', label: 'On mobile data' },
+    { value: 'always', label: 'Always' },
+];
+const offlineOnlyText = computed(() => {
+    if (!anyInstalled.value) return 'Download a pack first. This setting works on basemaps that have packs on this device.';
+    if (offlineOnlyMode.value === 'off') return 'The basemap uses the network for what the packs on this device do not have.';
+    if (offlineOnlyMode.value === 'always') return 'The basemap uses no data. Outside the areas you downloaded it is blank.';
+    return offlineOnlyActive.value
+        ? 'On mobile data now, so the basemap uses no data. Outside the areas you downloaded it is blank.'
+        : 'Not active on Wi-Fi. It turns on by itself over mobile data or satellite.';
+});
 const storageText = computed(() => `${packBytes(usedBytes.value)} of offline maps on this device`);
 
 function slotsOf(pack: OfflinePack): [string, string] | [] {

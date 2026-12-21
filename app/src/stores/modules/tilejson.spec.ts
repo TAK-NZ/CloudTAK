@@ -15,6 +15,9 @@ vi.mock('maplibre-gl', () => ({
 vi.mock('@capacitor/core', () => ({
     Capacitor: { getPlatform: () => 'android', convertFileSrc: (uri: string) => uri }
 }));
+vi.mock('@capawesome/capacitor-network', () => ({
+    Network: { getStatus: vi.fn(async () => ({ connectionType: 'WIFI' })), addListener: vi.fn(async () => ({ remove: () => undefined })) },
+}));
 vi.mock('@capacitor/filesystem', () => ({
     Directory: { Documents: 'DOCUMENTS', External: 'EXTERNAL' },
     Filesystem: {},
@@ -136,5 +139,70 @@ describe('refreshPackSources', () => {
         mod.refreshPackSources(map, [{ id: 1, url: '/api/basemap/48/tiles' }, { id: 2, url: '/api/basemap/7/tiles' }]);
         expect(setUrl).toHaveBeenCalledTimes(1);
         expect(other).not.toHaveBeenCalled();
+    });
+});
+
+describe('basemap TileJSON with Offline maps only', () => {
+    async function withSetting(packs: Array<DBOfflinePack>, mode: 'off' | 'mobile' | 'always') {
+        vi.resetModules();
+        const { db } = await import('../../database.ts');
+        await db.offline_pack.bulkPut(packs);
+        const only = await import('./offline-only.ts');
+        only.setOfflineOnlyMode(mode);
+        const mod = await import('./tilejson.ts');
+        const util = await import('../../utils/tilejson.ts');
+        mod.registerTileJSONProtocol();
+        mod.setOverlayTileJSON(1, { url: '/api/basemap/48/tiles', tilejson: null });
+        const ask = async () => (await state.protocols.get('cloudtak-tilejson')!({ url: 'cloudtak-tilejson://1' })).data;
+        return { ask, only, mod, util };
+    }
+
+    it('does not ask the network for the basemap TileJSON, and tiles come only from the packs', async () => {
+        const { ask, util } = await withSetting([pack()], 'always');
+        const data = await ask();
+        expect(util.fetchBasemapTileJSON).not.toHaveBeenCalled();
+        expect(data.tiles).toEqual(['cloudtak-basemap://48/{z}/{x}/{y}']);
+        expect(data.maxzoom).toBe(12);
+        expect(state.protocols.has('cloudtak-basemap')).toBe(true);
+    });
+
+    it('uses the TileJSON it already has, without asking, and lowers the zoom range to the packs', async () => {
+        const { ask, mod, util } = await withSetting([pack()], 'always');
+        mod.setOverlayTileJSON(1, { url: '/api/basemap/48/tiles', tilejson: state.fetched as never });
+        const data = await ask();
+        expect(util.fetchBasemapTileJSON).not.toHaveBeenCalled();
+        expect(data.tiles).toEqual(['cloudtak-basemap://48/{z}/{x}/{y}']);
+        expect(data.maxzoom).toBe(12);
+    });
+
+    it('does not apply to a basemap without packs', async () => {
+        const { ask, util } = await withSetting([], 'always');
+        const data = await ask();
+        expect(util.fetchBasemapTileJSON).toHaveBeenCalled();
+        expect(data.tiles).toEqual(['https://tiles.example.com/tiles/basemap/48/{z}/{x}/{y}?token=tok']);
+    });
+
+    it('does not apply when it is off, and on mobile data not while the link is not metered', async () => {
+        for (const mode of ['off', 'mobile'] as const) {
+            const { ask, util } = await withSetting([pack()], mode);
+            const data = await ask();
+            expect(util.fetchBasemapTileJSON).toHaveBeenCalled();
+            expect(data.maxzoom).toBe(15);
+        }
+    });
+
+    it('applies on mobile data while the link is metered', async () => {
+        const { ask, only, util } = await withSetting([pack()], 'mobile');
+        const stop = only.watchOfflineOnly(vi.fn());
+        const { Network } = await import('@capawesome/capacitor-network');
+        vi.mocked(Network.getStatus).mockResolvedValue({ connectionType: 'CELLULAR' } as never);
+        stop();
+        const second = only.watchOfflineOnly(vi.fn());
+        await vi.waitFor(() => expect(only.offlineOnlyActive.value).toBe(true));
+        const data = await ask();
+        expect(util.fetchBasemapTileJSON).not.toHaveBeenCalled();
+        expect(data.tiles).toEqual(['cloudtak-basemap://48/{z}/{x}/{y}']);
+        second();
+        vi.mocked(Network.getStatus).mockResolvedValue({ connectionType: 'WIFI' } as never);
     });
 });
