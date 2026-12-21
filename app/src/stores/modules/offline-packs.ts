@@ -176,15 +176,22 @@ export async function installOfflinePack(basemap: PackBasemap, pack: OfflinePack
         sha256: pack.sha256,
         source_date: pack.source_date,
         tile_type: pack.tile_type,
-        bounds: pack.bounds as DBOfflinePack['bounds'],
+        // Plain copies: the pack usually comes from reactive component state, and IndexedDB cannot store a Vue proxy
+        bounds: [...pack.bounds] as DBOfflinePack['bounds'],
         minzoom: pack.minzoom,
         maxzoom: pack.maxzoom,
-        layers: pack.layers,
+        layers: [...pack.layers],
         state: 'pending',
         started: Date.now(),
         installed: 0,
     };
-    await db.offline_pack.put(row);
+    try {
+        await db.offline_pack.put(row);
+    } catch (err) {
+        // Show it on the row, with "Try again", instead of leaving a tap that does nothing
+        packDownloads.set(id, { state: 'failed', progress: 0, waiting: false, message: `Could not start the download: ${err instanceof Error ? err.message : String(err)}` });
+        throw err;
+    }
     packDownloads.set(id, { state: 'downloading', progress: 0, waiting: false });
 
     // The token goes in the URL, not a header: the API answers with a redirect to a signed storage link, and
