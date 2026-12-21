@@ -67,10 +67,10 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" | xcbeautify --renderer github-actions
 
-      # For testing on a real device farm, which re-signs the app with its own certificate. Run by hand with
-      # "device_ipa" ticked. The Firebase config is left out above, so push is off in this build.
+      # For testing on a real device farm, which re-signs the app with its own certificate. Only a run started
+      # by hand builds it. The Firebase config is left out above, so push is off in this build.
       - name: Archive for real devices (no signing)
-        if: ${{ inputs.device_ipa }}
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           set -o pipefail
           xcodebuild archive \
@@ -84,7 +84,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             2>&1 | tee "$RUNNER_TEMP/archive.log" | xcbeautify --renderer github-actions
       - name: Package the .ipa
-        if: ${{ inputs.device_ipa }}
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/ipa"
@@ -93,7 +93,7 @@ jobs:
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$RUNNER_TEMP/CloudTAK-device-unsigned.ipa" Payload)
           ls -l "$RUNNER_TEMP/CloudTAK-device-unsigned.ipa"
       - name: Keep the .ipa
-        if: ${{ inputs.device_ipa }}
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         uses: actions/upload-artifact@v7
         with:
           name: cloudtak-device-ipa
