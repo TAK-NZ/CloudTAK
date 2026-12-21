@@ -386,8 +386,11 @@ export async function installOfflinePack(
         const running = packDownloads.get(slot);
         return running && running.state !== 'failed';
     })) return;
-    // By tileset, whichever basemap it was downloaded for: one file serves every basemap that lists the tileset
-    const current = (await db.offline_pack.toArray()).find((row) => row.tileset === pack.tileset && row.state === 'complete');
+    // By tileset, whichever basemap it was downloaded for: one file serves every basemap that lists the tileset. Packs saved
+    // before sharing can leave two complete rows for one tileset, and the newest source data is the one that counts
+    const current = (await db.offline_pack.toArray())
+        .filter((row) => row.tileset === pack.tileset && row.state === 'complete')
+        .sort((a, b) => (b.source_date ?? '').localeCompare(a.source_date ?? '') || b.installed - a.installed)[0];
     // A pack that is already here is only downloaded again when the source data is newer. The new file goes to the
     // other place, and the pack in use stays until it is done
     if (current && !isNewer(pack.source_date, current.source_date)) return;

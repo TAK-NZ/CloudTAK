@@ -33,6 +33,11 @@
                     title='Could not reach the server. Showing what is on this device.'
                 />
 
+                <TablerAlert
+                    v-if='deleteError'
+                    :err='deleteError'
+                    title='Could not delete the pack'
+                />
                 <div v-if='items.length > 1'>
                     <label
                         class='form-label'
@@ -255,6 +260,8 @@ const WIFI_ONLY_KEY = 'cloudtak-offline-packs-wifi-only';
 
 const loading = ref(true);
 const error = ref<Error | undefined>();
+// A delete that did not finish, shown above the list
+const deleteError = ref<Error | undefined>();
 const items = ref<Array<OfflineCatalogBasemap>>([]);
 const selectedId = ref<number | undefined>();
 const rows = ref<Array<DBOfflinePack>>([]);
@@ -385,16 +392,18 @@ async function remove(pack: OfflinePack): Promise<void> {
     // Also a pack saved under the id it had before packs were shared between basemaps
     const ids = new Set([...slotsOf(pack), ...rows.value.filter((row) => row.tileset === pack.tileset).map((row) => row.id)]);
     // Every place is tried, so one that cannot be deleted does not leave the others behind
-    const failed: Array<unknown> = [];
+    const failed: Array<string> = [];
+    deleteError.value = undefined;
     for (const id of ids) {
         if (!packDownloads.has(id) && !rows.value.some((row) => row.id === id)) continue;
         try {
             await removeOfflinePack(id);
         } catch (err) {
-            failed.push(err);
+            console.warn('Failed to delete part of an offline pack', err);
+            failed.push(err instanceof Error ? err.message : String(err));
         }
     }
-    if (failed.length) console.warn('Failed to delete part of an offline pack', failed);
+    if (failed.length) deleteError.value = new Error(`${pack.label} is still partly on this device: ${[...new Set(failed)].join('; ')}`);
 }
 
 async function load(): Promise<void> {

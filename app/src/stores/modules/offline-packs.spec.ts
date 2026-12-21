@@ -696,6 +696,20 @@ describe('packs shared between basemaps', () => {
         emit('downloadFailed', { id: row.download, error: 'x' });
         await vi.waitFor(async () => expect(await loaded.db.offline_pack.get(ID)).toBeUndefined());
     });
+    it('compares an update with the newest of the packs saved before sharing, not the first it finds', async () => {
+        const loaded = await load();
+        for (const [id, basemap, date] of [['pack-48-linz-vector-north', 48, '2026-11-01'], ['pack-50-linz-vector-north', 50, '2026-12-01']] as const) {
+            put(`${id}.pmtiles`, ARCHIVE.length);
+            await loaded.db.offline_pack.put({
+                id, basemap, basemap_name: 'LINZ', tileset: 'linz-vector-north', label: 'North', group: 'Islands',
+                size: ARCHIVE.length, sha256: null, source_date: date, tile_type: 'mvt', bounds: [0, 0, 1, 1], minzoom: 0, maxzoom: 5,
+                layers: [], state: 'complete', started: 1, installed: 1,
+            });
+        }
+        // The catalog has the December data: the newest copy on the device is that, so there is nothing newer to download
+        await loaded.store.installOfflinePack(BASEMAP, { ...PACK as object, source_date: '2026-12-01' } as never, { wifiOnly: true });
+        expect(downloader.download).not.toHaveBeenCalled();
+    });
     it('replaces a pack saved under the id it had before sharing, which keeps working until then', async () => {
         const loaded = await load();
         const oldId = 'pack-48-linz-vector-north';

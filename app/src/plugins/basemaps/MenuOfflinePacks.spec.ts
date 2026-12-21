@@ -12,6 +12,7 @@ const sync = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('../../utils/offline-pack-files.ts', () => ({
     supportsOfflinePacks: () => state.supported,
     packId: (tileset: string) => `pack-t-${tileset}`,
+    packBasemaps: (row: { basemap: number, basemaps?: Array<number> }) => row.basemaps?.length ? row.basemaps : [row.basemap],
     packSlots: (tileset: string) => [`pack-t-${tileset}`, `pack-u-${tileset}`],
 }));
 vi.mock('../../utils/offline-packs.ts', async (importOriginal) => ({
@@ -174,6 +175,9 @@ describe('Basemaps/MenuOfflinePacks', () => {
         wrapper.findAllComponents(OfflinePackRow).find((row) => row.props('pack').tileset === 'north')!.vm.$emit('remove');
         await vi.waitFor(() => expect(remove).toHaveBeenCalledTimes(2));
         expect(remove.mock.calls.map((call) => (call as unknown as [string])[0]).sort()).toEqual(['pack-t-north', 'pack-u-north']);
+        // The person is told, instead of the pack just staying on the list
+        await vi.waitFor(() => expect(wrapper.text()).toContain('still partly on this device'));
+        expect(wrapper.text()).toContain('Could not delete the file');
     });
     it('cancels an update without deleting the pack in use', async () => {
         await db.offline_pack.put({
