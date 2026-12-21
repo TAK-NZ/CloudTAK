@@ -451,6 +451,33 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
   re-encode falls back to the original. Per-iconset sprites (stored in the database) are not changed. The app
   caches the sheet in its local database and only downloads it on a first launch or after a sign-out wipes
   that database.
+### Low-data mode (position reports)
+`app/src/utils/low-data.ts`, `app/src/stores/device/network.ts`, `app/src/workers/atlas.ts` (`setLowData`),
+`app/src/workers/atlas-profile.ts`, `app/src/stores/map.ts`, `app/src/plugins/settings/MenuSettingsDataUse.vue`,
+`api/stateless/lib/profile-location.ts`, `api/stateless/routes/profile-location.ts`
+TAK-NZ/CloudTAK#354, part of #345. One place decides whether this device should use less data:
+- **The decision** (`low-data.ts`, `NetworkStatus.isLowData`). A per-device setting (Settings, Data Use:
+  Automatic, Always on, Always off; kept in `localStorage` as `cloudtak-low-data`, not in the profile). Automatic is
+  on when `isUltraConstrained` or `isConstrained` is true. `isExpensive` is not used, or every phone on mobile
+  data would be in low-data mode. The main thread works it out, because the plugin signals only exist there, and
+  tells the worker with `Network_Change` (new optional `lowData` field) and, before the worker starts,
+  `Atlas.setLowData()`.
+- **What it changes.** The position is reported no more often than every 30 s, whatever `tak_loc_freq` is (a
+  slower choice stays). That covers the WebSocket timer (`AtlasProfile.reportIntervalMs()`) and the native location
+  layer's `minIntervalMs` (`startLocationWatch`, restarted when the mode changes). A position stays valid for
+  3 intervals, at least 60 s (`selfStaleMs`), so one lost report does not stale the user out: 90 s at 30 s.
+  Before this the stale time was a fixed 60 s, which also meant a user who chose an interval over 60 s went
+  stale between reports.
+- **Native route.** The plugin's POST body is fixed, so the app sends its interval in an `X-Location-Interval`
+  header and `POST/PUT /api/profile/location` uses it for the stale time (`selfStaleMs`, capped at 10 minutes of
+  interval; a missing or invalid header means 60 s). Older apps send no header and behave as before.
+- **Not done here.** Native POSTs are still sent while the app is open, where the server discards them
+  (`location-arbiter.ts`). Android's plugin code ends each POST with `disconnect()`, so each one probably opens a new
+  TLS connection. That needs a measurement on a phone first (#354, #356). Deferred downloads are also still to do.
+- **Measured in the lab** (HTTP/2 + TLS, fixed manual location, WebSocket compression on): reports 30 s apart with a
+  90 s stale time in low-data mode, 2 s apart (the profile's own setting) with 60 s when switched off, and back to
+  30 s when switched on again, without reloading the app. A stationary user is 0.08 kbps over the WebSocket with
+  compression (1.4 kbps without). A moving user was not measured.
 ### Sibling-stack export names (webhooks and inbound email)
 
 `api/stateless/lib/aws/lambda.ts` (`Lambda.siblingExport`),
