@@ -40,6 +40,7 @@ import Overlay from '../base/overlay-class.ts';
 import OverlayManager from '../base/overlay.ts';
 import { invalidateOfflinePMTiles } from './modules/pmtiles.ts';
 import { initOfflineTiles } from './modules/offline-tiles.ts';
+import { initOfflinePacks } from './modules/offline-packs.ts';
 import { FeatureVisibility } from './modules/feature-visibility.ts';
 import Subscription from '../base/subscription.ts';
 import { ElevationStemLayer, groundMarkerImage } from '../utils/elevation-stems.ts';
@@ -165,6 +166,7 @@ export const useMapStore = defineStore('cloudtak', {
         _destroying?: Promise<void>;
         _removePushTokenListener?: () => void;
         _removeOfflineTiles?: () => void;
+        _removeOfflinePacks?: () => void;
         _overlaySubscription?: { unsubscribe: () => void };
         _overlayReconcile?: Promise<void>;
         _overlayReconcileQueued?: boolean;
@@ -824,6 +826,10 @@ export const useMapStore = defineStore('cloudtak', {
                 this._removeOfflineTiles();
                 this._removeOfflineTiles = undefined;
             }
+            if (this._removeOfflinePacks) {
+                this._removeOfflinePacks();
+                this._removeOfflinePacks = undefined;
+            }
             if (this._overlaySubscription) {
                 this._overlaySubscription.unsubscribe();
                 this._overlaySubscription = undefined;
@@ -1395,6 +1401,8 @@ export const useMapStore = defineStore('cloudtak', {
                 for (const asset of changed) invalidateOfflinePMTiles(asset);
                 this.offlineTiles = ids;
             });
+            this._removeOfflinePacks?.();
+            this._removeOfflinePacks = initOfflinePacks();
 
             if (superseded()) return abandon();
 

@@ -11,6 +11,7 @@ import ProfileFileManager from '../../base/profile-file.ts';
 import type { ProfileFile } from '../../types.ts';
 import type AtlasTiles from '../../workers/atlas-tiles.ts';
 import { offlineTilesHandle, removeOfflineTilesFile, pmtilesSize } from '../../utils/offline-tiles.ts';
+import { PACK_ID_PREFIX } from '../../utils/offline-pack-files.ts';
 import {
     supportsNativeTiles,
     startNativeTiles,
@@ -272,12 +273,14 @@ export function initOfflineTiles(tiles: Comlink.Remote<AtlasTiles>, onChange: Of
 
     const warn = (err: unknown) => console.warn('Failed to settle offline tiles', err);
 
+    // The downloader also reports the downloads of offline basemap packs, which stores/modules/offline-packs.ts settles
+    const own = (id: string) => !id.startsWith(PACK_ID_PREFIX);
     void listenNativeTiles({
         progress: (id, progress) => {
             if (offlineTileDownloads.has(id)) offlineTileDownloads.set(id, progress);
         },
-        done: (id, size) => void complete(id, size).catch(warn),
-        failed: (id, message) => void fail(id, message).catch(warn),
+        done: (id, size) => { if (own(id)) void complete(id, size).catch(warn); },
+        failed: (id, message) => { if (own(id)) void fail(id, message).catch(warn); },
         resume: () => void reconcileOfflineTiles().catch(warn),
     }).then(reconcileOfflineTiles).catch(warn);
 

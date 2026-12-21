@@ -1,0 +1,247 @@
+import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { makePMTilesWithTiles, toBase64 } from '../../test/pmtiles-fixture.ts';
+import type { DBOfflinePack } from '../../database.ts';
+
+const state = vi.hoisted(() => ({
+    files: new Map<string, Uint8Array>(),
+    protocols: new Map<string, (params: { url: string }, abort: AbortController) => Promise<{ data: ArrayBuffer }>>(),
+}));
+
+vi.mock('maplibre-gl', () => ({
+    addProtocol: (name: string, fn: never) => { state.protocols.set(name, fn); },
+}));
+vi.mock('@capacitor/core', () => ({
+    Capacitor: { getPlatform: () => 'android', convertFileSrc: (uri: string) => uri }
+}));
+vi.mock('@capacitor/filesystem', () => ({
+    Directory: { Documents: 'DOCUMENTS', External: 'EXTERNAL' },
+    Filesystem: {
+        readFile: vi.fn(async ({ path, offset, length }: { path: string; offset: number; length: number }) => {
+            const file = state.files.get(path);
+            if (!file) throw new Error('File does not exist');
+            return { data: toBase64(file.slice(offset, offset + length)) };
+        }),
+    }
+}));
+
+const BOUNDS: [number, number, number, number] = [172.5, -41.8, 178.9, -34.2];
+// Zoom 6 tile over Auckland, and one over Southland, which is outside BOUNDS
+function tileOf(lon: number, lat: number, z: number): [number, number] {
+    const n = 2 ** z;
+    const x = Math.floor((lon + 180) / 360 * n);
+    const rad = lat * Math.PI / 180;
+    const y = Math.floor((1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2 * n);
+    return [x, y];
+}
+const [AX, AY] = tileOf(174.8, -36.9, 6);
+const [SX, SY] = tileOf(168.0, -46.0, 6);
+
+function row(id: string, over: Partial<DBOfflinePack> = {}): DBOfflinePack {
+    return {
+        id,
+        basemap: 48,
+        basemap_name: 'LINZ Topographic',
+        tileset: id,
+        label: id,
+        group: 'Islands',
+        size: 100,
+        sha256: null,
+        source_date: '2026-11-01',
+        tile_type: 'mvt',
+        bounds: BOUNDS,
+        minzoom: 0,
+        maxzoom: 12,
+        layers: ['water'],
+        state: 'complete',
+        started: 1,
+        installed: 1,
+        ...over,
+    };
+}
+
+function archive(tiles: Array<[number, number, number, number]>) {
+    return makePMTilesWithTiles(tiles.map(([z, x, y, value]) => ({ z, x, y, data: Uint8Array.from([value]) })));
+}
+
+async function load() {
+    vi.resetModules();
+    const mod = await import('./basemap-packs.ts');
+    const { db } = await import('../../database.ts');
+    return { mod, db };
+}
+
+function onLine(value: boolean) {
+    Object.defineProperty(globalThis.navigator, 'onLine', { value, configurable: true });
+}
+
+async function request(url: string) {
+    const handler = state.protocols.get('cloudtak-basemap')!;
+    const res = await handler({ url }, new AbortController());
+    return new Uint8Array(res.data);
+}
+
+beforeEach(async () => {
+    await Dexie.delete('CloudTAK');
+    state.files.clear();
+    state.protocols.clear();
+    onLine(true);
+    vi.unstubAllGlobals();
+});
+
+describe('registry', () => {
+    it('lists the finished packs of a basemap, the newest source data first', async () => {
+        const { mod, db } = await load();
+        await db.offline_pack.bulkPut([
+            row('pack-48-old', { source_date: '2026-05-01' }),
+            row('pack-48-new', { source_date: '2026-11-01' }),
+            row('pack-48-pending', { state: 'pending', source_date: '2027-01-01' }),
+            row('pack-7-other', { basemap: 7 }),
+        ]);
+        await mod.loadPackRegistry();
+        expect(mod.packsOf(48).map((pack) => pack.id)).toEqual(['pack-48-new', 'pack-48-old']);
+        expect(mod.packsOf(7)).toHaveLength(1);
+        expect(mod.packsOf(99)).toEqual([]);
+    });
+
+    it('reads the packs again after one is removed', async () => {
+        const { mod, db } = await load();
+        await db.offline_pack.put(row('pack-48-a'));
+        await mod.loadPackRegistry();
+        await db.offline_pack.delete('pack-48-a');
+        expect(mod.packsOf(48)).toHaveLength(1);
+        await mod.reloadPackRegistry();
+        expect(mod.packsOf(48)).toEqual([]);
+    });
+});
+
+describe('packTileJSON', () => {
+    it('describes the packs as one tile source, covering all their areas', async () => {
+        const { mod, db } = await load();
+        await db.offline_pack.bulkPut([
+            row('pack-48-a', { bounds: [172, -41, 176, -36], maxzoom: 10 }),
+            row('pack-48-b', { bounds: [174, -45, 178, -38], maxzoom: 14 }),
+        ]);
+        await mod.loadPackRegistry();
+        const tilejson = mod.packTileJSON(48)!;
+        expect(tilejson.tiles).toEqual(['cloudtak-basemap://48/{z}/{x}/{y}']);
+        expect(tilejson.bounds).toEqual([172, -45, 178, -36]);
+        expect(tilejson.format).toBe('mvt');
+        expect(tilejson.vector_layers).toEqual([{ id: 'water' }]);
+        expect(mod.packMaxZoom(48)).toBe(14);
+        expect(mod.packTileJSON(99)).toBeUndefined();
+    });
+});
+
+describe('lookupTile', () => {
+    it('prefers the pack with the newest source data when two hold the tile', async () => {
+        const { mod, db } = await load();
+        state.files.set('OfflinePacks/pack-48-old.pmtiles', archive([[6, AX, AY, 1]]));
+        state.files.set('OfflinePacks/pack-48-new.pmtiles', archive([[6, AX, AY, 2]]));
+        await db.offline_pack.bulkPut([
+            row('pack-48-old', { source_date: '2026-05-01' }),
+            row('pack-48-new', { source_date: '2026-11-01' }),
+        ]);
+        await mod.loadPackRegistry();
+        const hit = await mod.lookupTile(48, 6, AX, AY);
+        expect(hit.pack).toBe('pack-48-new');
+        expect(new Uint8Array(hit.data!)).toEqual(Uint8Array.from([2]));
+    });
+
+    it('falls through to an older pack that holds the tile', async () => {
+        const { mod, db } = await load();
+        state.files.set('OfflinePacks/pack-48-old.pmtiles', archive([[6, AX, AY, 1]]));
+        state.files.set('OfflinePacks/pack-48-new.pmtiles', archive([]));
+        await db.offline_pack.bulkPut([
+            row('pack-48-old', { source_date: '2026-05-01' }),
+            row('pack-48-new', { source_date: '2026-11-01' }),
+        ]);
+        await mod.loadPackRegistry();
+        expect((await mod.lookupTile(48, 6, AX, AY)).pack).toBe('pack-48-old');
+    });
+
+    it('does not open a pack whose area or zoom range does not cover the tile', async () => {
+        const { mod, db } = await load();
+        await db.offline_pack.put(row('pack-48-a', { minzoom: 3, maxzoom: 8 }));
+        await mod.loadPackRegistry();
+        // no file: reading would throw
+        expect(await mod.lookupTile(48, 6, SX, SY)).toEqual({ inside: false });
+        expect(await mod.lookupTile(48, 9, AX * 8, AY * 8)).toEqual({ inside: false });
+        expect(await mod.lookupTile(48, 2, 0, 0)).toEqual({ inside: false });
+    });
+
+    it('says when a tile is inside a pack area but the pack has nothing there', async () => {
+        const { mod, db } = await load();
+        state.files.set('OfflinePacks/pack-48-a.pmtiles', archive([]));
+        await db.offline_pack.put(row('pack-48-a'));
+        await mod.loadPackRegistry();
+        expect(await mod.lookupTile(48, 6, AX, AY)).toEqual({ inside: true });
+    });
+});
+
+describe('cloudtak-basemap protocol', () => {
+    async function setup(over: Partial<DBOfflinePack> = {}) {
+        const loaded = await load();
+        state.files.set('OfflinePacks/pack-48-a.pmtiles', archive([[6, AX, AY, 5]]));
+        await loaded.db.offline_pack.put(row('pack-48-a', over));
+        await loaded.mod.loadPackRegistry();
+        loaded.mod.registerBasemapPackProtocol();
+        return loaded;
+    }
+
+    it('serves a tile from the pack without touching the network', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        await setup();
+        expect(await request(`cloudtak-basemap://48/6/${AX}/${AY}`)).toEqual(Uint8Array.from([5]));
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('asks the network for a tile no pack holds while online', async () => {
+        const fetchMock = vi.fn(async () => new Response(Uint8Array.from([7, 7]), { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+        const { mod } = await setup();
+        mod.setPackNetworkTemplate(48, 'https://tiles.example.com/48/{z}/{x}/{y}?token=abc');
+        expect(await request(`cloudtak-basemap://48/6/${SX}/${SY}`)).toEqual(Uint8Array.from([7, 7]));
+        expect(fetchMock).toHaveBeenCalledWith(`https://tiles.example.com/48/6/${SX}/${SY}?token=abc`, expect.anything());
+    });
+
+    it('gives an empty tile at once, without a request, inside a pack area while offline', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        const { mod } = await setup();
+        mod.setPackNetworkTemplate(48, 'https://tiles.example.com/48/{z}/{x}/{y}');
+        onLine(false);
+        expect(await request(`cloudtak-basemap://48/6/${AX - 1}/${AY}`)).toHaveLength(0);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('gives an empty tile when the network fails while offline outside every pack', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+        const { mod } = await setup();
+        mod.setPackNetworkTemplate(48, 'https://tiles.example.com/48/{z}/{x}/{y}');
+        onLine(false);
+        expect(await request(`cloudtak-basemap://48/6/${SX}/${SY}`)).toHaveLength(0);
+    });
+
+    it('gives a transparent image instead of an empty body for a raster pack', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
+        const { mod } = await setup({ tile_type: 'png' });
+        mod.setPackNetworkTemplate(48, 'https://tiles.example.com/48/{z}/{x}/{y}');
+        const bytes = await request(`cloudtak-basemap://48/6/${SX}/${SY}`);
+        expect(Array.from(bytes.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    });
+
+    it('lets a network failure through while online', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+        const { mod } = await setup();
+        mod.setPackNetworkTemplate(48, 'https://tiles.example.com/48/{z}/{x}/{y}');
+        await expect(request(`cloudtak-basemap://48/6/${SX}/${SY}`)).rejects.toThrow('Failed to fetch');
+    });
+
+    it('rejects a URL it does not understand', async () => {
+        await setup();
+        await expect(request('cloudtak-basemap://48/6/1')).rejects.toThrow('Unsupported');
+    });
+});

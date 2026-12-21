@@ -1,0 +1,74 @@
+/*
+* Where an offline pack lives on the device and how it is read.
+*
+* A pack is read through the Filesystem plugin with a native offset and length, not through the WebView file URL:
+* Capacitor's Android file server answers a Range request with the rest of the file instead of the range
+* (ionic-team/capacitor#8418), which breaks every PMTiles read. A plain GET of the whole file is fine, so that is
+* how a pack is hashed.
+*/
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import type { RangeResponse, Source } from 'pmtiles';
+
+export const PACKS_DIR = 'OfflinePacks';
+
+/** Offline packs are Android only until the iOS WebView has been tested with files of this size */
+export function supportsOfflinePacks(): boolean {
+    return Capacitor.getPlatform() === 'android';
+}
+
+/** Every pack id starts with this, which is how the downloader events of a pack are told from those of an overlay file */
+export const PACK_ID_PREFIX = 'pack-';
+
+export function packId(basemap: number, tileset: string): string {
+    return `${PACK_ID_PREFIX}${basemap}-${tileset}`;
+}
+
+/** Relative to the app's own files directory, which is where the downloader puts it */
+export function packDestination(id: string): string {
+    return `${PACKS_DIR}/${id}.pmtiles`;
+}
+
+function location(id: string): { directory: Directory; path: string } {
+    return {
+        directory: Capacitor.getPlatform() === 'ios' ? Directory.Documents : Directory.External,
+        path: packDestination(id),
+    };
+}
+
+/** Bytes on disk, or undefined when there is no file */
+export async function packFileSize(id: string): Promise<number | undefined> {
+    try {
+        return (await Filesystem.stat(location(id))).size;
+    } catch {
+        return undefined;
+    }
+}
+
+export async function deletePackFile(id: string): Promise<void> {
+    await Filesystem.deleteFile(location(id)).catch(() => undefined);
+}
+
+/** A URL the WebView can GET the whole file from. Not for Range requests */
+export async function packFileUrl(id: string): Promise<string> {
+    const { uri } = await Filesystem.getUri(location(id));
+    return Capacitor.convertFileSrc(uri);
+}
+
+/** PMTiles bytes of a pack, read natively at an offset */
+export class PackFileSource implements Source {
+    constructor(private readonly id: string) {}
+
+    getKey(): string {
+        return `pack:${this.id}`;
+    }
+
+    async getBytes(offset: number, length: number, signal?: AbortSignal): Promise<RangeResponse> {
+        signal?.throwIfAborted();
+        const result = await Filesystem.readFile({ ...location(this.id), offset, length });
+        const binary = atob(result.data as string);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return { data: bytes.buffer };
+    }
+}

@@ -1091,6 +1091,22 @@ added at once, with labels taken from the names without the words they share. Th
 set of save hooks (`SAVE_HOOKS`) that it runs after the basemap itself is saved, so the section keeps its own API calls. The server
 repeats every check, so the form is only the early warning.
 
+**Client core (Android)**: `app/src/stores/modules/offline-packs.ts`, `basemap-packs.ts`, `app/src/utils/offline-pack-files.ts`,
+`app/src/utils/sha256.ts`, `app/src/database.ts` (table `offline_pack`, db version 10), `app/src/stores/modules/tilejson.ts` (the hook),
+`app/src/stores/map.ts` (`initOfflinePacks`), `app/src/stores/modules/offline-tiles.ts` (skips downloader ids that start with `pack-`).
+Tests: the `*.spec.ts` next to them and `app/src/test/pmtiles-fixture.ts` (a small valid PMTiles archive).
+- Packs are Android only (`supportsOfflinePacks()`); iOS stays hidden until a device has been tested.
+- `installOfflinePack` hands the file to `CapacitorDownloader` with the login token in the URL (a signed storage link refuses an
+  Authorization header as well) and `wifi-only` or `cellular`. A download keeps going with the app closed; `reconcileOfflinePacks` settles
+  finished, failed and vanished downloads at start and on resume. A file is accepted when its size and sha256 match what the server gave,
+  otherwise it is deleted. The `offline_pack` row is the only record: `pending`, then `complete`.
+- A pack is read with `Filesystem.readFile({ offset, length })`, not through the WebView file URL: Capacitor's Android file server
+  answers a Range request with the rest of the file (ionic-team/capacitor#8418). A pack is hashed by one plain GET of the whole file.
+- A basemap with packs on the device gets its tile URL replaced by `cloudtak-basemap://<id>/{z}/{x}/{y}` in the `cloudtak-tilejson`
+  protocol. Per tile, the packs that cover it are asked, the newest source date first. A tile no pack holds goes to the basemap's own URL,
+  except inside a pack's area while offline, where it is empty at once. Offline, `maxzoom` is lowered to the packs' so MapLibre overzooms,
+  and a basemap whose TileJSON cannot be fetched is described from its packs.
+
 ### Basemap tile proxy: upstream User-Agent, Referer and errors
 
 `tasks/pmtiles/routes/basemap.ts`, `tasks/pmtiles/lib/basemap.ts`,
