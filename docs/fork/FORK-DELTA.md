@@ -1287,11 +1287,32 @@ traffic. `atlas-connection.ts` (reopen) and `atlas.ts` (resume) now call `syncAf
 - What can now be up to 10 minutes stale after a reconnect: the overlay list, saved features changed from another
   session, contacts, iconsets, mission templates, profile, server status. Each is also delivered by `sync` events
   while connected.
-- `atlas-sync.ts` is untouched: the policy reads `lastSync` and `lastErrors` from it.
+- `atlas-sync.ts` is untouched by this policy (it reads `lastSync` and `lastErrors`); the Data Sync refresh below changes it.
 - Measured with four forced reconnects on an emulated 250/100 kbps link: 5 full syncs on `main` (850 KB, 55
   requests) against 1 full and 4 light syncs here (246 KB, 27 requests), with the same 5 socket opens and the same
   position messages. A Data Sync refresh is still done on every reconnect and is not measured: it re-downloads each
   subscribed mission (details, role, features, layers, log, changes), so it is the next thing to look at.
+
+**Data Sync refresh asks first** (`app/src/workers/mission-refresh.ts`, TAK-NZ/CloudTAK#365). The sync trigger
+that fires every time the socket opens refreshes each subscribed Data Sync (`AtlasSync.runMissionSync`). Upstream
+downloads all of it each time: six requests, about 1.6 KB per feature (159 KB for a Data Sync of 82 point features,
+21 KB gzipped). `runMissionSync` now calls `refreshSubscribedMission()`, which is the only change in
+`atlas-sync.ts` (two lines and an import):
+- Pending local edits are pushed first, as before.
+- If this Data Sync was fully refreshed less than 6 hours ago, and was last checked less than 7 days ago, it asks
+  `GET /api/marti/missions/{guid}/changes?secago=<gap + 60 s>&squashed=true`. That answer is about 100 bytes when
+  nothing changed. The feed lists feature additions, edits and removals, not only files.
+- If the list is empty, only the role is refreshed (a few bytes, because role changes are announced only over the
+  WebSocket) and the download is skipped.
+- Otherwise, and whenever the question fails or has never been asked, the full refresh runs as before, and
+  `Mission_Change_Feature` repaints the overlay as before. `adoptMissionFeatures()` always runs.
+- The two timestamps are kept in the `cache` table (`datasync-checked:<guid>`, `datasync-full:<guid>`), so a
+  sign-out, which deletes the database, also resets them.
+- What can now be up to 6 hours stale: Data Sync metadata that the changes feed does not report (description,
+  keywords, groups). Everything the feed reports is picked up at the next reconnect.
+- Measured on the emulated link with a Data Sync of 82 features and four forced reconnects: 24 requests and 81 KB
+  of Data Sync responses on `main`, 12 requests and 21 KB here (one full refresh, three probes). When the feed
+  lists a change, each probe is followed by the full refresh, as before.
 See [`README-WEBSOCKET-RECONNECTION.md`](README-WEBSOCKET-RECONNECTION.md) and
 [`README-OIDC-WEBSOCKET-FIXES.md`](README-OIDC-WEBSOCKET-FIXES.md).
 
