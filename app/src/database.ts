@@ -348,8 +348,22 @@ export interface DBSprite {
  * this row is the only record of it. `pending` rows have a download in flight or one that finished while the app was closed.
  */
 export type DBOfflinePack = {
-    /** `pack-<basemap>-<tileset>`, also the downloader id and the file name */
+    /** `pack-<basemap>-<tileset>` (or the same with `.update`): which pack this is */
     id: string;
+    /**
+     * The file this pack is in, inside the packs folder. Each download attempt gets a name of its own, so a retry never
+     * writes into a file that a download the app has lost track of may still be filling. Rows from before have none and
+     * use `<id>.pmtiles`.
+     */
+    file?: string;
+    /** The id the system downloader knows the current attempt by. Rows from before have none and use `id` */
+    download?: string;
+    /** Automatic fresh downloads after a file failed its check */
+    attempts?: number;
+    /** What the person chose when they started the download, for an automatic fresh download */
+    wifiOnly?: boolean;
+    /** Checks that found the file not (yet) matching, while the system downloader had not said it was done */
+    checks?: number;
     basemap: number;
     basemap_name: string;
     tileset: string;

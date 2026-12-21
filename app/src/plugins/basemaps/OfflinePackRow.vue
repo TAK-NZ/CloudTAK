@@ -121,11 +121,14 @@ const warn = computed(() => props.busy?.state === 'failed' || updateAvailable.va
 const detail = computed(() => {
     const { pack, busy } = props;
     if (busy?.state === 'failed') return busy.message || 'The download failed';
-    if (busy?.state === 'verifying') return 'Checking the file';
+    if (busy?.state === 'verifying') return `Checking the file, ${Math.round(busy.progress * 100)}%`;
     if (busy) {
         if (busy.waiting) return props.waitingText;
-        const done = `${packBytes(busy.progress * pack.size)} of ${packBytes(pack.size)}`;
-        return props.secondsLeft === undefined ? done : `${done}, about ${formatDuration(props.secondsLeft)} left`;
+        const parts = [`${packBytes(busy.progress * pack.size)} of ${packBytes(pack.size)}`];
+        if (busy.speed) parts.push(`${packBytes(busy.speed)}/s`);
+        if (props.secondsLeft !== undefined) parts.push(`about ${formatDuration(props.secondsLeft)} left`);
+        const line = parts.join(', ');
+        return busy.note ? `${line}. ${busy.note}` : line;
     }
     if (props.installed) {
         const installed = `Installed ${monthYear(props.installedDate ?? pack.source_date)}`;
