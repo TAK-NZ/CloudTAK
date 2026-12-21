@@ -171,3 +171,23 @@ export function registerTileJSONProtocol(): void {
         return { data: authorized };
     });
 }
+
+type ReloadableSource = { setUrl?: (url: string) => unknown };
+
+/**
+ * Make the map ask again for the TileJSON of the basemap overlays whose packs changed, so a pack that was just added
+ * or removed, or a change between online and offline, takes effect without reloading the map. With no `only`, every
+ * basemap that has packs.
+ */
+export function refreshPackSources(
+    map: { getSource(id: string): unknown },
+    overlays: ReadonlyArray<{ id: number; url?: string }>,
+    only?: Set<number>
+): void {
+    for (const overlay of overlays) {
+        const basemapId = overlay.url ? basemapIdFromUrl(overlay.url) : undefined;
+        if (!basemapId || (only ? !only.has(basemapId) : !packsOf(basemapId).length)) continue;
+        const source = map.getSource(String(overlay.id)) as ReloadableSource | undefined;
+        source?.setUrl?.(tileJSONSourceUrl(overlay.id));
+    }
+}

@@ -105,3 +105,36 @@ describe('basemap TileJSON with offline packs', () => {
         await expect(tilejson()).rejects.toThrow('Failed to fetch');
     });
 });
+
+describe('refreshPackSources', () => {
+    async function setup(packs: Array<DBOfflinePack>) {
+        await load(packs).then(async (tilejson) => { await tilejson(); });
+        return await import('./tilejson.ts');
+    }
+
+    it('asks the sources of the changed basemaps for their TileJSON again', async () => {
+        const mod = await setup([pack()]);
+        const setUrl = vi.fn();
+        const other = vi.fn();
+        const map = { getSource: (id: string) => id === '1' ? { setUrl } : id === '2' ? { setUrl: other } : undefined };
+        mod.refreshPackSources(map, [
+            { id: 1, url: '/api/basemap/48/tiles' },
+            { id: 2, url: 'https://api.example.com/api/basemap/7/tiles' },
+            { id: 3, url: '/api/basemap/48/tiles' },
+            { id: 4, url: '/api/files/abc' },
+            { id: 5 },
+        ], new Set([48]));
+        expect(setUrl).toHaveBeenCalledWith('cloudtak-tilejson://1');
+        expect(other).not.toHaveBeenCalled();
+    });
+
+    it('without a list of basemaps, reloads those that have packs on the device', async () => {
+        const mod = await setup([pack()]);
+        const setUrl = vi.fn();
+        const other = vi.fn();
+        const map = { getSource: (id: string) => ({ setUrl: id === '1' ? setUrl : other }) };
+        mod.refreshPackSources(map, [{ id: 1, url: '/api/basemap/48/tiles' }, { id: 2, url: '/api/basemap/7/tiles' }]);
+        expect(setUrl).toHaveBeenCalledTimes(1);
+        expect(other).not.toHaveBeenCalled();
+    });
+});

@@ -97,3 +97,19 @@ export function commonPrefix(names: Array<string>): string {
 export function packSummary(pack: Pick<OfflinePack, 'minzoom' | 'maxzoom' | 'size' | 'source_date'>, bytes: (n: number) => string): string {
     return `Zoom ${pack.minzoom} to ${pack.maxzoom} · ${bytes(pack.size)} · source ${pack.source_date ?? 'unknown'}`;
 }
+
+export type OfflineCatalog = paths['/api/offline/basemap']['get']['responses']['200']['content']['application/json'];
+export type OfflineCatalogBasemap = OfflineCatalog['items'][number];
+
+/** The basemaps this user can see that offer packs, with the packs */
+export async function readCatalog(): Promise<Array<OfflineCatalogBasemap>> {
+    const res = await server.GET('/api/offline/basemap', {});
+    if (res.error) throw new Error(res.error.message);
+    return res.data.items;
+}
+
+/** Sizes the way the packs are described elsewhere: decimal, one decimal under 100 MB */
+export function packBytes(size: number): string {
+    if (size >= 1e9) return `${(size / 1e9).toFixed(1)} GB`;
+    return size >= 1e8 ? `${Math.round(size / 1e6)} MB` : `${(size / 1e6).toFixed(size >= 1e7 ? 0 : 1)} MB`;
+}

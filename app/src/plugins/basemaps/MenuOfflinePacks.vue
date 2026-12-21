@@ -1,0 +1,362 @@
+<template>
+    <MenuTemplate name='Offline Maps'>
+        <template #buttons>
+            <TablerRefreshButton
+                :loading='loading'
+                @click='load'
+            />
+        </template>
+
+        <template #default>
+            <TablerNone
+                v-if='!supportsOfflinePacks()'
+                label='Offline maps are available in the Android app'
+                :create='false'
+            />
+            <TablerLoading v-else-if='loading && !items.length' />
+            <TablerAlert
+                v-else-if='error && !items.length'
+                :err='error'
+            />
+            <TablerNone
+                v-else-if='!items.length'
+                label='No basemap offers offline maps'
+                :create='false'
+            />
+            <div
+                v-else
+                class='col-12 px-2 py-2 d-flex flex-column gap-2'
+            >
+                <TablerAlert
+                    v-if='error'
+                    :err='error'
+                    title='Could not reach the server. Showing what is on this device.'
+                />
+
+                <div v-if='items.length > 1'>
+                    <label
+                        class='form-label'
+                        for='offline-basemap'
+                    >Basemap</label>
+                    <select
+                        id='offline-basemap'
+                        v-model='selectedId'
+                        class='form-select'
+                    >
+                        <option
+                            v-for='item in items'
+                            :key='item.id'
+                            :value='item.id'
+                        >
+                            {{ item.name }}
+                        </option>
+                    </select>
+                </div>
+                <div
+                    v-else
+                    class='fw-semibold'
+                >
+                    {{ selected?.name }}
+                </div>
+
+                <div class='card'>
+                    <div class='card-body d-flex flex-column gap-2 py-2'>
+                        <TablerToggle
+                            v-model='wifiOnly'
+                            label='Download on Wi-Fi only'
+                        />
+                        <div class='small text-secondary'>
+                            {{ linkLabel(link) }}. {{ storageText }}
+                        </div>
+                    </div>
+                </div>
+
+                <template
+                    v-for='section in sections'
+                    :key='section.group'
+                >
+                    <div class='text-uppercase small text-secondary px-1 pt-2'>
+                        {{ section.group }}
+                    </div>
+                    <template
+                        v-for='row in section.rows'
+                        :key='row.kind === "pack" ? row.pack.tileset : `covered-${row.by.tileset}`'
+                    >
+                        <OfflinePackRow
+                            v-if='row.kind === "pack"'
+                            :pack='row.pack'
+                            :installed='installed.has(row.pack.tileset)'
+                            :busy='busyOf(row.pack)'
+                            :seconds-left='secondsLeftOf(row.pack)'
+                            :slow-rate='link.slowRate'
+                            :waiting-text='waitingText'
+                            @download='start(row.pack)'
+                            @cancel='stop(row.pack)'
+                            @remove='stop(row.pack)'
+                        />
+                        <template v-else>
+                            <StandardItem
+                                class='d-flex align-items-center px-2 py-2 gap-3 cursor-pointer'
+                                role='button'
+                                tabindex='0'
+                                @click='toggle(row.by.tileset)'
+                                @keyup.enter='toggle(row.by.tileset)'
+                            >
+                                <component
+                                    :is='open.has(row.by.tileset) ? IconChevronDown : IconChevronRight'
+                                    :size='20'
+                                    stroke='1'
+                                />
+                                <div class='flex-grow-1 min-width-0'>
+                                    <div class='fw-semibold'>
+                                        Covered by {{ row.by.label }} ({{ row.packs.length }})
+                                    </div>
+                                    <div
+                                        v-if='!open.has(row.by.tileset)'
+                                        class='small text-secondary text-truncate'
+                                    >
+                                        {{ row.packs.map((p) => p.label).join(', ') }}
+                                    </div>
+                                </div>
+                                <IconCheck
+                                    :size='20'
+                                    stroke='1'
+                                    class='text-secondary'
+                                />
+                            </StandardItem>
+                            <template v-if='open.has(row.by.tileset)'>
+                                <StandardItem
+                                    v-for='covered in row.packs'
+                                    :key='covered.tileset'
+                                    class='d-flex align-items-center px-2 py-2 gap-3 opacity-50'
+                                >
+                                    <IconMapPin
+                                        :size='24'
+                                        stroke='1'
+                                    />
+                                    <div class='flex-grow-1 min-width-0'>
+                                        <div class='d-flex align-items-baseline gap-2'>
+                                            <span class='fw-semibold text-truncate'>{{ covered.label }}</span>
+                                            <span class='text-secondary small text-nowrap'>{{ packBytes(covered.size) }}</span>
+                                        </div>
+                                        <div class='small text-secondary'>
+                                            Included in {{ row.by.label }}
+                                        </div>
+                                    </div>
+                                    <IconCheck
+                                        :size='20'
+                                        stroke='1'
+                                        class='text-secondary'
+                                    />
+                                </StandardItem>
+                            </template>
+                        </template>
+                    </template>
+                </template>
+
+                <div
+                    v-if='link.slowRate !== undefined'
+                    class='alert alert-warning mb-0'
+                >
+                    <div>
+                        <div class='fw-semibold'>
+                            Slow link
+                        </div>
+                        Times are for this link. Download the smaller regions you need before you leave coverage, and leave the islands for Wi-Fi.
+                    </div>
+                </div>
+                <div class='alert alert-info mb-0'>
+                    <div>
+                        <div class='fw-semibold'>
+                            Only downloaded areas work offline
+                        </div>
+                        Outside the areas you download, the basemap is blank while you have no connection.
+                    </div>
+                </div>
+            </div>
+        </template>
+    </MenuTemplate>
+</template>
+
+<script setup lang='ts'>
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { liveQuery } from 'dexie';
+import type { Subscription } from 'dexie';
+import { Network } from '@capawesome/capacitor-network';
+import type { PluginListenerHandle } from '@capacitor/core';
+import { TablerAlert, TablerLoading, TablerNone, TablerRefreshButton, TablerToggle } from '@tak-ps/vue-tabler';
+import { IconCheck, IconChevronDown, IconChevronRight, IconMapPin } from '@tabler/icons-vue';
+import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
+import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
+import OfflinePackRow from './OfflinePackRow.vue';
+import { db } from '../../database.ts';
+import type { DBOfflinePack } from '../../database.ts';
+import OverlayManager from '../../base/overlay.ts';
+import { packBytes, readCatalog } from '../../utils/offline-packs.ts';
+import type { OfflineCatalogBasemap, OfflinePack } from '../../utils/offline-packs.ts';
+import { packId, supportsOfflinePacks } from '../../utils/offline-pack-files.ts';
+import { installOfflinePack, packDownloads, reconcileOfflinePacks, removeOfflinePack } from '../../stores/modules/offline-packs.ts';
+import {
+    arrange,
+    canStartNow,
+    catalogFromDevice,
+    describeLink,
+    installedBytes,
+    linkLabel,
+    secondsLeft,
+} from './offline-screen.ts';
+import type { Link } from './offline-screen.ts';
+
+const WIFI_ONLY_KEY = 'cloudtak-offline-packs-wifi-only';
+
+const loading = ref(true);
+const error = ref<Error | undefined>();
+const items = ref<Array<OfflineCatalogBasemap>>([]);
+const selectedId = ref<number | undefined>();
+const rows = ref<Array<DBOfflinePack>>([]);
+const open = ref(new Set<string>());
+const now = ref(Date.now());
+const link = ref<Link>({ kind: 'other' });
+const wifiOnly = ref(readWifiOnly());
+
+function readWifiOnly(): boolean {
+    try {
+        return globalThis.localStorage?.getItem(WIFI_ONLY_KEY) !== 'false';
+    } catch {
+        return true;
+    }
+}
+
+watch(wifiOnly, (value) => {
+    try {
+        globalThis.localStorage?.setItem(WIFI_ONLY_KEY, String(value));
+    } catch (err) {
+        console.warn('Could not save the Wi-Fi only choice', err);
+    }
+});
+
+const selected = computed(() => items.value.find((item) => item.id === selectedId.value));
+const packs = computed(() => selected.value?.packs ?? []);
+const mine = computed(() => rows.value.filter((row) => row.basemap === selectedId.value));
+const installed = computed(() => new Set(mine.value.filter((row) => row.state === 'complete').map((row) => row.tileset)));
+const busyTilesets = computed(() => new Set(packs.value.filter((pack) => busyOf(pack)).map((pack) => pack.tileset)));
+const sections = computed(() => arrange(packs.value, installed.value, busyTilesets.value));
+
+const waitingText = computed(() => {
+    if (link.value.kind === 'none') return 'Waiting for a connection';
+    return wifiOnly.value && !canStartNow(link.value, true) ? 'Waiting for Wi-Fi' : 'Waiting for the network';
+});
+
+const usedBytes = computed(() => installedBytes(rows.value));
+const storageText = computed(() => `${packBytes(usedBytes.value)} of offline maps on this device`);
+
+function busyOf(pack: OfflinePack) {
+    if (!selectedId.value) return undefined;
+    return packDownloads.get(packId(selectedId.value, pack.tileset));
+}
+
+// What this screen first saw of each download, to work out its speed
+const seen = new Map<string, { at: number; progress: number }>();
+
+function secondsLeftOf(pack: OfflinePack): number | undefined {
+    const busy = busyOf(pack);
+    if (!busy || busy.state !== 'downloading' || busy.waiting || !selectedId.value) return undefined;
+    const id = packId(selectedId.value, pack.tileset);
+    const from = seen.get(id);
+    return from ? secondsLeft(busy.progress, from, now.value) : undefined;
+}
+
+function track(): void {
+    for (const [id, entry] of packDownloads) {
+        if (entry.state === 'downloading' && !entry.waiting) {
+            if (!seen.has(id)) seen.set(id, { at: Date.now(), progress: entry.progress });
+        } else {
+            seen.delete(id);
+        }
+    }
+    for (const id of [...seen.keys()]) if (!packDownloads.has(id)) seen.delete(id);
+}
+
+function toggle(tileset: string): void {
+    const next = new Set(open.value);
+    if (!next.delete(tileset)) next.add(tileset);
+    open.value = next;
+}
+
+async function start(pack: OfflinePack): Promise<void> {
+    if (!selected.value) return;
+    try {
+        await installOfflinePack({ id: selected.value.id, name: selected.value.name }, pack, { wifiOnly: wifiOnly.value });
+    } catch (err) {
+        // The download shows as failed on its row
+        console.warn('Failed to start the offline pack download', err);
+    }
+}
+
+async function stop(pack: OfflinePack): Promise<void> {
+    if (!selected.value) return;
+    await removeOfflinePack(packId(selected.value.id, pack.tileset));
+}
+
+async function load(): Promise<void> {
+    loading.value = true;
+    error.value = undefined;
+    try {
+        items.value = await readCatalog();
+    } catch (err) {
+        error.value = err instanceof Error ? err : new Error(String(err));
+        items.value = catalogFromDevice(await db.offline_pack.toArray());
+    }
+    if (!items.value.some((item) => item.id === selectedId.value)) {
+        const current = OverlayManager.loaded.find((overlay) => overlay.mode === 'basemap')?.mode_id;
+        selectedId.value = items.value.find((item) => String(item.id) === current)?.id ?? items.value[0]?.id;
+    }
+    loading.value = false;
+}
+
+async function readLink(status?: { connectionType: string; ultraConstrained: boolean | null }): Promise<void> {
+    try {
+        const current = status ?? await Network.getStatus();
+        const connection = (navigator as Navigator & { connection?: { downlink?: number } }).connection;
+        link.value = describeLink(current.connectionType, current.ultraConstrained, connection);
+    } catch (err) {
+        console.warn('Could not read the network status', err);
+    }
+}
+
+let subscription: Subscription | undefined;
+let listener: PluginListenerHandle | undefined;
+let timer: ReturnType<typeof setInterval> | undefined;
+
+onMounted(async () => {
+    subscription = liveQuery(() => db.offline_pack.toArray()).subscribe({
+        next: (list) => { rows.value = list; },
+        error: (err) => console.warn('Failed to read the offline packs', err),
+    });
+    timer = setInterval(() => {
+        now.value = Date.now();
+        track();
+    }, 2000);
+    if (supportsOfflinePacks()) {
+        void reconcileOfflinePacks().catch((err) => console.warn('Failed to settle offline packs', err));
+        void readLink();
+        listener = await Network.addListener('networkStatusChange', (status) => void readLink(status));
+        await load();
+    } else {
+        loading.value = false;
+    }
+    track();
+});
+
+onUnmounted(() => {
+    subscription?.unsubscribe();
+    if (timer) clearInterval(timer);
+    void listener?.remove();
+});
+</script>
+
+<style scoped>
+.min-width-0 {
+    min-width: 0;
+}
+</style>

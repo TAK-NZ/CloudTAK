@@ -116,6 +116,36 @@ describe('registry', () => {
     });
 });
 
+describe('onPacksChange', () => {
+    it('tells which basemaps changed after the first read, not for the first read itself', async () => {
+        const { mod, db } = await load();
+        const seen = vi.fn();
+        mod.onPacksChange(seen);
+        await db.offline_pack.put(row('pack-48-a'));
+        await mod.loadPackRegistry();
+        expect(seen).not.toHaveBeenCalled();
+        await db.offline_pack.put(row('pack-7-b', { basemap: 7 }));
+        await mod.reloadPackRegistry();
+        expect(seen).toHaveBeenLastCalledWith(new Set([7]));
+        await mod.reloadPackRegistry();
+        expect(seen).toHaveBeenCalledTimes(1);
+        await db.offline_pack.delete('pack-48-a');
+        await mod.reloadPackRegistry();
+        expect(seen).toHaveBeenLastCalledWith(new Set([48]));
+    });
+
+    it('stops when asked', async () => {
+        const { mod, db } = await load();
+        await mod.loadPackRegistry();
+        const seen = vi.fn();
+        const stop = mod.onPacksChange(seen);
+        stop();
+        await db.offline_pack.put(row('pack-48-a'));
+        await mod.reloadPackRegistry();
+        expect(seen).not.toHaveBeenCalled();
+    });
+});
+
 describe('packTileJSON', () => {
     it('describes the packs as one tile source, covering all their areas', async () => {
         const { mod, db } = await load();

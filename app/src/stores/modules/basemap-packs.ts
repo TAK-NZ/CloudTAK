@@ -24,6 +24,7 @@ const EMPTY_PNG = Uint8Array.from(
 
 let registry = new Map<number, Array<DBOfflinePack>>();
 let loading: Promise<void> | undefined;
+let read = false;
 const archives = new Map<string, PMTiles>();
 const templates = new Map<number, string>();
 let registered = false;
@@ -46,8 +47,26 @@ export async function reloadPackRegistry(): Promise<void> {
         next.set(row.basemap, [...(next.get(row.basemap) ?? []), row]);
     }
     for (const rows of next.values()) rows.sort(newestFirst);
+    const changed = new Set<number>();
+    for (const id of new Set([...registry.keys(), ...next.keys()])) {
+        const before = (registry.get(id) ?? []).map((pack) => pack.id).join();
+        const after = (next.get(id) ?? []).map((pack) => pack.id).join();
+        if (before !== after) changed.add(id);
+    }
     registry = next;
     archives.clear();
+    // The first read is what the map sources are built from, so nothing has to be reloaded for it
+    const first = !read;
+    read = true;
+    if (!first && changed.size) for (const listener of [...listeners]) listener(changed);
+}
+
+const listeners = new Set<(basemaps: Set<number>) => void>();
+
+/** Called with the basemaps whose packs changed, after a pack was added or removed. Returns the function that stops */
+export function onPacksChange(listener: (basemaps: Set<number>) => void): () => void {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
 }
 
 /** The finished packs of a basemap, the newest source data first */

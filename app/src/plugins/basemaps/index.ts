@@ -9,6 +9,12 @@ export default {
             component: () => import('./MenuBasemaps.vue')
         }, 'home-menu');
 
+        api.routes.add({
+            path: 'basemaps/offline',
+            name: 'home-menu-basemaps-offline',
+            component: () => import('./MenuOfflinePacks.vue')
+        }, 'home-menu');
+
         api.menu.add({
             key: 'basemaps',
             order: 400,

@@ -1107,6 +1107,20 @@ Tests: the `*.spec.ts` next to them and `app/src/test/pmtiles-fixture.ts` (a sma
   except inside a pack's area while offline, where it is empty at once. Offline, `maxzoom` is lowered to the packs' so MapLibre overzooms,
   and a basemap whose TileJSON cannot be fetched is described from its packs.
 
+**Offline Maps screen (Android)**: `app/src/plugins/basemaps/MenuOfflinePacks.vue`, `OfflinePackRow.vue`, `offline-screen.ts`
+(route `/menu/basemaps/offline` in `plugins/basemaps/index.ts`), `MenuBasemaps.vue` (cloud button in the header, shown on a device that keeps
+packs when some basemap offers them), `components/CloudTAK/util/StandardItemBasemap.vue` (`offline` prop: the "Offline" badge under the
+name), `utils/offline-packs.ts` (`readCatalog`, `packBytes`), `stores/map.ts` (`watchOfflinePacks`), `stores/modules/tilejson.ts` (`refreshPackSources`).
+- The screen reads `GET /api/offline/basemap`. Without a connection to the server it shows the packs on the device (`catalogFromDevice`), so they can still be deleted.
+- Packs by group (Islands, Regions). A pack that is not on the device and lies entirely within one that is folds into a "Covered by <pack> (n)" row at the end of its group.
+- The "Download on Wi-Fi only" switch is kept per device (`cloudtak-offline-packs-wifi-only`, on by default) and goes to the downloader as `wifi-only`;
+  a download that cannot start yet shows "Waiting for Wi-Fi". The time left comes from the progress since this screen first saw the download.
+- On a slow link (`ultraConstrained` or a satellite connection, assumed 250 kbit/s; otherwise `navigator.connection.downlink` below 2 Mbit/s) every row shows
+  how long it would take, and a notice says to download the small regions first.
+- The map reloads the basemap's TileJSON (`source.setUrl`) when a pack is added or removed and when the device goes online or offline, so a new pack
+  takes effect without restarting the app.
+- There is no free-space figure: Capacitor has no API for it.
+
 ### Basemap tile proxy: upstream User-Agent, Referer and errors
 
 `tasks/pmtiles/routes/basemap.ts`, `tasks/pmtiles/lib/basemap.ts`,
