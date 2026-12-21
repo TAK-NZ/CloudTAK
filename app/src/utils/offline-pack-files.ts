@@ -9,12 +9,14 @@
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import type { RangeResponse, Source } from 'pmtiles';
+import { sha256Ranged, sha256Stream } from './sha256.ts';
 
 export const PACKS_DIR = 'OfflinePacks';
 
-/** Offline packs are Android only until the iOS WebView has been tested with files of this size */
+/** Offline packs are kept on Android and iOS. They are not tested on iOS yet: see FORK-DELTA.md */
 export function supportsOfflinePacks(): boolean {
-    return Capacitor.getPlatform() === 'android';
+    const platform = Capacitor.getPlatform();
+    return platform === 'android' || platform === 'ios';
 }
 
 /** Every pack id starts with this, which is how the downloader events of a pack are told from those of an overlay file */
@@ -63,6 +65,18 @@ export async function deletePackFile(id: string): Promise<void> {
 export async function packFileUrl(id: string): Promise<string> {
     const { uri } = await Filesystem.getUri(location(id));
     return Capacitor.convertFileSrc(uri);
+}
+
+/**
+ * The sha256 of a pack file. Android streams one plain GET (its file server only gets Range requests wrong). iOS reads
+ * ranges, because its file server loads the whole file into memory for a plain GET.
+ */
+export async function hashPackFile(id: string, size: number, onProgress?: (bytes: number) => void): Promise<string> {
+    const url = await packFileUrl(id);
+    const { hex } = Capacitor.getPlatform() === 'ios'
+        ? await sha256Ranged(url, size, onProgress)
+        : await sha256Stream(url, onProgress);
+    return hex;
 }
 
 /** PMTiles bytes of a pack, read natively at an offset */

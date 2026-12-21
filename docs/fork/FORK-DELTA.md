@@ -1091,11 +1091,16 @@ added at once, with labels taken from the names without the words they share. Th
 set of save hooks (`SAVE_HOOKS`) that it runs after the basemap itself is saved, so the section keeps its own API calls. The server
 repeats every check, so the form is only the early warning.
 
-**Client core (Android)**: `app/src/stores/modules/offline-packs.ts`, `basemap-packs.ts`, `app/src/utils/offline-pack-files.ts`,
+**Client core (Android and iOS)**: `app/src/stores/modules/offline-packs.ts`, `basemap-packs.ts`, `app/src/utils/offline-pack-files.ts`,
 `app/src/utils/sha256.ts`, `app/src/database.ts` (table `offline_pack`, db version 10), `app/src/stores/modules/tilejson.ts` (the hook),
 `app/src/stores/map.ts` (`initOfflinePacks`), `app/src/stores/modules/offline-tiles.ts` (skips downloader ids that start with `pack-`).
 Tests: the `*.spec.ts` next to them and `app/src/test/pmtiles-fixture.ts` (a small valid PMTiles archive).
-- Packs are Android only (`supportsOfflinePacks()`); iOS stays hidden until a device has been tested.
+- Packs are offered on Android and iOS (`supportsOfflinePacks()`). **iOS has not been run on a device.** It is enabled from reading the plugin and
+  Capacitor sources: `Filesystem.readFile` takes an offset and length on iOS; Capacitor's iOS file handler (`WebViewAssetHandler.swift`) answers a
+  Range request with a 206 and only that range, but a plain GET loads the whole file into memory, so a pack is hashed in 4 MiB ranges
+  (`sha256Ranged`) instead of one stream (`hashPackFile`); the downloader (`@capgo/capacitor-downloader` 9) resolves a relative destination in Documents, honours
+  `network: "wifi-only"` with a separate background session that allows no cellular access, and keeps going with the app closed. The packs folder
+  `Documents/OfflinePacks` is excluded from backups in `AppDelegate.swift`, like `Overlays`.
 - `installOfflinePack` hands the file to `CapacitorDownloader` with the login token in the URL (a signed storage link refuses an
   Authorization header as well) and `wifi-only` or `cellular`. A download keeps going with the app closed; `reconcileOfflinePacks` settles
   finished, failed and vanished downloads at start and on resume. A file is accepted when its size and sha256 match what the server gave,
@@ -1107,7 +1112,7 @@ Tests: the `*.spec.ts` next to them and `app/src/test/pmtiles-fixture.ts` (a sma
   except inside a pack's area while offline, where it is empty at once. Offline, `maxzoom` is lowered to the packs' so MapLibre overzooms,
   and a basemap whose TileJSON cannot be fetched is described from its packs.
 
-**Offline Maps screen (Android)**: `app/src/plugins/basemaps/MenuOfflinePacks.vue`, `OfflinePackRow.vue`, `offline-screen.ts`
+**Offline Maps screen (Android and iOS)**: `app/src/plugins/basemaps/MenuOfflinePacks.vue`, `OfflinePackRow.vue`, `offline-screen.ts`
 (route `/menu/basemaps/offline` in `plugins/basemaps/index.ts`), `MenuBasemaps.vue` (cloud button in the header, shown on a device that keeps
 packs when some basemap offers them), `components/CloudTAK/util/StandardItemBasemap.vue` (`offline` prop: the "Offline" badge under the
 name), `utils/offline-packs.ts` (`readCatalog`, `packBytes`), `stores/map.ts` (`watchOfflinePacks`), `stores/modules/tilejson.ts` (`refreshPackSources`).
@@ -1121,7 +1126,7 @@ name), `utils/offline-packs.ts` (`readCatalog`, `packBytes`), `stores/map.ts` (`
   takes effect without restarting the app.
 - There is no free-space figure: Capacitor has no API for it.
 
-**Pack updates (Android)**: `utils/offline-pack-files.ts` (`packSlots`), `stores/modules/offline-packs.ts` (`installOfflinePack`, `finish`),
+**Pack updates (Android and iOS)**: `utils/offline-pack-files.ts` (`packSlots`), `stores/modules/offline-packs.ts` (`installOfflinePack`, `finish`),
 `utils/offline-packs.ts` (`isNewer`), `OfflinePackRow.vue`, `MenuOfflinePacks.vue`.
 - The admin's packs are rebuilt each month with a new `source-date`. When the catalog's date for a pack is later than the one on the device, the row says
   "Update from <month> available" and shows an update button.

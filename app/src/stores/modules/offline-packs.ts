@@ -12,13 +12,12 @@ import type { PluginListenerHandle } from '@capacitor/core';
 import { db } from '../../database.ts';
 import type { DBOfflinePack } from '../../database.ts';
 import { getRuntimeToken, stdurl } from '../../std.ts';
-import { sha256Stream } from '../../utils/sha256.ts';
 import {
     PACK_ID_PREFIX,
     deletePackFile,
+    hashPackFile,
     packDestination,
     packFileSize,
-    packFileUrl,
     packSlots,
     supportsOfflinePacks,
 } from '../../utils/offline-pack-files.ts';
@@ -68,6 +67,7 @@ async function status(id: string): Promise<Status> {
     }
     if (raw.state === 'DONE') return { state: 'done', progress: 1 };
     if (raw.state === 'ERROR') return { state: 'failed', progress: Number(raw.progress ?? 0) };
+    if (raw.state === 'PAUSED') return { state: 'paused', progress: Number(raw.progress ?? 0) };
     return { state: 'active', progress: Number(raw.progress ?? 0) };
 }
 
@@ -95,7 +95,7 @@ async function finish(id: string): Promise<void> {
 
         if (row.sha256) {
             packDownloads.set(id, { state: 'verifying', progress: 0, waiting: false });
-            const { hex } = await sha256Stream(await packFileUrl(id), (bytes) => {
+            const hex = await hashPackFile(id, row.size, (bytes) => {
                 packDownloads.set(id, { state: 'verifying', progress: Math.min(bytes / row.size, 1), waiting: false });
             });
             if (hex !== row.sha256) throw new Error('The file does not match its checksum');

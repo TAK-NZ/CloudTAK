@@ -28,6 +28,7 @@ import {
     packId,
     packSlots,
     deletePackFile,
+    hashPackFile,
     supportsOfflinePacks,
     PACK_ID_PREFIX,
 } from './offline-pack-files.ts';
@@ -38,12 +39,34 @@ beforeEach(() => {
 });
 
 describe('offline pack files', () => {
-    it('supports packs on Android only', () => {
+    it('supports packs on Android and iOS, not on the web', () => {
         expect(supportsOfflinePacks()).toBe(true);
         state.platform = 'ios';
-        expect(supportsOfflinePacks()).toBe(false);
+        expect(supportsOfflinePacks()).toBe(true);
         state.platform = 'web';
         expect(supportsOfflinePacks()).toBe(false);
+    });
+
+    it('keeps packs in the files directory on Android and in Documents on iOS', async () => {
+        filesystem.stat.mockResolvedValue({ size: 1 });
+        await packFileSize('pack-1-a');
+        expect(filesystem.stat).toHaveBeenLastCalledWith({ directory: 'EXTERNAL', path: 'OfflinePacks/pack-1-a.pmtiles' });
+        state.platform = 'ios';
+        await packFileSize('pack-1-a');
+        expect(filesystem.stat).toHaveBeenLastCalledWith({ directory: 'DOCUMENTS', path: 'OfflinePacks/pack-1-a.pmtiles' });
+    });
+
+    it('hashes with one plain GET on Android and with ranges on iOS', async () => {
+        const sha = await import('./sha256.ts');
+        const stream = vi.spyOn(sha, 'sha256Stream').mockResolvedValue({ hex: 'stream', bytes: 5 });
+        const ranged = vi.spyOn(sha, 'sha256Ranged').mockResolvedValue({ hex: 'ranged', bytes: 5 });
+        expect(await hashPackFile('pack-1-a', 5)).toBe('stream');
+        expect(stream).toHaveBeenCalledTimes(1);
+        state.platform = 'ios';
+        expect(await hashPackFile('pack-1-a', 5)).toBe('ranged');
+        expect(ranged).toHaveBeenCalledWith('https://localhost/_capacitor_file_/data/OfflinePacks/pack-1-a.pmtiles', 5, undefined);
+        stream.mockRestore();
+        ranged.mockRestore();
     });
 
     it('names a pack by basemap and tileset, in a place the downloader can write', () => {

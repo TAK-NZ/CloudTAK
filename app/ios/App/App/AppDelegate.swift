@@ -15,16 +15,16 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         CapacitorDownloaderLifecycle.handleEventsForBackgroundURLSession(identifier: identifier, completionHandler: completionHandler)
     }
 
-    // Offline overlays are browsable in Files but can be re-downloaded, so they stay out of backups
+    // Offline overlays and basemap packs are browsable in Files but can be re-downloaded, so they stay out of backups
     private func excludeOfflineTilesFromBackup() {
         guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
-
-        var directory = documents.appendingPathComponent("Overlays", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? directory.setResourceValues(values)
+        for name in ["Overlays", "OfflinePacks"] {
+            var directory = documents.appendingPathComponent(name, isDirectory: true)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? directory.setResourceValues(values)
+        }
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {

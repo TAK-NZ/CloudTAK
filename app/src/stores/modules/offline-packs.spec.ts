@@ -44,6 +44,10 @@ vi.mock('@capacitor/filesystem', () => ({
     }
 }));
 vi.mock('../../utils/sha256.ts', () => ({
+    sha256Ranged: vi.fn(async (_url: string, _size: number, onProgress?: (bytes: number) => void) => {
+        onProgress?.(50);
+        return { hex: state.hash, bytes: 100 };
+    }),
     sha256Stream: vi.fn(async (_url: string, onProgress?: (bytes: number) => void) => {
         onProgress?.(50);
         return { hex: state.hash, bytes: 100 };
@@ -91,7 +95,7 @@ beforeEach(async () => {
 
 describe('installOfflinePack', () => {
     it('refuses where packs are not supported', async () => {
-        state.platform = 'ios';
+        state.platform = 'web';
         const { store } = await load();
         await expect(store.installOfflinePack(BASEMAP, PACK, { wifiOnly: true })).rejects.toThrow('not available');
         expect(downloader.download).not.toHaveBeenCalled();
@@ -188,6 +192,21 @@ describe('finishing a download', () => {
         stop();
     });
 
+    it('checks the file in ranges on iOS and puts it in Documents', async () => {
+        state.platform = 'ios';
+        const { store, db, stop } = await started();
+        const call = (downloader.download.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+        expect(call).toMatchObject({ id: ID, destination: PATH, network: 'wifi-only' });
+        state.files.set(PATH, 100);
+        state.listeners.get('downloadCompleted')?.({ id: ID });
+        await vi.waitFor(async () => expect((await db.offline_pack.get(ID))?.state).toBe('complete'));
+        const sha = await import('../../utils/sha256.ts');
+        expect(sha.sha256Ranged).toHaveBeenCalled();
+        expect(sha.sha256Stream).not.toHaveBeenCalled();
+        expect(store.packDownloads.has(ID)).toBe(false);
+        stop();
+    });
+
     it('ignores downloader events of other files', async () => {
         const { db, stop } = await started();
         state.files.set(PATH, 100);
@@ -206,6 +225,17 @@ describe('reconcileOfflinePacks', () => {
         state.files.set(PATH, 100);
         await store.reconcileOfflinePacks();
         expect((await db.offline_pack.get(ID))?.state).toBe('complete');
+    });
+
+    it('shows an iOS download the system has paused as waiting', async () => {
+        state.platform = 'ios';
+        const { store } = await load();
+        await store.installOfflinePack(BASEMAP, PACK, { wifiOnly: true });
+        store.packDownloads.clear();
+        downloader.checkStatus.mockResolvedValueOnce({ state: 'PAUSED', progress: 0.3 } as never);
+        await store.reconcileOfflinePacks();
+        expect(store.packDownloads.get(ID)).toEqual({ state: 'downloading', progress: 0.3, waiting: true });
+        await store.removeOfflinePack(ID);
     });
 
     it('shows a download that is still running, and one waiting for Wi-Fi', async () => {
@@ -331,7 +361,7 @@ describe('updating a pack', () => {
 
 describe('initOfflinePacks', () => {
     it('does nothing where packs are not supported', async () => {
-        state.platform = 'ios';
+        state.platform = 'web';
         const { store } = await load();
         store.initOfflinePacks()();
         expect(downloader.addListener).not.toHaveBeenCalled();

@@ -116,3 +116,28 @@ export async function sha256Stream(url: string, onProgress?: (bytes: number) => 
     }
     return { hex: hash.digest(), bytes };
 }
+
+/**
+ * Hash a file by reading it in ranges. Capacitor's iOS file handler answers a plain GET by loading the whole file
+ * into memory, which a 1.5 GB pack does not survive, but answers a Range request by reading only that range.
+ */
+export async function sha256Ranged(
+    url: string,
+    size: number,
+    onProgress?: (bytes: number) => void,
+    chunk = 4 * 1024 * 1024
+): Promise<{ hex: string; bytes: number }> {
+    const hash = new Sha256();
+    let bytes = 0;
+    while (bytes < size) {
+        const end = Math.min(bytes + chunk, size) - 1;
+        const res = await fetch(url, { headers: { Range: `bytes=${bytes}-${end}` } });
+        if (res.status !== 206) throw new Error(`Range read failed (${res.status})`);
+        const part = new Uint8Array(await res.arrayBuffer());
+        if (part.length !== end - bytes + 1) throw new Error(`Range read returned ${part.length} bytes instead of ${end - bytes + 1}`);
+        hash.update(part);
+        bytes += part.length;
+        onProgress?.(bytes);
+    }
+    return { hex: hash.digest(), bytes };
+}
