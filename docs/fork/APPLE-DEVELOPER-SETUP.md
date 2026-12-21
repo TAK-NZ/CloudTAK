@@ -128,8 +128,9 @@ build appears. Internal testing needs no Apple review.
 
 Actions → **iOS TestFlight** → Run workflow (from `main`) → approve it when GitHub asks. The build number is the
 workflow run number and always goes up. After the upload Apple processes the build for 5 to 30 minutes, and
-then it appears under TestFlight. The workflow signs with `app/ios/App/App/App-TestFlight.entitlements`, which only
-requests push (`aps-environment`). The other capabilities are left out on purpose until each is set up.
+then it appears under TestFlight. The workflow signs with `app/ios/App/App/App-TestFlight.entitlements`, which requests
+push (`aps-environment`) and the carrier-constrained pair (see below). The other capabilities are left out on purpose
+until each is set up.
 
 ## Adding push notifications
 
@@ -156,8 +157,13 @@ is needed later, enable **Associated Domains** on the App ID, add `webcredential
 ## Other restricted entitlements
 
 `App.entitlements` also has location push and the carrier-constrained and network-slicing groups. These need a
-capability on the App ID and some need Apple's approval, so none is in the first builds. Add them to the TestFlight file
-only one at a time, after the capability is enabled and approved.
+capability on the App ID and some need Apple's approval. Add them to the TestFlight file only one at a time, after the
+capability is enabled and approved.
+
+Done so far: the carrier-constrained pair (`carrier-constrained.app-optimized` and `carrier-constrained.appcategory`,
+the App ID capability "Carrier-Constrained Network Category and Optimized"), for satellite networks
+(TAK-NZ/CloudTAK#345). If the export fails on the entitlements, check that Apple has approved every category in the list.
+Still left out: location push and network slicing.
 
 ## Account type and moving later
 
