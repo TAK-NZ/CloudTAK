@@ -21,6 +21,8 @@ const objects = new Map<string, FakeObject>([
     ['public/pack-old-data.pmtiles', { body: makePMTiles(), size: 1000, metadata: { 'source-date': '2026-11-01' } }],
     ['public/pack-other-layers.pmtiles', { body: makePMTiles({ layers: ['road'] }), size: 1000, metadata: SOURCE_DATE }],
     ['public/pack-raster.pmtiles', { body: makePMTiles({ tileType: 2, layers: [] }), size: 1000, metadata: SOURCE_DATE }],
+    ['public/pack-jpeg.pmtiles', { body: makePMTiles({ tileType: 3, layers: [] }), size: 1000, metadata: SOURCE_DATE }],
+    ['public/pack-webp.pmtiles', { body: makePMTiles({ tileType: 4, layers: [] }), size: 1000, metadata: SOURCE_DATE }],
 ]);
 
 let stub: Sinon.SinonStub;
@@ -289,6 +291,83 @@ test('DELETE: api/basemap/1 - takes its offline settings with it', async () => {
     assert.equal((after as unknown as Array<{ n: number }>)[0].n, 0);
 });
 
+async function terrain(name: string, encoding: string) {
+    const res = await flight.fetch('/api/basemap', {
+        method: 'POST',
+        auth: admin(),
+        body: {
+            name,
+            url: 'https://test.com/dem/{z}/{x}/{y}',
+            protocol: 'zxy',
+            type: 'raster-dem',
+            format: 'png',
+            encoding,
+            scope: 'server',
+            sharing_enabled: false,
+        },
+    }, false);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body.id as number;
+}
+let dem = 0;
+test('POST: api/basemap - a terrain basemap', async () => {
+    dem = await terrain('Terrain Basemap', 'mapbox');
+});
+test('PUT: api/basemap/:dem/offline - a terrain basemap can have png and webp packs', async () => {
+    for (const tileset of ['pack-raster', 'pack-webp']) {
+        const res = await flight.fetch(`/api/basemap/${dem}/offline`, {
+            method: 'PUT',
+            auth: admin(),
+            body: { enabled: true, packs: [{ tileset, label: 'Elevation', group: '' }] },
+        }, false);
+        assert.equal(res.status, 200, JSON.stringify(res.body));
+        assert.equal(res.body.packs[0].tileset, tileset);
+        assert.equal(res.body.packs[0].tile_type, tileset === 'pack-raster' ? 'png' : 'webp');
+    }
+});
+test('PUT: api/basemap/:dem/offline - a lossy format would change the heights', async () => {
+    const res = await flight.fetch(`/api/basemap/${dem}/offline`, {
+        method: 'PUT',
+        auth: admin(),
+        body: { enabled: true, packs: [{ tileset: 'pack-jpeg', label: 'Elevation', group: '' }] },
+    }, false);
+    assert.equal(res.status, 400);
+    assert.match(res.body.message, /holds jpeg tiles, which do not fit a raster-dem basemap/);
+});
+test('PUT: api/basemap/:dem/offline - vector tiles do not fit a terrain basemap', async () => {
+    const res = await flight.fetch(`/api/basemap/${dem}/offline`, {
+        method: 'PUT',
+        auth: admin(),
+        body: { enabled: true, packs: [{ tileset: 'pack-north', label: 'North', group: '' }] },
+    }, false);
+    assert.equal(res.status, 400);
+    assert.match(res.body.message, /holds mvt tiles/);
+});
+test('PUT: api/basemap/:other/offline - a terrain basemap with another encoding is refused', async () => {
+    const other = await terrain('Terrarium Basemap', 'terrarium');
+    const res = await flight.fetch(`/api/basemap/${other}/offline`, {
+        method: 'PUT',
+        auth: admin(),
+        body: { enabled: true, packs: [{ tileset: 'pack-raster', label: 'Elevation', group: '' }] },
+    }, false);
+    assert.equal(res.status, 400);
+    assert.match(res.body.message, /need the mapbox encoding, this one has terrarium/);
+});
+test('GET: api/offline/basemap - the catalog lists a terrain basemap with its type', async () => {
+    const res = await flight.fetch('/api/offline/basemap', { method: 'GET', auth: user() }, true);
+    const item = res.body.items.find((entry: { id: number }) => entry.id === dem);
+    assert.ok(item, JSON.stringify(res.body));
+    assert.equal(item.type, 'raster-dem');
+    assert.equal(item.packs[0].tile_type, 'webp');
+});
+test('GET: api/basemap/:dem/offline/pack/pack-webp/download - a terrain pack downloads like any other', async () => {
+    const res = await flight.fetch(`/api/basemap/${dem}/offline/pack/pack-webp/download`, {
+        method: 'GET',
+        redirect: 'manual',
+        auth: user(),
+    }, { json: false });
+    assert.equal(res.status, 302);
+});
 test('restore S3', () => {
     stub.restore();
 });

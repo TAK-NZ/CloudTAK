@@ -663,6 +663,11 @@ describe('packs shared between basemaps', () => {
         downloader.download.mockClear();
         return { ...loaded, first: await rowOf(loaded) };
     }
+    it('records the type of the basemap the pack was downloaded for', async () => {
+        const loaded = await load();
+        await loaded.store.installOfflinePack({ ...BASEMAP, type: 'raster-dem' }, PACK, { wifiOnly: true });
+        expect(await rowOf(loaded)).toMatchObject({ basemap: 48, basemap_type: 'raster-dem' });
+    });
     it('names the pack by its tileset and records every basemap it serves', async () => {
         const loaded = await load();
         await loaded.store.installOfflinePack(BASEMAP, PACK, { wifiOnly: true, basemaps: [50, 48] });

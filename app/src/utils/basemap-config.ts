@@ -141,3 +141,7 @@ export function withTerrain(
 export function terrainTileJSONId(basemapId: number): number {
     return -1_000_000 - basemapId;
 }
+/** The terrain basemap a TileJSON entry id (see `terrainTileJSONId`) stands for, or undefined for any other entry */
+export function terrainBasemapOfTileJSONId(entryId: number): number | undefined {
+    return entryId < -1_000_000 ? -1_000_000 - entryId : undefined;
+}

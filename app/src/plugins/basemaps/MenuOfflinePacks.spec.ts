@@ -92,7 +92,7 @@ describe('Basemaps/MenuOfflinePacks', () => {
         const wrapper = await open();
         await vi.waitFor(() => expect(wrapper.find('[title="Download North Island"]').exists()).toBe(true));
         await wrapper.find('[title="Download North Island"]').trigger('click');
-        expect(install).toHaveBeenCalledWith({ id: 49, name: 'LINZ Topographic Vector' }, NORTH, { wifiOnly: true, basemaps: [49] });
+        expect(install).toHaveBeenCalledWith({ id: 49, name: 'LINZ Topographic Vector', type: 'vector' }, NORTH, { wifiOnly: true, basemaps: [49] });
     });
 
     it('cancels a download in flight', async () => {
@@ -128,7 +128,7 @@ describe('Basemaps/MenuOfflinePacks', () => {
         await vi.waitFor(() => expect(wrapper.find('[title="Update North Island"]').exists()).toBe(true));
         expect(wrapper.text()).toContain('Update from Dec 2026 available');
         await wrapper.find('[title="Update North Island"]').trigger('click');
-        expect(install).toHaveBeenCalledWith({ id: 49, name: 'LINZ Topographic Vector' }, NORTH, { wifiOnly: true, basemaps: [49] });
+        expect(install).toHaveBeenCalledWith({ id: 49, name: 'LINZ Topographic Vector', type: 'vector' }, NORTH, { wifiOnly: true, basemaps: [49] });
     });
 
     it('downloads a tileset once for every basemap that lists it', async () => {
@@ -139,7 +139,7 @@ describe('Basemaps/MenuOfflinePacks', () => {
         const wrapper = await open();
         await vi.waitFor(() => expect(wrapper.find('[title="Download North Island"]').exists()).toBe(true));
         await wrapper.find('[title="Download North Island"]').trigger('click');
-        expect(install).toHaveBeenCalledWith({ id: 49, name: 'LINZ Topographic Vector' }, NORTH, { wifiOnly: true, basemaps: [49, 50] });
+        expect(install).toHaveBeenCalledWith({ id: 49, name: 'LINZ Topographic Vector', type: 'vector' }, NORTH, { wifiOnly: true, basemaps: [49, 50] });
     });
     it('tells the packs on the device which basemaps use them when the catalog is read', async () => {
         state.catalog = [{ id: 49, name: 'LINZ Topographic Vector', type: 'vector', attribution: null, packs: [NORTH] }];

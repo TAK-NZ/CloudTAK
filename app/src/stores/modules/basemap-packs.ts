@@ -24,6 +24,12 @@ const EMPTY_PNG = Uint8Array.from(
     (c) => c.charCodeAt(0)
 );
 
+// 256x256 Terrain-RGB (mapbox encoding) tile of height 0: for the elevation tiles no pack holds. A transparent
+// pixel would be read as a height of -10 km
+const FLAT_DEM = Uint8Array.from(
+    atob('iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAIAAADTED8xAAAB/UlEQVR42u3TQREAAAQAQYSXQ1RvGexGuJnL7An4qiTAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAbAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGgGsBhjkDJzJVFysAAAAASUVORK5CYII='),
+    (c) => c.charCodeAt(0)
+);
 let registry = new Map<number, Array<DBOfflinePack>>();
 /** The basemaps that have packs on the device, for what has to show it on the screen */
 export const basemapsWithPacks = ref(new Set<number>());
@@ -162,8 +168,9 @@ export async function lookupTile(basemapId: number, z: number, x: number, y: num
 }
 
 function emptyTile(basemapId: number): ArrayBuffer {
-    const vector = packsOf(basemapId)[0]?.tile_type === 'mvt';
-    return vector ? new ArrayBuffer(0) : EMPTY_PNG.slice().buffer;
+    const [pack] = packsOf(basemapId);
+    if (pack?.tile_type === 'mvt') return new ArrayBuffer(0);
+    return (pack?.basemap_type === 'raster-dem' ? FLAT_DEM : EMPTY_PNG).slice().buffer;
 }
 
 async function fromNetwork(basemapId: number, z: number, x: number, y: number, signal: AbortSignal): Promise<ArrayBuffer> {

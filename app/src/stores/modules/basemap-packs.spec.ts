@@ -1,3 +1,4 @@
+import { inflateSync } from 'node:zlib';
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -29,6 +30,38 @@ vi.mock('@capacitor/filesystem', () => ({
     }
 }));
 
+/** The pixels of an 8-bit RGB PNG that is not interlaced */
+function decodeRgbPng(bytes: Uint8Array): Array<[number, number, number]> {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const width = view.getUint32(16);
+    const height = view.getUint32(20);
+    expect([bytes[24], bytes[25], bytes[28]]).toEqual([8, 2, 0]);
+    const parts: Array<Buffer> = [];
+    for (let at = 8; at < bytes.length;) {
+        const length = view.getUint32(at);
+        if (String.fromCharCode(...bytes.slice(at + 4, at + 8)) === 'IDAT') parts.push(Buffer.from(bytes.slice(at + 8, at + 8 + length)));
+        at += 12 + length;
+    }
+    const raw = inflateSync(Buffer.concat(parts));
+    const stride = width * 3;
+    const out = Buffer.alloc(stride * height);
+    for (let y = 0; y < height; y++) {
+        const filter = raw[y * (stride + 1)];
+        for (let i = 0; i < stride; i++) {
+            const value = raw[y * (stride + 1) + 1 + i];
+            const left = i >= 3 ? out[y * stride + i - 3] : 0;
+            const up = y > 0 ? out[(y - 1) * stride + i] : 0;
+            const upLeft = y > 0 && i >= 3 ? out[(y - 1) * stride + i - 3] : 0;
+            const paeth = (() => {
+                const p = left + up - upLeft;
+                const [pa, pb, pc] = [Math.abs(p - left), Math.abs(p - up), Math.abs(p - upLeft)];
+                return pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+            })();
+            out[y * stride + i] = (value + [0, left, up, (left + up) >> 1, paeth][filter]) & 255;
+        }
+    }
+    return Array.from({ length: width * height }, (_, n) => [out[n * 3], out[n * 3 + 1], out[n * 3 + 2]] as [number, number, number]);
+}
 const BOUNDS: [number, number, number, number] = [172.5, -41.8, 178.9, -34.2];
 // Zoom 6 tile over Auckland, and one over Southland, which is outside BOUNDS
 function tileOf(lon: number, lat: number, z: number): [number, number] {
@@ -293,6 +326,21 @@ describe('cloudtak-basemap protocol', () => {
         expect(Array.from(bytes.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
     });
 
+    it('gives a flat sea-level tile, not a transparent one, for an elevation pack', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
+        const { mod } = await setup({ tile_type: 'png', basemap_type: 'raster-dem' });
+        mod.setPackNetworkTemplate(48, 'https://tiles.example.com/48/{z}/{x}/{y}');
+        const bytes = await request(`cloudtak-basemap://48/6/${SX}/${SY}`);
+        expect(Array.from(bytes.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+        // 256 x 256 pixels of Terrain-RGB (1, 134, 160), which the mapbox encoding reads as a height of 0 m
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        expect([view.getUint32(16), view.getUint32(20)]).toEqual([256, 256]);
+        const pixels = decodeRgbPng(bytes);
+        expect(pixels.length).toBe(256 * 256);
+        expect(pixels.every(([r, g, b]) => r === 1 && g === 134 && b === 160)).toBe(true);
+        // mapbox encoding: height = -10000 + (R * 256 * 256 + G * 256 + B) * 0.1
+        expect(-10000 + (1 * 65536 + 134 * 256 + 160) * 0.1).toBeCloseTo(0);
+    });
     it('lets a network failure through while online', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
         const { mod } = await setup();

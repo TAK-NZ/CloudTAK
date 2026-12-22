@@ -380,7 +380,7 @@ function stopPolling(): void {
     poll = undefined;
 }
 
-export type PackBasemap = { id: number; name: string };
+export type PackBasemap = { id: number; name: string; /** vector, raster or raster-dem */ type?: string };
 
 /**
  * Start downloading a pack of a basemap. Resolves when the download has been handed to the system, not when it ends:
@@ -416,6 +416,7 @@ export async function installOfflinePack(
         wifiOnly: opts.wifiOnly,
         basemap: basemap.id,
         basemap_name: basemap.name,
+        basemap_type: basemap.type,
         basemaps: [...new Set([basemap.id, ...(opts.basemaps ?? [])])],
         tileset: pack.tileset,
         label: pack.label,

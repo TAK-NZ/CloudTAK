@@ -372,6 +372,8 @@ export type DBOfflinePack = {
     /** The basemap the pack was downloaded through, which is also the one its download address names */
     basemap: number;
     basemap_name: string;
+    /** The type of that basemap (`vector`, `raster`, `raster-dem`). Rows from before have none: `mvt` tiles are vector, the rest raster */
+    basemap_type?: string;
     /** Every basemap this pack serves, as the catalog listed them when the screen last read it. Rows from before have none: only `basemap` */
     basemaps?: Array<number>;
     tileset: string;

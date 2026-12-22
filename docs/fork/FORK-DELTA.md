@@ -1073,7 +1073,7 @@ stored: size, area, zoom range, vector layers, source date and sha256 are read f
 - `GET /api/basemap/:id/offline` is the pack list (a user sees it only while the switch is on, an admin always).
   `PUT` replaces it and is for System Administrators. It refuses a tileset that does not exist, a name that is a path, a kind of tile that
   does not fit the basemap type, and packs that do not fit together: the same tile type, zoom range, source date and vector layers
-  (otherwise gaps or seams appear where two packs meet). Terrain basemaps cannot have packs.
+  (otherwise gaps or seams appear where two packs meet). A terrain (raster-dem) basemap can have packs too, see "Terrain packs" below.
 - `GET /api/offline/tileset/:tileset` (admin) is what one hosted tileset says about itself. The admin form shows it before a tileset is added as a pack.
 - `GET /api/offline/basemap` lists the basemaps the user can see that have packs, with the packs. It is what the packs screen reads.
 - `GET /api/basemap/:id/offline/pack/:tileset/download` answers 302 with a presigned S3 link valid for an hour, so a 1.5 GB file never
@@ -1160,6 +1160,15 @@ name), `utils/offline-packs.ts` (`readCatalog`, `packBytes`), `stores/map.ts` (`
 - The `basemap_name` of a shared pack is that of the basemap it was downloaded through. It is only used to describe the pack when the basemap's own TileJSON cannot be fetched.
 - Offline sprites need no change: sprite sheets from other hosts are already kept in the local database (`sprite-cache.ts`) and the built-in sheet has its own cache.
 
+**Terrain packs (Android and iOS)**: `api/stateless/routes/basemap-offline.ts`, `app/src/plugins/basemaps/TypeSelectorBase.vue`, `app/src/stores/modules/basemap-packs.ts`, `app/src/stores/modules/tilejson.ts` (`refreshPackSources`), `app/src/utils/basemap-config.ts` (`terrainBasemapOfTileJSONId`).
+- The elevation behind hillshade (`__terrain__` layers) and 3D terrain is a `raster-dem` basemap. It can have offline packs like any other basemap: the admin form shows the Offline Packs section for it,
+  and the Offline Maps screen lists it by name with the other basemaps. The pack is `linz-elevation-nz.pmtiles`, one file for the whole of NZ at zoom 0 to 12 (about 690 MB), built by utils-infra `offline-maps/build-elevation.sh`.
+- The tile source needed no new path: both the elevation overlay and the bare terrain sources (`addTerrainSource`) read their tiles through the `cloudtak-tilejson` protocol on a `/api/basemap/<id>/tiles` entry, which already swaps in the packs.
+  What changed is around it. The server accepts `png` and `webp` packs for a terrain basemap, not `jpeg` or `avif` (a lossy format changes the heights), and only for the `mapbox` encoding.
+  `refreshPackSources` also asks the bare terrain sources again when a pack is added or removed, since they are not profile overlays (their entry ids are `terrainTileJSONId(basemap)`).
+- A tile no pack holds, inside the pack area while offline or with Offline maps only on, is a flat 256 x 256 Terrain-RGB tile of height 0 (the same as LINZ's own tile for the sea and for places without data),
+  not the transparent pixel that raster packs get: a transparent pixel would read as -10 km. The row records the type of the basemap it was downloaded for (`basemap_type`) so the lookup knows.
+- There is no elevation for the Chatham Islands in the LINZ data, so they stay flat. The elevation readout of a point (`/api/search/reverse/.../elevation`) still asks the server and does not work offline.
 **Offline maps only (Android and iOS)**: `app/src/stores/modules/offline-only.ts`, `basemap-packs.ts`, `tilejson.ts`, `app/src/stores/map.ts` (`watchOfflinePacks`),
 `app/src/plugins/basemaps/MenuOfflinePacks.vue` (the control), `app/src/components/CloudTAK/OfflineOnlyChip.vue` and `Map.vue` (the chip).
 - A per-device setting kept in `localStorage` (`cloudtak-offline-maps-only`): **Off** (default), **On mobile data**, **Always**. It only affects a basemap that has packs on the device.

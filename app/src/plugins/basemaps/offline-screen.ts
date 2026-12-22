@@ -133,7 +133,7 @@ export function catalogFromDevice(rows: Array<DBOfflinePack>): Array<OfflineCata
             const item = items.get(basemap) ?? {
                 id: basemap,
                 name: names.get(basemap) ?? `Basemap #${basemap}`,
-                type: row.tile_type === 'mvt' ? 'vector' : 'raster',
+                type: row.basemap_type ?? (row.tile_type === 'mvt' ? 'vector' : 'raster'),
                 attribution: null,
                 packs: [],
             };

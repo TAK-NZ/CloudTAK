@@ -10,7 +10,7 @@ import Auth from '../../common/auth.js';
 import S3 from '../../common/aws/s3.js';
 import { Basemap, BasemapOffline } from '../../common/schema.js';
 import type { BasemapOfflinePackEntry } from '../../common/schema.js';
-import { Basemap_Type } from '../../common/enums.js';
+import { Basemap_Type, BasemapTerrain_Encoding } from '../../common/enums.js';
 import BasemapControl from '../lib/control/basemap.js';
 import { packInfo, packIssues, tilesetKey, TILESET_PATTERN } from '../lib/pmtiles-info.js';
 import type { PackInfo, PackIssue } from '../lib/pmtiles-info.js';
@@ -20,6 +20,8 @@ const MAX_PACKS = 200;
 // A resumed download asks this endpoint again, so the link only has to outlast the request that follows it
 const DOWNLOAD_LINK_SECONDS = 3600;
 const RASTER_TILE_TYPES = ['png', 'jpeg', 'webp', 'avif'];
+// Elevation tiles hold a height in their pixel values, so a lossy format would change the heights
+const TERRAIN_TILE_TYPES = ['png', 'webp'];
 
 const Bounds = Type.Array(Type.Number(), { minItems: 4, maxItems: 4 });
 
@@ -158,8 +160,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             await Auth.as_user(config, req, { admin: true });
             const basemap = await config.models.Basemap.from(req.params.basemapid);
 
-            if (basemap.type === Basemap_Type.TERRAIN) {
-                throw new Err(400, null, 'Terrain basemaps cannot have offline packs');
+            // The client answers a tile no pack holds with a flat tile, and only knows the mapbox encoding for it
+            if (basemap.type === Basemap_Type.TERRAIN && basemap.encoding !== BasemapTerrain_Encoding.MAPBOX) {
+                throw new Err(400, null, `Offline packs of a terrain basemap need the ${BasemapTerrain_Encoding.MAPBOX} encoding, this one has ${basemap.encoding}`);
             }
 
             const entries: Array<BasemapOfflinePackEntry> = req.body.packs.map((pack) => ({
@@ -179,8 +182,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const found = await infos(entries);
             for (const [i, info] of found.entries()) {
                 if (!info) throw new Err(400, null, `Hosted tileset ${entries[i].tileset} does not exist`);
-                const raster = basemap.type === Basemap_Type.RASTER;
-                if (raster ? !RASTER_TILE_TYPES.includes(info.tile_type) : info.tile_type !== 'mvt') {
+                const allowed = basemap.type === Basemap_Type.TERRAIN
+                    ? TERRAIN_TILE_TYPES
+                    : basemap.type === Basemap_Type.RASTER ? RASTER_TILE_TYPES : ['mvt'];
+                if (!allowed.includes(info.tile_type)) {
                     throw new Err(400, null, `Hosted tileset ${entries[i].tileset} holds ${info.tile_type} tiles, which do not fit a ${basemap.type} basemap`);
                 }
             }
