@@ -347,7 +347,7 @@
                     </div>
                 </div>
                 <OfflinePacksSection
-                    v-if='basemapId && scope === "server" && !editing.overlay && editing.type !== "raster-dem"'
+                    v-if='basemapId && scope === "server" && !editing.overlay'
                     :basemap-id='basemapId'
                 />
             </template>

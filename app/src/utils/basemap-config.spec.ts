@@ -6,7 +6,9 @@ import {
     readSpriteFields,
     spriteFieldsError,
     spriteFromTileJSON,
+    terrainBasemapOfTileJSONId,
     terrainIdForBasemap,
+    terrainTileJSONId,
     withTerrain,
     writeSpriteFields,
 } from './basemap-config.ts';
@@ -82,6 +84,15 @@ describe('spriteFieldsError', () => {
     });
 });
 
+describe('terrain TileJSON entries', () => {
+    it('gives each terrain basemap an entry id of its own, and finds the basemap again', () => {
+        expect(terrainBasemapOfTileJSONId(terrainTileJSONId(37))).toBe(37);
+        expect(terrainBasemapOfTileJSONId(terrainTileJSONId(1))).toBe(1);
+    });
+    it('does not take a profile overlay or an internal overlay for a terrain basemap', () => {
+        for (const id of [1, 56, 0, -1, -2, -999_999, -1_000_000]) expect(terrainBasemapOfTileJSONId(id)).toBeUndefined();
+    });
+});
 describe('terrain by basemap', () => {
     const terrain = { '3': 7, '4': 8 };
 

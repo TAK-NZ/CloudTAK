@@ -135,6 +135,24 @@ describe('Basemaps/EditModal terrain assignment', () => {
         expect(PUT).toHaveBeenCalledWith('/api/config', { body: { 'map::terrain::by-basemap': { '5': 9 } } });
     });
 
+    it('offers offline packs for a terrain (raster-dem) basemap too', async () => {
+        GET.mockImplementation(async (path: string) => {
+            if (path === '/api/basemap/{:basemapid}/offline') {
+                return { data: { basemap: 9, enabled: false, packs: [], issues: [] }, error: undefined };
+            }
+            return { data: { ...stored, id: 9, type: 'raster-dem' }, error: undefined };
+        });
+        refresh.mockResolvedValue({});
+        const wrapper = mount(EditModal, {
+            props: { basemap: { id: 9, name: 'AWS DEM' } },
+            global: { stubs: { TablerModal: { template: '<div><slot /></div>' }, BasemapTypeSelector: true } },
+        });
+        await flushPromises();
+        mounted.push(wrapper);
+        Array.from(document.body.querySelectorAll('label')).find((l) => l.textContent?.includes('Advanced Options'))!.click();
+        await flushPromises();
+        expect(Array.from(document.body.querySelectorAll('div.row.border.rounded')).some((el) => el.textContent?.includes('Offline Packs'))).toBe(true);
+    });
     it('saves the offline packs ticked in the form, although the form is replaced by a spinner while saving', async () => {
         GET.mockImplementation(async (path: string) => {
             if (path === '/api/basemap/{:basemapid}/offline') {

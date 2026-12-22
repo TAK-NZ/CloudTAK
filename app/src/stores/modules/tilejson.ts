@@ -9,6 +9,7 @@ import { db } from '../../database.ts';
 import KV from '../../base/kv.ts';
 import { std, serverUrl, getRuntimeToken, getTilesConfig } from '../../std.ts';
 import { applyTileArgs, authorizeTileJSON, basemapIdFromUrl, fetchBasemapTileJSON } from '../../utils/tilejson.ts';
+import { terrainBasemapOfTileJSONId } from '../../utils/basemap-config.ts';
 import type { TileArgs } from '../../utils/tilejson.ts';
 import { profileAssetIdFromUrl } from '../../utils/offline-tiles.ts';
 import { registerPMTilesProtocol, offlineTileJSON, offlineTileTemplate, isOfflineTileJSON, setNetworkTileTemplate } from './pmtiles.ts';
@@ -191,7 +192,7 @@ type ReloadableSource = { setUrl?: (url: string) => unknown };
  * basemap that has packs.
  */
 export function refreshPackSources(
-    map: { getSource(id: string): unknown },
+    map: { getSource(id: string): unknown; getStyle?(): { sources?: Record<string, unknown> } },
     overlays: ReadonlyArray<{ id: number; url?: string }>,
     only?: Set<number>
 ): void {
@@ -200,5 +201,12 @@ export function refreshPackSources(
         if (!basemapId || (only ? !only.has(basemapId) : !packsOf(basemapId).length)) continue;
         const source = map.getSource(String(overlay.id)) as ReloadableSource | undefined;
         source?.setUrl?.(tileJSONSourceUrl(overlay.id));
+    }
+    // The terrain behind hillshade and 3D terrain is not a profile overlay: it is a bare source on a TileJSON entry of its own
+    for (const [sourceId, spec] of Object.entries(map.getStyle?.().sources ?? {})) {
+        const match = /^cloudtak-tilejson:\/\/(-\d+)$/.exec(String((spec as { url?: unknown }).url ?? ''));
+        const basemapId = match ? terrainBasemapOfTileJSONId(Number(match[1])) : undefined;
+        if (basemapId === undefined || (only ? !only.has(basemapId) : !packsOf(basemapId).length)) continue;
+        (map.getSource(sourceId) as ReloadableSource | undefined)?.setUrl?.(tileJSONSourceUrl(Number(match![1])));
     }
 }

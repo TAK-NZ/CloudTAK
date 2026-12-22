@@ -143,6 +143,17 @@ describe('device', () => {
     });
 });
 
+describe('device catalog of terrain packs', () => {
+    it('keeps the type of the basemap the pack was downloaded for, so an elevation pack is not taken for a raster map', () => {
+        const row = {
+            id: 'pack-t-elev', basemap: 37, basemap_name: 'LINZ Elevation', basemap_type: 'raster-dem', tileset: 'elev', label: 'NZ', group: '',
+            size: 100, sha256: null, source_date: '2026-12-22', tile_type: 'png', bounds: [0, 0, 1, 1] as [number, number, number, number],
+            minzoom: 0, maxzoom: 12, layers: [], state: 'complete' as const, started: 1, installed: 1,
+        };
+        expect(catalogFromDevice([row])[0]).toMatchObject({ id: 37, name: 'LINZ Elevation', type: 'raster-dem' });
+        expect(catalogFromDevice([{ ...row, basemap_type: undefined }])[0].type).toBe('raster');
+    });
+});
 describe('device catalog of shared packs', () => {
     const row = (id: string, over: Partial<DBOfflinePack> = {}): DBOfflinePack => ({
         id, basemap: 48, basemap_name: 'LINZ', tileset: id, label: id.toUpperCase(), group: 'Islands', size: 100, sha256: null,

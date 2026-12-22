@@ -378,7 +378,7 @@ async function start(pack: OfflinePack): Promise<void> {
     try {
         // Every basemap that lists the tileset uses the file, so it is downloaded once
         const basemaps = items.value.filter((item) => item.packs.some((other) => other.tileset === pack.tileset)).map((item) => item.id);
-        await installOfflinePack({ id: selected.value.id, name: selected.value.name }, pack, { wifiOnly: wifiOnly.value, basemaps });
+        await installOfflinePack({ id: selected.value.id, name: selected.value.name, type: selected.value.type }, pack, { wifiOnly: wifiOnly.value, basemaps });
     } catch (err) {
         // The download shows as failed on its row
         console.warn('Failed to start the offline pack download', err);

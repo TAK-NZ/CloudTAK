@@ -131,6 +131,27 @@ describe('refreshPackSources', () => {
         expect(other).not.toHaveBeenCalled();
     });
 
+    it('also asks the bare terrain sources behind hillshade and 3D terrain, which are not profile overlays', async () => {
+        const mod = await setup([pack()]);
+        const util = await import('../../utils/basemap-config.ts');
+        const dem = vi.fn();
+        const otherDem = vi.fn();
+        const sources: Record<string, { url?: string; setUrl: ReturnType<typeof vi.fn> }> = {
+            '__terrain__:48': { url: `cloudtak-tilejson://${util.terrainTileJSONId(48)}`, setUrl: dem },
+            '__terrain__': { url: `cloudtak-tilejson://${util.terrainTileJSONId(7)}`, setUrl: otherDem },
+            '12': { url: 'cloudtak-tilejson://12', setUrl: vi.fn() },
+        };
+        const map = { getSource: (id: string) => sources[id], getStyle: () => ({ sources }) };
+        mod.refreshPackSources(map, [], new Set([48]));
+        expect(dem).toHaveBeenCalledWith(`cloudtak-tilejson://${util.terrainTileJSONId(48)}`);
+        expect(otherDem).not.toHaveBeenCalled();
+        expect(sources['12'].setUrl).not.toHaveBeenCalled();
+        // and for every basemap that has packs when nothing is named
+        mod.refreshPackSources(map, []);
+        expect(dem).toHaveBeenCalledTimes(2);
+        expect(otherDem).not.toHaveBeenCalled();
+    });
+
     it('without a list of basemaps, reloads those that have packs on the device', async () => {
         const mod = await setup([pack()]);
         const setUrl = vi.fn();
