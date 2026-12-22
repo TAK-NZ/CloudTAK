@@ -195,8 +195,11 @@ async function redownload(row: DBOfflinePack, why: string): Promise<void> {
     await CapacitorDownloader.stop({ id: downloadIdOf(row) }).catch(() => undefined);
     await deletePackFile(packFileName(row));
     clearTracking(row.id);
+    // The row as it is now, not as the check began with: the catalog may have changed which basemaps the pack serves since
+    const latest = await db.offline_pack.get(row.id);
+    if (!latest || latest.state === 'complete') return;
     const next: DBOfflinePack = {
-        ...row,
+        ...latest,
         file: attemptFileName(row.id),
         download: attemptDownloadId(row.id),
         attempts: (row.attempts ?? 0) + 1,

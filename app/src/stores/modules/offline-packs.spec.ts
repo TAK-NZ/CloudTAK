@@ -262,6 +262,22 @@ describe('a download the system reports finished', () => {
         expect(state.files.size).toBe(0);
     });
 
+    it('keeps what the catalog said about the basemaps while a file was being checked, when it then downloads again', async () => {
+        const loaded = await started();
+        let release!: () => void;
+        state.hold = new Promise<void>((resolve) => { release = resolve; });
+        state.hash = 'deadbeef';
+        put(loaded.row.file!, ARCHIVE.length);
+        emit('downloadCompleted', { id: loaded.row.download });
+        await vi.waitFor(() => expect(loaded.store.packDownloads.get(ID)?.state).toBe('verifying'));
+        await loaded.store.syncPackBasemaps([
+            { id: 50, name: 'LINZ Topolite', packs: [{ tileset: 'linz-vector-north' }] },
+        ]);
+        release();
+        await vi.waitFor(async () => expect((await rowOf(loaded)).attempts).toBe(1));
+        expect(await rowOf(loaded)).toMatchObject({ basemap: 50, basemaps: [50], basemap_name: 'LINZ Topolite' });
+        expect(downloader.download).toHaveBeenLastCalledWith(expect.objectContaining({ url: expect.stringContaining('/api/basemap/50/') }));
+    });
     it('downloads again when the file is not the size the server gave', async () => {
         const loaded = await started();
         put(loaded.row.file!, ARCHIVE.length - 5);
