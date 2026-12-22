@@ -95,7 +95,7 @@ const PACK = {
 } as never;
 const OTHER = { ...PACK as object, tileset: 'linz-vector-south', label: 'South Island' } as never;
 const BASEMAP = { id: 48, name: 'LINZ Topographic' };
-const ID = 'pack-48-linz-vector-north';
+const ID = 'pack-t-linz-vector-north';
 const QUIET = 60_000;
 
 type Loaded = Awaited<ReturnType<typeof load>>;
@@ -262,6 +262,22 @@ describe('a download the system reports finished', () => {
         expect(state.files.size).toBe(0);
     });
 
+    it('keeps what the catalog said about the basemaps while a file was being checked, when it then downloads again', async () => {
+        const loaded = await started();
+        let release!: () => void;
+        state.hold = new Promise<void>((resolve) => { release = resolve; });
+        state.hash = 'deadbeef';
+        put(loaded.row.file!, ARCHIVE.length);
+        emit('downloadCompleted', { id: loaded.row.download });
+        await vi.waitFor(() => expect(loaded.store.packDownloads.get(ID)?.state).toBe('verifying'));
+        await loaded.store.syncPackBasemaps([
+            { id: 50, name: 'LINZ Topolite', packs: [{ tileset: 'linz-vector-north' }] },
+        ]);
+        release();
+        await vi.waitFor(async () => expect((await rowOf(loaded)).attempts).toBe(1));
+        expect(await rowOf(loaded)).toMatchObject({ basemap: 50, basemaps: [50], basemap_name: 'LINZ Topolite' });
+        expect(downloader.download).toHaveBeenLastCalledWith(expect.objectContaining({ url: expect.stringContaining('/api/basemap/50/') }));
+    });
     it('downloads again when the file is not the size the server gave', async () => {
         const loaded = await started();
         put(loaded.row.file!, ARCHIVE.length - 5);
@@ -536,7 +552,7 @@ describe('while one pack is being checked', () => {
 
         await loaded.store.installOfflinePack(BASEMAP, OTHER, { wifiOnly: true });
         expect(downloader.download).toHaveBeenCalledTimes(2);
-        const otherId = 'pack-48-linz-vector-south';
+        const otherId = 'pack-t-linz-vector-south';
         const other = await rowOf(loaded, otherId);
         state.plugin.set(other.download!, { status: 2, bytesDownloaded: other.size * 0.4, bytesTotal: other.size });
         await loaded.store.reconcileOfflinePacks();
@@ -635,6 +651,124 @@ describe('settling what the app finds when it starts', () => {
     });
 });
 
+describe('packs shared between basemaps', () => {
+    const SECOND = { id: 50, name: 'LINZ Topolite' };
+    async function downloaded(opts: { basemaps?: Array<number> } = {}) {
+        const loaded = await load();
+        await loaded.store.installOfflinePack(BASEMAP, PACK, { wifiOnly: true, ...opts });
+        const row = await rowOf(loaded);
+        put(row.file!, ARCHIVE.length);
+        emit('downloadCompleted', { id: row.download });
+        await vi.waitFor(async () => expect((await rowOf(loaded)).state).toBe('complete'));
+        downloader.download.mockClear();
+        return { ...loaded, first: await rowOf(loaded) };
+    }
+    it('names the pack by its tileset and records every basemap it serves', async () => {
+        const loaded = await load();
+        await loaded.store.installOfflinePack(BASEMAP, PACK, { wifiOnly: true, basemaps: [50, 48] });
+        expect(await rowOf(loaded)).toMatchObject({ id: 'pack-t-linz-vector-north', basemap: 48, basemaps: [48, 50] });
+    });
+    it('does not download the file again for another basemap that lists the same tileset', async () => {
+        const loaded = await downloaded({ basemaps: [48, 50] });
+        await loaded.store.installOfflinePack(SECOND, PACK, { wifiOnly: true, basemaps: [48, 50] });
+        expect(downloader.download).not.toHaveBeenCalled();
+        expect(loaded.registry.packsOf(50).map((pack) => pack.id)).toEqual([ID]);
+        expect(loaded.registry.packsOf(48).map((pack) => pack.id)).toEqual([ID]);
+    });
+    it('serves a basemap an admin attached to the tileset afterwards, when the catalog says so', async () => {
+        const loaded = await downloaded();
+        expect(loaded.registry.packsOf(50)).toEqual([]);
+        await loaded.store.syncPackBasemaps([
+            { id: 48, packs: [{ tileset: 'linz-vector-north' }] },
+            { id: 50, packs: [{ tileset: 'linz-vector-north' }, { tileset: 'linz-vector-south' }] },
+        ]);
+        expect((await rowOf(loaded)).basemaps).toEqual([48, 50]);
+        expect(loaded.registry.packsOf(50).map((pack) => pack.id)).toEqual([ID]);
+    });
+    it('keeps what a pack serves when the catalog no longer lists its tileset', async () => {
+        const loaded = await downloaded({ basemaps: [48, 50] });
+        await loaded.store.syncPackBasemaps([{ id: 48, packs: [{ tileset: 'linz-vector-south' }] }]);
+        expect((await rowOf(loaded)).basemaps).toEqual([48, 50]);
+    });
+    it('stops serving a basemap that no longer lists the tileset', async () => {
+        const loaded = await downloaded({ basemaps: [48, 50] });
+        await loaded.store.syncPackBasemaps([
+            { id: 48, packs: [{ tileset: 'linz-vector-north' }] },
+            { id: 50, packs: [{ tileset: 'linz-vector-south' }] },
+        ]);
+        expect((await rowOf(loaded)).basemaps).toEqual([48]);
+        expect(loaded.registry.packsOf(50)).toEqual([]);
+    });
+    it('moves a pack to a basemap that still lists the tileset when the one it was downloaded through no longer does', async () => {
+        const loaded = await downloaded({ basemaps: [48, 50] });
+        await loaded.store.syncPackBasemaps([
+            { id: 48, name: 'LINZ Topographic', packs: [{ tileset: 'linz-vector-south' }] },
+            { id: 50, name: 'LINZ Topolite', packs: [{ tileset: 'linz-vector-north' }] },
+        ]);
+        expect(await rowOf(loaded)).toMatchObject({ basemaps: [50], basemap: 50, basemap_name: 'LINZ Topolite' });
+        // A retry or update asks the server through the basemap that lists it
+        const row = await rowOf(loaded);
+        await loaded.db.offline_pack.update(ID, { state: 'pending' });
+        emit('downloadFailed', { id: row.download, error: 'x' });
+        await vi.waitFor(async () => expect(await loaded.db.offline_pack.get(ID)).toBeUndefined());
+    });
+    it('compares an update with the newest of the packs saved before sharing, not the first it finds', async () => {
+        const loaded = await load();
+        for (const [id, basemap, date] of [['pack-48-linz-vector-north', 48, '2026-11-01'], ['pack-50-linz-vector-north', 50, '2026-12-01']] as const) {
+            put(`${id}.pmtiles`, ARCHIVE.length);
+            await loaded.db.offline_pack.put({
+                id, basemap, basemap_name: 'LINZ', tileset: 'linz-vector-north', label: 'North', group: 'Islands',
+                size: ARCHIVE.length, sha256: null, source_date: date, tile_type: 'mvt', bounds: [0, 0, 1, 1], minzoom: 0, maxzoom: 5,
+                layers: [], state: 'complete', started: 1, installed: 1,
+            });
+        }
+        // The catalog has the December data: the newest copy on the device is that, so there is nothing newer to download
+        await loaded.store.installOfflinePack(BASEMAP, { ...PACK as object, source_date: '2026-12-01' } as never, { wifiOnly: true });
+        expect(downloader.download).not.toHaveBeenCalled();
+    });
+    it('keeps a copy with newer source data than the pack that was just verified, and still finishes', async () => {
+        const loaded = await load();
+        const newer = 'pack-50-linz-vector-north';
+        put(`${newer}.pmtiles`, ARCHIVE.length);
+        await loaded.db.offline_pack.put({
+            id: newer, basemap: 50, basemap_name: 'LINZ', tileset: 'linz-vector-north', label: 'North', group: 'Islands',
+            size: ARCHIVE.length, sha256: null, source_date: '2027-01-01', tile_type: 'mvt', bounds: [0, 0, 1, 1], minzoom: 0, maxzoom: 5,
+            layers: [], state: 'complete', started: 1, installed: 1,
+        });
+        // A pack that is not on the device yet, as a catalog with older data than the copy above would offer it
+        await loaded.store.installOfflinePack(BASEMAP, { ...PACK as object, source_date: '2027-02-01' } as never, { wifiOnly: true });
+        const row = await rowOf(loaded);
+        await loaded.db.offline_pack.update(ID, { source_date: '2026-11-01' });
+        put(row.file!, ARCHIVE.length);
+        emit('downloadCompleted', { id: row.download });
+        await vi.waitFor(async () => expect((await rowOf(loaded)).state).toBe('complete'));
+        expect(await loaded.db.offline_pack.get(newer)).toBeDefined();
+        expect(state.files.has(pathOf(`${newer}.pmtiles`))).toBe(true);
+    });
+    it('replaces a pack saved under the id it had before sharing, which keeps working until then', async () => {
+        const loaded = await load();
+        const oldId = 'pack-48-linz-vector-north';
+        put(`${oldId}.pmtiles`, ARCHIVE.length);
+        await loaded.db.offline_pack.put({
+            id: oldId, basemap: 48, basemap_name: 'LINZ', tileset: 'linz-vector-north', label: 'North', group: 'Islands',
+            size: ARCHIVE.length, sha256: null, source_date: '2026-11-01', tile_type: 'mvt', bounds: [0, 0, 1, 1], minzoom: 0, maxzoom: 5,
+            layers: [], state: 'complete', started: 1, installed: 1,
+        });
+        await loaded.registry.reloadPackRegistry();
+        expect(loaded.registry.packsOf(48).map((pack) => pack.id)).toEqual([oldId]);
+        // The same source data: nothing to download, and no second copy
+        await loaded.store.installOfflinePack(BASEMAP, PACK, { wifiOnly: true });
+        expect(downloader.download).not.toHaveBeenCalled();
+        // Newer source data: the new file arrives under the new id, and the old row goes once it is verified
+        await loaded.store.installOfflinePack(BASEMAP, { ...PACK as object, source_date: '2026-12-01' } as never, { wifiOnly: true });
+        const update = await rowOf(loaded, ID);
+        put(update.file!, ARCHIVE.length);
+        emit('downloadCompleted', { id: update.download });
+        await vi.waitFor(async () => expect((await rowOf(loaded, ID)).state).toBe('complete'));
+        await vi.waitFor(async () => expect(await loaded.db.offline_pack.get(oldId)).toBeUndefined());
+        expect(loaded.registry.packsOf(48).map((pack) => pack.id)).toEqual([ID]);
+    });
+});
 describe('removeOfflinePack', () => {
     it('stops the download, deletes the file and the record', async () => {
         const loaded = await load();
@@ -651,7 +785,7 @@ describe('removeOfflinePack', () => {
 
 describe('updating a pack', () => {
     const NEWER = { ...PACK as object, source_date: '2026-12-01' } as never;
-    const UPDATE_ID = `${ID}.update`;
+    const UPDATE_ID = 'pack-u-linz-vector-north';
 
     async function installed() {
         const loaded = await load();

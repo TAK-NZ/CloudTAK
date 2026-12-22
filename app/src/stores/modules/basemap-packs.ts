@@ -13,7 +13,7 @@ import { PMTiles } from 'pmtiles';
 import { offlineOnlyActive } from './offline-only.ts';
 import { db } from '../../database.ts';
 import type { DBOfflinePack } from '../../database.ts';
-import { PackFileSource, packFileName } from '../../utils/offline-pack-files.ts';
+import { PackFileSource, packBasemaps, packFileName } from '../../utils/offline-pack-files.ts';
 import type { OverlayTileJSON } from '../../types.ts';
 
 export const BASEMAP_PACK_PROTOCOL = 'cloudtak-basemap';
@@ -48,7 +48,7 @@ export async function reloadPackRegistry(): Promise<void> {
     const next = new Map<number, Array<DBOfflinePack>>();
     for (const row of await db.offline_pack.toArray()) {
         if (row.state !== 'complete') continue;
-        next.set(row.basemap, [...(next.get(row.basemap) ?? []), row]);
+        for (const basemap of packBasemaps(row)) next.set(basemap, [...(next.get(basemap) ?? []), row]);
     }
     for (const rows of next.values()) rows.sort(newestFirst);
     const changed = new Set<number>();

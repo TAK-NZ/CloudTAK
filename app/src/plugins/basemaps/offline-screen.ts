@@ -3,6 +3,7 @@
 * how long a download takes, and how fast the current link is.
 */
 import type { DBOfflinePack } from '../../database.ts';
+import { packBasemaps } from '../../utils/offline-pack-files.ts';
 import type { OfflineCatalogBasemap, OfflinePack } from '../../utils/offline-packs.ts';
 
 /** A satellite link, as the screen assumes it when the system does not say how fast it is: 250 kbit/s */
@@ -124,29 +125,38 @@ export function installedBytes(rows: Array<Pick<DBOfflinePack, 'state' | 'size'>
 /** The catalog of this device alone, for when the server cannot be asked: the packs that are here, to delete or look at */
 export function catalogFromDevice(rows: Array<DBOfflinePack>): Array<OfflineCatalogBasemap> {
     const items = new Map<number, OfflineCatalogBasemap>();
+    // A pack serves every basemap it lists, but only the one it was downloaded through is named on the row
+    const names = new Map(rows.map((row) => [row.basemap, row.basemap_name]));
     for (const row of rows) {
         if (row.state !== 'complete') continue;
-        const item = items.get(row.basemap) ?? { id: row.basemap, name: row.basemap_name, type: row.tile_type === 'mvt' ? 'vector' : 'raster', attribution: null, packs: [] };
-        item.packs.push({
-            tileset: row.tileset,
-            label: row.label,
-            group: row.group,
-            available: true,
-            size: row.size,
-            updated: null,
-            source_date: row.source_date,
-            sha256: row.sha256,
-            tile_type: row.tile_type,
-            bounds: row.bounds,
-            minzoom: row.minzoom,
-            maxzoom: row.maxzoom,
-            layers: row.layers,
-        });
-        items.set(row.basemap, item);
+        for (const basemap of packBasemaps(row)) {
+            const item = items.get(basemap) ?? {
+                id: basemap,
+                name: names.get(basemap) ?? `Basemap #${basemap}`,
+                type: row.tile_type === 'mvt' ? 'vector' : 'raster',
+                attribution: null,
+                packs: [],
+            };
+            item.packs.push({
+                tileset: row.tileset,
+                label: row.label,
+                group: row.group,
+                available: true,
+                size: row.size,
+                updated: null,
+                source_date: row.source_date,
+                sha256: row.sha256,
+                tile_type: row.tile_type,
+                bounds: row.bounds,
+                minzoom: row.minzoom,
+                maxzoom: row.maxzoom,
+                layers: row.layers,
+            });
+            items.set(basemap, item);
+        }
     }
     return [...items.values()];
 }
-
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** "Dec 2026" from a source date such as 2026-12-01 */

@@ -27,6 +27,7 @@ import {
     listPackFiles,
     packDestination,
     packFileName,
+    packBasemaps,
     packFileStat,
     packSlots,
     readPackBytes,
@@ -194,8 +195,11 @@ async function redownload(row: DBOfflinePack, why: string): Promise<void> {
     await CapacitorDownloader.stop({ id: downloadIdOf(row) }).catch(() => undefined);
     await deletePackFile(packFileName(row));
     clearTracking(row.id);
+    // The row as it is now, not as the check began with: the catalog may have changed which basemaps the pack serves since
+    const latest = await db.offline_pack.get(row.id);
+    if (!latest || latest.state === 'complete') return;
     const next: DBOfflinePack = {
-        ...row,
+        ...latest,
         file: attemptFileName(row.id),
         download: attemptDownloadId(row.id),
         attempts: (row.attempts ?? 0) + 1,
@@ -277,8 +281,16 @@ async function verify(id: string, confirmed: boolean): Promise<void> {
 
         await db.offline_pack.update(id, { state: 'complete', installed: Date.now() });
         // The pack this one replaces goes now that the new file is in use: both are read until then, the newer first
-        for (const other of await db.offline_pack.where('basemap').equals(row.basemap).toArray()) {
-            if (other.id !== id && other.tileset === row.tileset && other.state === 'complete') await forget(other.id);
+        // One with newer source data than this stays: this was only the newest the catalog knew when it started. A copy that
+        // cannot be deleted now is not a reason to fail a pack that is verified: it is found again at the next update
+        for (const other of await db.offline_pack.toArray()) {
+            if (other.id === id || other.tileset !== row.tileset || other.state !== 'complete') continue;
+            if ((other.source_date ?? '') > (row.source_date ?? '')) continue;
+            try {
+                await forget(other.id);
+            } catch (err) {
+                console.warn('Failed to delete the offline pack this one replaces', err);
+            }
         }
         packDownloads.delete(id);
         clearTracking(id);
@@ -374,15 +386,22 @@ export type PackBasemap = { id: number; name: string };
  * Start downloading a pack of a basemap. Resolves when the download has been handed to the system, not when it ends:
  * watch packDownloads for that.
  */
-export async function installOfflinePack(basemap: PackBasemap, pack: OfflinePack, opts: { wifiOnly: boolean }): Promise<void> {
+export async function installOfflinePack(
+    basemap: PackBasemap,
+    pack: OfflinePack,
+    opts: { wifiOnly: boolean, basemaps?: Array<number> },
+): Promise<void> {
     if (!supportsOfflinePacks()) throw new Error('Offline packs are not available on this device yet');
-    const slots = packSlots(basemap.id, pack.tileset);
+    const slots = packSlots(pack.tileset);
     if (slots.some((slot) => {
         const running = packDownloads.get(slot);
         return running && running.state !== 'failed';
     })) return;
-    const rows = await Promise.all(slots.map((slot) => db.offline_pack.get(slot)));
-    const current = rows.find((row) => row?.state === 'complete');
+    // By tileset, whichever basemap it was downloaded for: one file serves every basemap that lists the tileset. Packs saved
+    // before sharing can leave two complete rows for one tileset, and the newest source data is the one that counts
+    const current = (await db.offline_pack.toArray())
+        .filter((row) => row.tileset === pack.tileset && row.state === 'complete')
+        .sort((a, b) => (b.source_date ?? '').localeCompare(a.source_date ?? '') || b.installed - a.installed)[0];
     // A pack that is already here is only downloaded again when the source data is newer. The new file goes to the
     // other place, and the pack in use stays until it is done
     if (current && !isNewer(pack.source_date, current.source_date)) return;
@@ -397,6 +416,7 @@ export async function installOfflinePack(basemap: PackBasemap, pack: OfflinePack
         wifiOnly: opts.wifiOnly,
         basemap: basemap.id,
         basemap_name: basemap.name,
+        basemaps: [...new Set([basemap.id, ...(opts.basemaps ?? [])])],
         tileset: pack.tileset,
         label: pack.label,
         group: pack.group,
@@ -431,6 +451,30 @@ export async function installOfflinePack(basemap: PackBasemap, pack: OfflinePack
     startPolling();
 }
 
+/**
+ * Tell the packs on the device which basemaps use them, from the catalog: a tileset an admin attached to another basemap
+ * afterwards serves that basemap too, with no new download. A tileset the catalog no longer lists keeps what it had.
+ */
+export async function syncPackBasemaps(catalog: Array<{ id: number, name?: string, packs: Array<{ tileset: string }> }>): Promise<void> {
+    let changed = false;
+    for (const row of await db.offline_pack.toArray()) {
+        const listing = catalog.filter((item) => item.packs.some((pack) => pack.tileset === row.tileset));
+        const ids = listing.map((item) => item.id).sort((a, b) => a - b);
+        if (!ids.length) continue;
+        const have = [...packBasemaps(row)].sort((a, b) => a - b);
+        // The download address names `basemap`, and the server only serves a tileset through a basemap that lists it: when
+        // that basemap no longer does, a retry would be refused, so the pack is moved to one that does
+        const via = ids.includes(row.basemap) ? undefined : listing.find((item) => item.id === ids[0])!;
+        const same = ids.length === have.length && ids.every((id, i) => id === have[i]);
+        if (same && !via) continue;
+        await db.offline_pack.update(row.id, {
+            basemaps: ids,
+            ...(via ? { basemap: via.id, basemap_name: via.name ?? row.basemap_name } : {}),
+        });
+        changed = true;
+    }
+    if (changed) await reloadPackRegistry();
+}
 /** Stop a download, or delete a finished pack */
 export async function removeOfflinePack(id: string): Promise<void> {
     await forget(id);

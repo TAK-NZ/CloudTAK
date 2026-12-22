@@ -142,6 +142,25 @@ describe('device', () => {
     });
 });
 
+describe('device catalog of shared packs', () => {
+    const row = (id: string, over: Partial<DBOfflinePack> = {}): DBOfflinePack => ({
+        id, basemap: 48, basemap_name: 'LINZ', tileset: id, label: id.toUpperCase(), group: 'Islands', size: 100, sha256: null,
+        source_date: '2026-12-01', tile_type: 'mvt', bounds: [0, 0, 1, 1], minzoom: 0, maxzoom: 15, layers: [], state: 'complete',
+        started: 1, installed: 1, ...over,
+    });
+    it('lists a pack under every basemap it serves, named where the device knows the name', () => {
+        const items = catalogFromDevice([
+            row('a', { basemaps: [48, 7] }),
+            row('b', { basemap: 7, basemap_name: 'Topo50', basemaps: [7] }),
+            row('c', { basemaps: [48, 99] }),
+        ]);
+        const by = (id: number) => items.find((item) => item.id === id)!;
+        expect(by(48).packs.map((p) => p.tileset)).toEqual(['a', 'c']);
+        expect(by(7)).toMatchObject({ name: 'Topo50' });
+        expect(by(7).packs.map((p) => p.tileset)).toEqual(['a', 'b']);
+        expect(by(99)).toMatchObject({ name: 'Basemap #99' });
+    });
+});
 describe('packBytes', () => {
     it('writes sizes as the mockups do', () => {
         expect(packBytes(1_401_908_806)).toBe('1.4 GB');
