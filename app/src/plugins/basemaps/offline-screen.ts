@@ -6,6 +6,10 @@ import type { DBOfflinePack } from '../../database.ts';
 import { packBasemaps } from '../../utils/offline-pack-files.ts';
 import type { OfflineCatalogBasemap, OfflinePack } from '../../utils/offline-packs.ts';
 
+/** The basemaps in the order the dropdown shows them: by name, with numbers read as numbers, so "2 - A" comes before "10 - A" */
+export function sortByName<T extends { id: number, name: string }>(items: Array<T>): Array<T> {
+    return [...items].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) || a.id - b.id);
+}
 /** A satellite link, as the screen assumes it when the system does not say how fast it is: 250 kbit/s */
 export const SATELLITE_BYTES_PER_SECOND = 31_250;
 /** A link slower than this shows the time each pack would take */
