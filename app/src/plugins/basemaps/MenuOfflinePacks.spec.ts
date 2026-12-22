@@ -197,6 +197,19 @@ describe('Basemaps/MenuOfflinePacks', () => {
         await wrapper.find('#offline-basemap').setValue(50);
         await vi.waitFor(() => expect(wrapper.text()).not.toContain('still partly on this device'));
     });
+    it('lists the basemaps in the dropdown by name, whatever order the server gave them', async () => {
+        state.catalog = [
+            { id: 3, name: 'LINZ Topolite Vector', type: 'vector', attribution: null, packs: [NORTH] },
+            { id: 1, name: '10 - LINZ Topographic', type: 'vector', attribution: null, packs: [NORTH] },
+            { id: 2, name: '02 - LINZ Topolite', type: 'vector', attribution: null, packs: [NORTH] },
+            { id: 4, name: 'AWS Satellite', type: 'vector', attribution: null, packs: [NORTH] },
+        ];
+        const wrapper = await open();
+        await vi.waitFor(() => expect(wrapper.find('#offline-basemap').exists()).toBe(true));
+        expect(wrapper.findAll('#offline-basemap option').map((option) => option.text())).toEqual([
+            '02 - LINZ Topolite', '10 - LINZ Topographic', 'AWS Satellite', 'LINZ Topolite Vector',
+        ]);
+    });
     it('cancels an update without deleting the pack in use', async () => {
         await db.offline_pack.put({
             id: 'pack-t-north', basemap: 49, basemap_name: 'LINZ', tileset: 'north', label: 'North Island', group: 'Islands',

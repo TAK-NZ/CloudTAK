@@ -253,6 +253,7 @@ import {
     installedBytes,
     linkLabel,
     secondsLeft,
+    sortByName,
 } from './offline-screen.ts';
 import type { Link } from './offline-screen.ts';
 
@@ -413,11 +414,11 @@ async function load(): Promise<void> {
     error.value = undefined;
     deleteError.value = undefined;
     try {
-        items.value = await readCatalog();
+        items.value = sortByName(await readCatalog());
         void syncPackBasemaps(items.value).catch((err) => console.warn('Failed to update which basemaps the offline packs serve', err));
     } catch (err) {
         error.value = err instanceof Error ? err : new Error(String(err));
-        items.value = catalogFromDevice(await db.offline_pack.toArray());
+        items.value = sortByName(catalogFromDevice(await db.offline_pack.toArray()));
     }
     if (!items.value.some((item) => item.id === selectedId.value)) {
         const current = OverlayManager.loaded.find((overlay) => overlay.mode === 'basemap')?.mode_id;

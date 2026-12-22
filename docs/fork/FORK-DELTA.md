@@ -1132,6 +1132,7 @@ Tests: the `*.spec.ts` next to them and `app/src/test/pmtiles-fixture.ts` (a sma
 packs when some basemap offers them), `components/CloudTAK/util/StandardItemBasemap.vue` (`offline` prop: the "Offline" badge under the
 name), `utils/offline-packs.ts` (`readCatalog`, `packBytes`), `stores/map.ts` (`watchOfflinePacks`), `stores/modules/tilejson.ts` (`refreshPackSources`).
 - The screen reads `GET /api/offline/basemap`. Without a connection to the server it shows the packs on the device (`catalogFromDevice`), so they can still be deleted.
+- The Basemap dropdown is sorted by name (`sortByName`: numbers read as numbers, capitals alike), whatever order the server or the device list gives.
 - Packs by group (Islands, Regions). A pack that is not on the device and lies entirely within one that is folds into a "Covered by <pack> (n)" row at the end of its group.
 - The "Download on Wi-Fi only" switch is kept per device (`cloudtak-offline-packs-wifi-only`, on by default) and goes to the downloader as `wifi-only`;
   a download that cannot start yet shows "Waiting for Wi-Fi". The time left comes from the progress since this screen first saw the download.

@@ -10,6 +10,7 @@ import {
     installedBytes,
     linkLabel,
     secondsLeft,
+    sortByName,
 } from './offline-screen.ts';
 import { packBytes } from '../../utils/offline-packs.ts';
 import type { OfflinePack } from '../../utils/offline-packs.ts';
@@ -159,6 +160,25 @@ describe('device catalog of shared packs', () => {
         expect(by(7)).toMatchObject({ name: 'Topo50' });
         expect(by(7).packs.map((p) => p.tileset)).toEqual(['a', 'b']);
         expect(by(99)).toMatchObject({ name: 'Basemap #99' });
+    });
+});
+describe('sortByName', () => {
+    it('orders the basemaps by name, numbers as numbers and capitals alike, and keeps the list it was given', () => {
+        const given = [
+            { id: 3, name: '10 - LINZ Topo' },
+            { id: 9, name: 'aws Standard' },
+            { id: 1, name: '2 - LINZ Topolite' },
+            { id: 7, name: 'Google Maps' },
+            { id: 5, name: 'AWS Satellite' },
+            { id: 2, name: '01 - LINZ Topographic' },
+        ];
+        expect(sortByName(given).map((item) => item.name)).toEqual([
+            '01 - LINZ Topographic', '2 - LINZ Topolite', '10 - LINZ Topo', 'AWS Satellite', 'aws Standard', 'Google Maps',
+        ]);
+        expect(given[0].name).toBe('10 - LINZ Topo');
+    });
+    it('puts two basemaps with the same name in the order of their ids', () => {
+        expect(sortByName([{ id: 8, name: 'Topo' }, { id: 4, name: 'Topo' }]).map((item) => item.id)).toEqual([4, 8]);
     });
 });
 describe('packBytes', () => {
