@@ -112,6 +112,7 @@ import LocationDisclosure from '../../components/CloudTAK/util/LocationDisclosur
 import type { LocationDisclosureStage } from '../../components/CloudTAK/util/LocationDisclosure.vue';
 import { addAppLifecycleListeners, isNativePlatform } from '../../utils/capacitor.ts';
 import { isPermissionListed } from '../../utils/permission-list.ts';
+import { isNotificationBlockedInBrowser, NOTIFICATIONS_BLOCKED } from '../../utils/permission-blocked.ts';
 import { useMapStore } from '../../stores/map.ts';
 import { useDeviceStore } from '../../stores/device.ts';
 import type { BrowserPermissionState } from '../../stores/device.ts';
@@ -290,6 +291,7 @@ function badgeProps(status: BrowserPermissionState): Record<string, string> {
 }
 
 function descriptionFor(type: PermissionKey, status: BrowserPermissionState): string {
+    if (isNotificationBlockedInBrowser(type, status, isNativePlatform())) return NOTIFICATIONS_BLOCKED;
     if (status === 'when_in_use') {
         return 'Location is only shared while TAK.NZ is open. Set Location to "Always" in Settings so your team keeps seeing you when the app is in the background.';
     }
@@ -346,6 +348,8 @@ function canRequest(type: PermissionKey, status: BrowserPermissionState): boolea
 
 function shouldShowAction(type: PermissionKey, status: BrowserPermissionState): boolean {
     if (offersNativeRequest(type, status)) return true;
+    // The browser will not prompt again, the description says what to do instead
+    if (isNotificationBlockedInBrowser(type, status, isNativePlatform())) return false;
     return !isNativePlatform() && status !== 'granted' && status !== 'unsupported';
 }
 
