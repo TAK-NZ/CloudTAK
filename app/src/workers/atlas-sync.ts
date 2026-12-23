@@ -27,7 +27,8 @@ import type Atlas from './atlas.ts';
 import { server, bearer } from '../std.ts';
 import type { Feature, ProfileOverlay } from '../types.ts';
 import { WorkerMessageType } from '../utils/events.ts';
-import type { SyncTriggerReason } from '../utils/events.ts';
+import type { SyncTriggerReason, DeferredChangeBody } from '../utils/events.ts';
+import { shouldDeferTransfer } from '../utils/low-data.ts';
 
 // base/overlay.ts (OverlayManager) cannot be imported here - it pulls in the
 // map store & maplibre-gl which touch `document` at import time and break the
@@ -285,8 +286,15 @@ export default class AtlasSync {
      * main thread only loads individual images into MapLibre on demand via
      * the missing style image resolver (see stores/modules/icons.ts).
      */
-    async syncIcons(): Promise<void> {
-        const result = await Icon.hydrate();
+    async syncIcons(opts: { force?: boolean } = {}): Promise<void> {
+        // TAK.NZ: with Data saver on, the iconsets are listed but not fetched until the user asks (`force`) or the link
+        // is no longer constrained (TAK-NZ/CloudTAK#354). Missing icons are fetched one at a time as the map needs them
+        const defer = shouldDeferTransfer(this.atlas.lowData, opts.force === true);
+        const result = await Icon.hydrate({
+            defer,
+            onProgress: (done, total) => this.reportDeferred(total - done),
+        });
+        this.reportDeferred(result.failed.length ? result.failed.length : result.deferred.length);
         this.notifyIconsetChange({
             purge: [...result.updated, ...result.removed],
             added: result.added
@@ -297,6 +305,13 @@ export default class AtlasSync {
         }
     }
 
+    /** Tell the main thread how many iconsets are waiting for a better link */
+    private reportDeferred(iconsets: number): void {
+        this.atlas.postMessage({
+            type: WorkerMessageType.Deferred_Change,
+            body: { iconsets } satisfies DeferredChangeBody
+        });
+    }
     /**
      * Refresh a single iconset in Dexie. Used by the UI after mutating an
      * iconset (icon create/update/delete) since the server does not yet

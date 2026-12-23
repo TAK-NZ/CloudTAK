@@ -19,6 +19,14 @@ export interface IconHydrateResult {
     removed: string[];
     /** Iconsets whose icon fetch failed; they are retried on the next hydrate. */
     failed: string[];
+    /** TAK.NZ: iconsets that are new or changed but were not fetched because the link is constrained (TAK-NZ/CloudTAK#354) */
+    deferred: string[];
+}
+
+/** TAK.NZ: Data saver. `defer` lists what is stale without fetching it; `onProgress` reports each iconset fetched */
+export interface IconHydrateOptions {
+    defer?: boolean;
+    onProgress?: (done: number, total: number) => void;
 }
 
 /** db.cache key set once every cached icon is stored as bytes */
@@ -27,6 +35,7 @@ const BYTES_CACHE_KEY = 'icon::bytes';
 const MIGRATE_BATCH = 50;
 
 let inflight: Promise<IconHydrateResult> | null = null;
+let inflightDefers = false;
 let migrating: Promise<void> | null = null;
 
 function fromRow(row: DBIconRow): DBIcon {
@@ -205,10 +214,16 @@ export default class Icon {
      * iconsets that are new or whose `version`/`updated` differs. Concurrent
      * calls coalesce onto the in-flight diff.
      */
-    static async hydrate(): Promise<IconHydrateResult> {
-        if (inflight) return inflight;
+    static async hydrate(opts: IconHydrateOptions = {}): Promise<IconHydrateResult> {
+        if (inflight) {
+            // A run that fetches covers any request. A run that only listed what is stale does not cover one that fetches
+            if (opts.defer || !inflightDefers) return inflight;
+            await inflight.catch(() => undefined);
+            return Icon.hydrate(opts);
+        }
 
-        inflight = runDiff().finally(() => {
+        inflightDefers = opts.defer === true;
+        inflight = runDiff(opts).finally(() => {
             inflight = null;
 
             void Icon.migrate().catch((err) => {
@@ -294,7 +309,7 @@ export default class Icon {
     }
 }
 
-async function runDiff(): Promise<IconHydrateResult> {
+async function runDiff(opts: IconHydrateOptions): Promise<IconHydrateResult> {
     const local = await db.iconset.toArray();
     const remote = await IconsetCache.list({ sync: true }) as Iconset[];
 
@@ -328,20 +343,28 @@ async function runDiff(): Promise<IconHydrateResult> {
     await Promise.all(removed.map((uid) => IconsetCache.delete(uid, { localOnly: true })));
 
     const failed: string[] = [];
-    await Promise.all(toSync.map((iconset) => syncIconset(iconset).catch((err) => {
-        console.error(`Failed to sync iconset '${iconset.uid}'`, err);
-        failed.push(iconset.uid);
-    })));
+    // TAK.NZ: with Data saver on the stale iconsets are only listed. The map fetches single icons it needs on demand
+    if (!opts.defer) {
+        let done = 0;
+        await Promise.all(toSync.map((iconset) => syncIconset(iconset).catch((err) => {
+            console.error(`Failed to sync iconset '${iconset.uid}'`, err);
+            failed.push(iconset.uid);
+        }).finally(() => {
+            done++;
+            opts.onProgress?.(done, toSync.length);
+        })));
+    }
 
     await Promise.all(BUILTIN_SPRITES.map((id) => Sprite.get(id).catch((err) => {
         console.error(`Failed to hydrate built-in sprite '${id}'`, err);
     })));
 
     return {
-        added,
-        updated,
+        added: opts.defer ? [] : added,
+        updated: opts.defer ? [] : updated,
         removed,
-        failed
+        failed,
+        deferred: opts.defer ? toSync.map((iconset) => iconset.uid) : []
     };
 }
 

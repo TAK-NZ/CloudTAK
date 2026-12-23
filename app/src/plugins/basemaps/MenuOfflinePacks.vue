@@ -38,6 +38,18 @@
                     :err='deleteError'
                     title='Could not delete the pack'
                 />
+                <div
+                    v-if='lowData'
+                    class='alert alert-warning mb-0'
+                    data-testid='low-data-banner'
+                >
+                    <div>
+                        <div class='fw-semibold'>
+                            Data saver is on
+                        </div>
+                        This link is satellite or constrained. Large downloads are best left for Wi-Fi.
+                    </div>
+                </div>
                 <div v-if='items.length > 1'>
                     <label
                         class='form-label'
@@ -221,6 +233,14 @@
                     </div>
                 </div>
             </div>
+            <OfflinePackConfirmDialog
+                v-if='confirming'
+                :label='confirming.label || confirming.tileset'
+                :size='packBytes(confirming.size)'
+                @close='confirming = undefined'
+                @now='confirmed(false)'
+                @wifi='confirmed(true)'
+            />
         </template>
     </MenuTemplate>
 </template>
@@ -236,6 +256,8 @@ import { IconCheck, IconChevronDown, IconChevronRight, IconCloudOff, IconMapPin 
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
 import OfflinePackRow from './OfflinePackRow.vue';
+import OfflinePackConfirmDialog from './OfflinePackConfirmDialog.vue';
+import { currentLowData, onLowDataState } from '../../utils/low-data-state.ts';
 import { db } from '../../database.ts';
 import type { DBOfflinePack } from '../../database.ts';
 import OverlayManager from '../../base/overlay.ts';
@@ -373,12 +395,30 @@ function toggle(tileset: string): void {
     open.value = next;
 }
 
-async function start(pack: OfflinePack): Promise<void> {
+// TAK.NZ: Data saver is on (TAK-NZ/CloudTAK#354). A download then asks first, with its size
+const lowData = ref(currentLowData());
+const confirming = ref<OfflinePack | undefined>();
+let stopLowData: (() => void) | undefined;
+onMounted(() => { stopLowData = onLowDataState((on) => { lowData.value = on; }); });
+onUnmounted(() => stopLowData?.());
+function start(pack: OfflinePack): Promise<void> {
+    if (lowData.value) {
+        confirming.value = pack;
+        return Promise.resolve();
+    }
+    return begin(pack, wifiOnly.value);
+}
+async function confirmed(onWifiOnly: boolean): Promise<void> {
+    const pack = confirming.value;
+    confirming.value = undefined;
+    if (pack) await begin(pack, onWifiOnly);
+}
+async function begin(pack: OfflinePack, onWifiOnly: boolean): Promise<void> {
     if (!selected.value) return;
     try {
         // Every basemap that lists the tileset uses the file, so it is downloaded once
         const basemaps = items.value.filter((item) => item.packs.some((other) => other.tileset === pack.tileset)).map((item) => item.id);
-        await installOfflinePack({ id: selected.value.id, name: selected.value.name, type: selected.value.type }, pack, { wifiOnly: wifiOnly.value, basemaps });
+        await installOfflinePack({ id: selected.value.id, name: selected.value.name, type: selected.value.type }, pack, { wifiOnly: onWifiOnly, basemaps });
     } catch (err) {
         // The download shows as failed on its row
         console.warn('Failed to start the offline pack download', err);

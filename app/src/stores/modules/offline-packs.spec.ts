@@ -247,6 +247,20 @@ describe('a download the system reports finished', () => {
         expect(loaded.store.packDownloads.get(ID)?.note).toContain('does not match its checksum');
     });
 
+    it('does not download a second copy behind the person\'s back while Data saver is on', async () => {
+        const loaded = await started();
+        const { setLowDataState } = await import('../../utils/low-data-state.ts');
+        setLowDataState(true);
+        state.hash = 'deadbeef';
+        put(loaded.row.file!, ARCHIVE.length);
+        emit('downloadCompleted', { id: loaded.row.download });
+        await vi.waitFor(() => expect(loaded.store.packDownloads.get(ID)?.state).toBe('failed'));
+        expect(loaded.store.packDownloads.get(ID)?.message).toContain('does not match its checksum');
+        expect(loaded.store.packDownloads.get(ID)?.message).toContain('Data saver is on');
+        expect(downloader.download).toHaveBeenCalledTimes(1);
+        expect(state.files.size).toBe(0);
+        setLowDataState(false);
+    });
     it('gives up with the reason when the second file fails too, and leaves nothing behind', async () => {
         const loaded = await started();
         state.hash = 'deadbeef';

@@ -16,6 +16,8 @@
 import * as mapgl from 'maplibre-gl';
 import { db, type DBSprite } from '../../database.ts';
 import { stdurl } from '../../std.ts';
+import { currentLowData } from '../../utils/low-data-state.ts';
+import { shouldDeferTransfer } from '../../utils/low-data.ts';
 
 export const SPRITE_CACHE_PROTOCOL = 'cloudtak-sprite-cache';
 
@@ -52,6 +54,39 @@ const EMPTY_PNG = Uint8Array.from(
 let registered = false;
 const inflight = new Map<string, Promise<DBSprite>>();
 const lastRefreshAttempt = new Map<string, number>();
+// TAK.NZ: sheets whose background refresh Data saver is holding back (TAK-NZ/CloudTAK#354)
+const deferredRefresh = new Set<string>();
+const deferredListeners = new Set<(count: number) => void>();
+
+function deferredChanged(): void {
+    for (const listener of [...deferredListeners]) listener(deferredRefresh.size);
+}
+
+/** How many sheets are waiting for their refresh */
+export function deferredSpriteCount(): number {
+    return deferredRefresh.size;
+}
+
+/** Calls `listener` with the number of waiting sheets whenever it changes. Returns the function that stops it */
+export function onDeferredSprites(listener: (count: number) => void): () => void {
+    deferredListeners.add(listener);
+    return () => { deferredListeners.delete(listener); };
+}
+
+/**
+ * Refresh the sheets that were held back. Run when the user asks or the link is no longer constrained. A sheet that
+ * cannot be refreshed keeps its stored copy and stays on the list for the next try.
+ */
+export async function refreshDeferredSprites(): Promise<void> {
+    const bases = [...deferredRefresh];
+    const results = await Promise.allSettled(bases.map(async (base) => {
+        await singleFlight(base, true);
+        deferredRefresh.delete(base);
+    }));
+    deferredChanged();
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (failed) throw failed.reason;
+}
 
 /** The sprite URL for MapLibre to fetch instead, or undefined to leave the request alone */
 export function cacheSpriteRequest(url: string, resourceType?: string): { url: string } | undefined {
@@ -119,6 +154,7 @@ export function resetSpriteCache(): void {
     registered = false;
     inflight.clear();
     lastRefreshAttempt.clear();
+    deferredRefresh.clear();
 }
 
 /**
@@ -158,6 +194,14 @@ async function resolveSheet(base: string): Promise<DBSprite> {
 }
 
 async function refreshInBackground(base: string): Promise<void> {
+    // TAK.NZ: the stored copy is used as it is; the refresh waits for the user or an unconstrained link
+    if (shouldDeferTransfer(currentLowData(), false)) {
+        if (!deferredRefresh.has(base)) {
+            deferredRefresh.add(base);
+            deferredChanged();
+        }
+        return;
+    }
     const last = lastRefreshAttempt.get(base);
     if (last !== undefined && Date.now() - last < REFRESH_RETRY_MS) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;

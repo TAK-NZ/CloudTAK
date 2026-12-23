@@ -80,3 +80,12 @@ export function positionIntervalMs(userMs: number | null | undefined, lowData: b
 export function selfStaleMs(intervalMs: number): number {
     return Math.max(MIN_SELF_STALE_MS, intervalMs * SELF_STALE_INTERVALS);
 }
+
+/**
+ * Whether a transfer nobody asked for right now waits. In low-data mode the icon sets and the sprite refresh are held
+ * back until the user taps "Update now" or the link is no longer constrained. A transfer the user started is never held.
+ * Offline map downloads are always started by the user, so they do not come through here; the pack screen asks first.
+ */
+export function shouldDeferTransfer(lowData: boolean, userInitiated: boolean): boolean {
+    return lowData && !userInitiated;
+}

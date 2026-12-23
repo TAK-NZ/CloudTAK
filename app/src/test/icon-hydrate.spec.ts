@@ -108,6 +108,33 @@ describe('Icon.hydrate', () => {
         expect(await count('bravo')).toBe(1);
     });
 
+    it('only lists what is stale when told to defer, and fetches it later', async () => {
+        await db.iconset.bulkPut(iconsets);
+        const listed = await Icon.hydrate({ defer: true });
+        expect(listed.deferred.sort()).toEqual(['alpha', 'bravo']);
+        expect(listed.added).toEqual([]);
+        expect(listed.updated).toEqual([]);
+        expect(iconFetch).not.toHaveBeenCalled();
+        expect(await count('alpha')).toBe(0);
+        const fetched = await Icon.hydrate();
+        expect(fetched.deferred).toEqual([]);
+        expect(fetched.added.sort()).toEqual(['alpha', 'bravo']);
+        expect(await count('bravo')).toBe(1);
+    });
+    it('reports each iconset as it is fetched', async () => {
+        await db.iconset.bulkPut(iconsets);
+        const seen: Array<[number, number]> = [];
+        await Icon.hydrate({ onProgress: (done, total) => seen.push([done, total]) });
+        expect(seen).toEqual([[1, 2], [2, 2]]);
+    });
+    it('runs a fetching hydrate after a deferred one that was already under way', async () => {
+        await db.iconset.bulkPut(iconsets);
+        const first = Icon.hydrate({ defer: true });
+        const second = Icon.hydrate();
+        expect((await first).deferred.length).toBe(2);
+        expect((await second).added.sort()).toEqual(['alpha', 'bravo']);
+        expect(await count('alpha')).toBe(1);
+    });
     it('does not refetch iconsets that already have icons', async () => {
         await Icon.hydrate();
         iconFetch.mockClear();

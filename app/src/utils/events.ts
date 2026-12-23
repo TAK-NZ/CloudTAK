@@ -68,6 +68,8 @@ export enum WorkerMessageType {
     Network_Change = 'cloudtak:network:change',
 
     Iconset_Change = 'cloudtak:iconset:change',
+    // TAK.NZ: how many iconsets Data saver is holding back (TAK-NZ/CloudTAK#354) - body is DeferredChangeBody
+    Deferred_Change = 'cloudtak:deferred:change',
 
     VideoWall_Ping = 'cloudtak:videowall:ping',
     VideoWall_Pong = 'cloudtak:videowall:pong',
@@ -123,6 +125,10 @@ export type NetworkChangeBody = {
     lowDataReason?: 'ultra' | 'constrained' | 'setting' | null;
 };
 
+export type DeferredChangeBody = {
+    /** Iconsets still waiting to be fetched */
+    iconsets: number;
+};
 /** Trails whose history points or metadata changed; `all` means start over */
 export type HistoryChangeBody = {
     uids: string[];

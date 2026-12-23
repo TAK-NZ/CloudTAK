@@ -37,6 +37,7 @@ import { HEADER_BYTES, structureProblem } from '../../utils/pmtiles-structure.ts
 import { isNewer } from '../../utils/offline-packs.ts';
 import type { OfflinePack } from '../../utils/offline-packs.ts';
 import { loadPackRegistry, reloadPackRegistry } from './basemap-packs.ts';
+import { currentLowData } from '../../utils/low-data-state.ts';
 
 export type PackProgress = {
     state: 'downloading' | 'verifying' | 'failed';
@@ -300,7 +301,12 @@ async function verify(id: string, confirmed: boolean): Promise<void> {
         if (row && !(await stillCurrent(row))) return;
         const message = err instanceof Error ? err.message : String(err);
         if (err instanceof PackFileError && row && (row.attempts ?? 0) < MAX_ATTEMPTS) {
-            await redownload(row, message);
+            // TAK.NZ: a second copy of a large file is not fetched behind the user's back while Data saver is on
+            if (currentLowData()) {
+                await fail(id, `${message} It was not downloaded again because Data saver is on. Tap Download to try again.`);
+            } else {
+                await redownload(row, message);
+            }
         } else {
             await fail(id, message);
         }

@@ -48,6 +48,7 @@ import OfflinePackRow from './OfflinePackRow.vue';
 import { offlineOnlyMode, setOfflineOnlyMode } from '../../stores/modules/offline-only.ts';
 import { packDownloads } from '../../stores/modules/offline-packs.ts';
 import { db } from '../../database.ts';
+import { setLowDataState } from '../../utils/low-data-state.ts';
 
 const pack = (tileset: string, label: string, group: string, bounds: Array<number>, size = 1_000_000) => ({
     tileset, label, group, available: true, size, updated: null, source_date: '2026-12-01', sha256: null,
@@ -288,5 +289,52 @@ describe('Basemaps/MenuOfflinePacks', () => {
             expect(wrapper.text()).toContain('Not active on Wi-Fi. It turns on by itself over mobile data or satellite.');
             expect(wrapper.text()).not.toContain('Active now');
         });
+    });
+});
+
+describe('Basemaps/MenuOfflinePacks with Data saver on', () => {
+    beforeEach(() => setLowDataState(true));
+    afterEach(() => setLowDataState(false));
+    async function tapDownload() {
+        const wrapper = await open();
+        await vi.waitFor(() => expect(wrapper.find('[title="Download North Island"]').exists()).toBe(true));
+        await wrapper.find('[title="Download North Island"]').trigger('click');
+        await flushPromises();
+        return wrapper;
+    }
+    it('says Data saver is on', async () => {
+        const wrapper = await open();
+        expect(wrapper.find('[data-testid="low-data-banner"]').text()).toContain('Data saver is on');
+    });
+    it('asks before a download, with its size, and starts nothing yet', async () => {
+        const wrapper = await tapDownload();
+        expect(wrapper.find('[data-testid="confirm-title"]').text()).toBe('Download 1.4 GB on a constrained link?');
+        expect(install).not.toHaveBeenCalled();
+    });
+    it('downloads on Wi-Fi only after Wait for Wi-Fi', async () => {
+        const wrapper = await tapDownload();
+        await wrapper.find('[data-testid="confirm-wifi"]').trigger('click');
+        expect(install).toHaveBeenCalledWith({ id: 49, name: 'LINZ Topographic Vector', type: 'vector' }, NORTH, { wifiOnly: true, basemaps: [49] });
+        expect(wrapper.find('[data-testid="confirm-title"]').exists()).toBe(false);
+    });
+    it('downloads over any link after Download now', async () => {
+        const wrapper = await tapDownload();
+        await wrapper.find('[data-testid="confirm-now"]').trigger('click');
+        expect(install).toHaveBeenCalledWith({ id: 49, name: 'LINZ Topographic Vector', type: 'vector' }, NORTH, { wifiOnly: false, basemaps: [49] });
+    });
+    it('starts nothing after Cancel', async () => {
+        const wrapper = await tapDownload();
+        await wrapper.find('button.btn-link').trigger('click');
+        expect(install).not.toHaveBeenCalled();
+        expect(wrapper.find('[data-testid="confirm-title"]').exists()).toBe(false);
+    });
+    it('goes back to starting a download straight away when Data saver turns off', async () => {
+        const wrapper = await open();
+        setLowDataState(false);
+        await flushPromises();
+        expect(wrapper.find('[data-testid="low-data-banner"]').exists()).toBe(false);
+        await vi.waitFor(() => expect(wrapper.find('[title="Download North Island"]').exists()).toBe(true));
+        await wrapper.find('[title="Download North Island"]').trigger('click');
+        expect(install).toHaveBeenCalledTimes(1);
     });
 });

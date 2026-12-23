@@ -23,7 +23,11 @@ import {
     SPRITE_CACHE_PROTOCOL,
     UNCACHED_SPRITE_HOSTS,
     timing,
+    deferredSpriteCount,
+    onDeferredSprites,
+    refreshDeferredSprites,
 } from './sprite-cache.ts';
+import { setLowDataState } from '../../utils/low-data-state.ts';
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const JSON_BODY = { 'icon-a': { x: 0, y: 0, width: 16, height: 16, pixelRatio: 1 } };
@@ -67,6 +71,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    setLowDataState(false);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
 });
@@ -250,6 +255,51 @@ describe('refresh', () => {
     });
 });
 
+describe('refresh while Data saver is on', () => {
+    const NEW_JSON = { 'icon-new': { x: 0, y: 0, width: 16, height: 16, pixelRatio: 1 } };
+    async function seed(ageMs: number): Promise<void> {
+        await db.sprite.put({ id: KEY, updated: Date.now() - ageMs, json: JSON_BODY, image: PNG.slice().buffer });
+    }
+    it('serves the stored sheet and holds the refresh back', async () => {
+        await seed(REFRESH_AFTER_MS + 60000);
+        setLowDataState(true);
+        const counts: number[] = [];
+        const stop = onDeferredSprites((count) => counts.push(count));
+        serve(LINZ, NEW_JSON);
+        const served = await viaMapLibre(`${LINZ}.json`);
+        await viaMapLibre(`${LINZ}.png`);
+        stop();
+        expect(served.data).toEqual(JSON_BODY);
+        expect(fetched).toHaveLength(0);
+        expect(deferredSpriteCount()).toBe(1);
+        expect(counts).toEqual([1]);
+    });
+    it('still fetches a sheet that was never stored, because the map cannot draw without it', async () => {
+        setLowDataState(true);
+        await viaMapLibre(`${LINZ}.json`);
+        expect(fetched.length).toBeGreaterThan(0);
+        expect(await db.sprite.get(KEY)).toBeDefined();
+    });
+    it('refreshes what was held back when asked, and clears the list', async () => {
+        await seed(REFRESH_AFTER_MS + 60000);
+        setLowDataState(true);
+        serve(LINZ, NEW_JSON);
+        await viaMapLibre(`${LINZ}.json`);
+        await refreshDeferredSprites();
+        expect((await db.sprite.get(KEY))?.json).toEqual(NEW_JSON);
+        expect(deferredSpriteCount()).toBe(0);
+    });
+    it('keeps a sheet on the list when its refresh fails', async () => {
+        await seed(REFRESH_AFTER_MS + 60000);
+        setLowDataState(true);
+        await viaMapLibre(`${LINZ}.json`);
+        routes = {};
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        await expect(refreshDeferredSprites()).rejects.toBeDefined();
+        expect(deferredSpriteCount()).toBe(1);
+        expect((await db.sprite.get(KEY))?.json).toEqual(JSON_BODY);
+    });
+});
 describe('idle timeout', () => {
     const encoder = new TextEncoder();
     const json = JSON.stringify(JSON_BODY);
