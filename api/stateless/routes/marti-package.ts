@@ -1,7 +1,7 @@
 import dns from 'node:dns/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { Busboy } from '@fastify/busboy';
+import readMultipart from '../lib/multipart.js';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import { Type, Static } from '@sinclair/typebox';
@@ -15,7 +15,9 @@ import Auth, { AuthUserAccess } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import ProfileOverlayControl from '../../common/control/profile-overlay.js';
 import MissionPackage, { resolveFeatures } from '../lib/mission-package.js';
-import activeChannels from '../../common/control/tak-channels.js';
+import { apiChannels, ensureWriteChannelNames } from '../../common/control/tak-channels.js';
+import type { Channel } from '../../common/control/tak-channels.js';
+import { ChannelDirection } from '../../common/enums.js';
 import { Basemap as BasemapParser } from '@tak-ps/node-cot';
 import { Content } from '@tak-ps/node-tak/lib/api/files';
 import { Package } from '@tak-ps/node-tak/lib/api/package';
@@ -27,15 +29,11 @@ import TAKServerControl, { profileUid } from '../../common/control/takserver.js'
 import MissionControl from '../lib/control/mission.js';
 import { canonicalUsername } from '../../common/models/Profile.js';
 
-async function activeChannelNames(api: TAKAPI): Promise<Set<string>> {
-    const groups = await api.Group.list({ useCache: true });
-    const activeBitpos = await activeChannels(api);
-
-    return new Set(
-        groups.data
-            .filter(group => activeBitpos.has(group.bitpos))
-            .map(group => group.name),
-    );
+/** Names of the active channels a list of channels can send to */
+function activeChannelNames(channels: Channel[]): Set<string> {
+    return new Set(channels
+        .filter(channel => channel.active && channel.direction !== ChannelDirection.OUT)
+        .map(channel => channel.name));
 }
 
 function packageMetadataTime(entry: Record<string, string>): number {
@@ -173,92 +171,55 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const contentType = req.headers['content-type'];
 
             if (contentType && contentType.startsWith('multipart/form-data')) {
-                const bb = new Busboy({
-                    headers: {
-                        'content-type': contentType,
-                    },
-                    limits: {
-                        files: 1,
-                    },
-                });
+                const packages = await readMultipart(req, { files: 1 }, async (file) => {
+                    const parsedName = path.parse(path.basename(file.name || 'package'));
+                    const safeName = parsedName.base || 'package';
+                    const input = await stream2buffer(file.body);
 
-                let singleFile: Promise<DataPackage> | undefined = undefined;
-                let handled = false;
-                let uploadError: Error | undefined;
+                    if (!input.length) {
+                        throw new Err(400, null, 'No File Provided');
+                    }
 
-                function respond(err: unknown) {
-                    if (handled || res.headersSent) return;
-                    handled = true;
-
-                    req.unpipe(bb);
-                    req.resume();
-
-                    Err.respond(err, res);
-                }
-
-                bb.on('file', (fieldname, file, filename) => {
-                    singleFile = (async () => {
-                        const parsedName = path.parse(path.basename(filename || 'package'));
-                        const safeName = parsedName.base || 'package';
-                        const input = await stream2buffer(file);
-
-                        if (!input.length) {
-                            throw new Err(400, null, 'No File Provided');
-                        }
-
-                        try {
-                            return await DataPackage.parse(input, {
-                                name: safeName,
-                            });
-                        } catch (err) {
-                            console.error('ok - treating as unique file (not a DataPackage)', err);
-
-                            const pkg = new DataPackage(id, id);
-
-                            pkg.settings.name = req.query.name || safeName;
-                            await pkg.addFile(input, {
-                                name: safeName,
-                            });
-
-                            return pkg;
-                        }
-                    })();
-                }).on('error', (err) => {
-                    uploadError = err instanceof Error ? err : new Error(String(err));
-                    respond(uploadError);
-                }).on('finish', async () => {
                     try {
-                        if (handled) return;
-                        if (uploadError) throw uploadError;
-                        if (!singleFile) throw new Err(400, null, 'No File Provided');
+                        return await DataPackage.parse(input, {
+                            name: safeName,
+                        });
+                    } catch (err) {
+                        console.error('ok - treating as unique file (not a DataPackage)', err);
 
-                        const pkg = await singleFile;
-                        const out = await pkg.finalize();
+                        const pkg = new DataPackage(id, id);
 
-                        const hash = await DataPackage.hash(out);
-
-                        await api.Files.uploadPackage({
-                            name: pkg.settings.name,
-                            creatorUid, hash,
-                            keywords, groups,
-                        }, fs.createReadStream(out));
-
-                        await pkg.destroy();
-
-                        const pkgres = await api.Package.list({
-                            uid: hash,
+                        pkg.settings.name = req.query.name || safeName;
+                        await pkg.addFile(input, {
+                            name: safeName,
                         });
 
-                        if (!pkgres.results.length) throw new Err(404, null, 'Package not found');
-
-                        handled = true;
-                        res.json(pkgres.results[0]);
-                    } catch (err) {
-                        respond(err);
+                        return pkg;
                     }
                 });
 
-                req.pipe(bb);
+                if (!packages.length) throw new Err(400, null, 'No File Provided');
+
+                const pkg = packages[0];
+                const out = await pkg.finalize();
+
+                const hash = await DataPackage.hash(out);
+
+                await api.Files.uploadPackage({
+                    name: pkg.settings.name,
+                    creatorUid, hash,
+                    keywords, groups,
+                }, fs.createReadStream(out));
+
+                await pkg.destroy();
+
+                const pkgres = await api.Package.list({
+                    uid: hash,
+                });
+
+                if (!pkgres.results.length) throw new Err(404, null, 'Package not found');
+
+                res.json(pkgres.results[0]);
             } else {
                 throw new Err(400, null, 'Unsupported Content-Type');
             }
@@ -656,10 +617,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 const profile = await authenticatedProfile(config, user.email);
                 const userApi = await takserver.withAuth(profile.auth);
 
-                const [userChannels, packageChannels] = await Promise.all([
-                    activeChannelNames(userApi),
+                const [channels, packageChannels] = await Promise.all([
+                    apiChannels(userApi),
                     packageChannelNames(userApi, latest),
                 ]);
+
+                const userChannels = activeChannelNames(channels);
 
                 const hasChannelAccess = Array.from(packageChannels).some((channel) => {
                     return userChannels.has(channel);
@@ -667,6 +630,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 if (!hasChannelAccess) {
                     throw new Err(403, null, 'Insufficient Access to update Package');
+                }
+
+                const added = (req.body.channels || []).filter(channel => !packageChannels.has(channel));
+
+                if (added.length) {
+                    ensureWriteChannelNames(channels, added, 'you are');
                 }
             }
 
