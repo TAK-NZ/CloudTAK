@@ -31,14 +31,15 @@ why — see each patch file's actual diff for the current behavior, and
    - ALB JWT header parsing/ES256 verification (`oidcParser()`) removed — no longer needed now that CloudTAK's own API performs the Authorization Code exchange directly
 
 2. `api/stateless/routes/login.ts`, `api/stateless/lib/oidc.ts`
-   - `GET /api/login/oidc` — redirects to the IdP's authorization endpoint
+   - `GET /api/login/oidc?challenge=` — redirects to the IdP's authorization endpoint, with a PKCE challenge
    - `GET /api/login/oidc/callback` — exchanges the code, fetches userinfo, identifies the user by the
-     `preferred_username` claim (falling back to `email`, lowercased, if `preferred_username` is absent
-     — this lets users without an email attribute in Authentik log in), syncs roles from the `groups`
-     claim, enrolls a TAK client cert (see `AuthentikProvider.enrollUserCertificate()`), syncs Authentik
-     attributes, and hands the session to the frontend via a `/login#sso=<base64url payload>` URL
-     fragment (not a query string, to keep the session token out of server access logs and browser
-     history)
+     `preferred_username` claim (falling back to `email` if `preferred_username` is absent, lowercase —
+     this lets users without an email attribute in Authentik log in), checks the `sub` bound to the Profile,
+     syncs roles from the `groups` claim, enrolls a TAK client cert (see
+     `AuthentikProvider.enrollUserCertificate()`), syncs Authentik attributes, and returns the client that
+     began the login to it with a short-lived code (`/login?code=`, or `nz.tak.app://login?code=`)
+   - `POST /api/login/oidc/exchange` — `{ code, verifier }` for the session; the session is never in a URL
+   - The `oidc::*` settings come from `CLOUDTAK_Config_oidc_*` variables (see `docs/OIDC_AUTHENTICATION.md`)
    - `OIDC_FORCED` system-admin bypass: blocks non-admin users from `POST /api/login` with a 403 when SSO is enforced; system admins can still log in locally via `/login?local=true`
 
 3. `api/stateless/routes/server.ts`
@@ -50,10 +51,9 @@ why — see each patch file's actual diff for the current behavior, and
 
 ### Frontend
 
-5. `app/src/components/Login.vue`
-   - "Login with SSO" button, redirects to `/api/login/oidc`
-   - `consumeSSOLogin()` parses the session out of the `/login#sso=<payload>` URL fragment set by the callback route above (previously a `?token=` query param)
-   - `OIDC_FORCED` handling: auto-redirects to SSO unless `?local=true` is present; dynamic loading message during the redirect/completion window to avoid a login-form flash
+5. `app/src/components/util/LoginBox.vue`, `app/src/utils/sso.ts`
+   - "Sign in with SSO" button; the code the callback returns with is exchanged by `completeSSO()`
+   - Enforced SSO: goes straight to the IdP unless `?local=true`, `sso_error` or `signed_out` is present, or a login of this device is still open; loading message during the redirect/completion window to avoid a login-form flash
 
 6. `app/src/App.vue`, `app/src/stores/app.ts`
    - Updates logout function to redirect to `/api/logout`
@@ -104,15 +104,12 @@ The OIDC implementation requires these npm packages (should already be in packag
 - `@tabler/icons-vue` - Icon library (IconKey)
 
 ## Environment Variables
-
-After applying patches, ensure these environment variables are set (handled by CDK — see `cdk/lib/constructs/cloudtak-api.ts`):
-
-- `OIDC_ENABLED="true"` - Enable OIDC feature
-- `OIDC_FORCED="true"` - Enforce SSO login (blocks non-admin local login)
-- `OIDC_DISCOVERY_URL="https://account.test.tak.nz/application/o/cloudtak/.well-known/openid-configuration"` - OIDC discovery document URL
-- `OIDC_CLIENT_ID="..."` - OIDC client ID
-- `OIDC_CLIENT_SECRET` - resolved from Secrets Manager by the ECS execution role, not passed as plaintext
-- `OIDC_SCOPES="openid profile email groups"` - requested scopes
+These are set by CDK — see `cdk/lib/constructs/cloudtak-api.ts` and the table in `docs/OIDC_AUTHENTICATION.md`:
+- `CLOUDTAK_Config_oidc_enabled`, `_enforced`, `_discovery`, `_client`, `_scopes` - written to the `oidc::*` settings when the API starts
+- `OIDC_ENABLED="true"` - Enable the parts that read the environment (roles, local-only accounts)
+- `OIDC_FORCED="true"` - Only read by `GET /api/server/oidc`, for app builds before v14.20.0
+- `OIDC_CLIENT_ID="..."` - OIDC client ID, for the certificate enrolment
+- `OIDC_CLIENT_SECRET` - resolved from Secrets Manager by the ECS execution role, not passed as plaintext, and not written to the settings table
 - `AUTHENTIK_URL="https://account.test.tak.nz"` - Authentik instance URL
 - `AUTHENTIK_API_TOKEN_SECRET_ARN="arn:aws:..."` - Secret ARN for Authentik API token
 

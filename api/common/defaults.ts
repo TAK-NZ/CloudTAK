@@ -56,7 +56,12 @@ export const FullConfigDefaults: Partial<Static<typeof FullConfig>> = {
     'login::background::enabled': false,
     'login::background::color': '#03384f',
     'login::brand::logo': `data:image/svg+xml;base64,${fs.readFileSync(new URL('../branding/CloudTAKLogoText.svg', import.meta.url)).toString('base64')}`,
-    // TAK-NZ: no `oidc::*` settings - SSO is env-driven (see common/auth.ts isOidcEnabled)
+    // TAK-NZ: CDK writes these on every start (CLOUDTAK_Config_oidc_*), see docs/OIDC_AUTHENTICATION.md
+    'oidc::enabled': false,
+    'oidc::enforced': false,
+    'oidc::name': '',
+    'oidc::discovery': '',
+    'oidc::logo': '',
     'passkey::enabled': true,
     'login::token::expiry': 192,
     'login::refresh::expiry': 720,
@@ -77,6 +82,11 @@ export const PublicConfigKeys: (keyof Static<typeof FullConfig>)[] = [
     'login::background::enabled',
     'login::background::color',
     'login::logo',
+    'oidc::enabled',
+    'oidc::enforced',
+    'oidc::name',
+    'oidc::discovery',
+    'oidc::logo',
     'passkey::enabled',
 ];
 

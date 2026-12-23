@@ -23,7 +23,7 @@
             {{ renewing ? 'Renew your certificate' : 'Login to your account' }}
         </h2>
         <TablerInlineAlert
-            v-if='ssoError && !loading && !renewing'
+            v-if='ssoError && !loading'
             class='mb-3'
             title='SSO Login Failed'
             :description='ssoError'
@@ -44,9 +44,7 @@
             <TablerInlineAlert
                 class='mb-3'
                 :title='expired ? "Certificate No Longer Valid" : "Certificate Expiring Soon"'
-                :description='expired
-                    ? "Your TAK certificate has expired or been revoked. Enter your password to issue a new one."
-                    : "Your TAK certificate is expiring soon. Enter your password to renew it."'
+                :description='renewalPrompt'
                 :severity='expired ? "danger" : "warning"'
             />
             <div
@@ -60,24 +58,35 @@
                 />
                 <span class='text-truncate'>{{ storedUsername }}</span>
             </div>
-            <TablerInput
-                v-model='body.password'
-                icon='lock'
-                type='password'
-                label='Password'
-                placeholder='Your password'
-                autocomplete='current-password'
-                @keyup.enter='renewCertificate'
-            />
-            <TablerInlineAlert
-                v-if='renewError'
-                class='mt-3'
-                title='Renewal Failed'
-                :description='renewError'
-                severity='danger'
-            />
+            <template v-if='!ssoRenewal'>
+                <TablerInput
+                    v-model='body.password'
+                    icon='lock'
+                    type='password'
+                    label='Password'
+                    placeholder='Your password'
+                    autocomplete='current-password'
+                    @keyup.enter='renewCertificate'
+                />
+                <TablerInlineAlert
+                    v-if='renewError'
+                    class='mt-3'
+                    title='Renewal Failed'
+                    :description='renewError'
+                    severity='danger'
+                />
+            </template>
             <div class='form-footer d-flex gap-2'>
                 <button
+                    v-if='ssoRenewal'
+                    type='button'
+                    class='btn btn-primary flex-fill'
+                    @click='signInWithSSO'
+                >
+                    Renew with {{ loginConfig.oidc.name || 'SSO' }}
+                </button>
+                <button
+                    v-else
                     type='button'
                     class='btn btn-primary flex-fill'
                     :disabled='!body.password'
@@ -103,7 +112,7 @@
                 </button>
             </div>
         </template>
-        <template v-else-if='albOidcEnabled && albOidcForced && !route.query.local'>
+        <template v-else-if='ssoOnly'>
             <div class='text-center text-muted py-3'>
                 <div class='mb-2'>
                     <IconLock
@@ -182,29 +191,42 @@
                 </button>
             </div>
         </template>
-        <template v-if='albOidcEnabled && !loading && !renewing'>
+        <template v-if='loginConfig.oidc.enabled && !renewing && !loading && ssoAvailable'>
             <div
-                v-if='!albOidcForced || route.query.local'
+                v-if='!ssoOnly'
                 class='my-3 d-flex align-items-center'
             >
                 <hr class='flex-grow-1 m-0'>
                 <span class='mx-2 text-muted small'>or</span>
                 <hr class='flex-grow-1 m-0'>
             </div>
+            <TablerInlineAlert
+                v-if='!loginConfig.oidc.discovery'
+                class='mb-2'
+                title='OIDC Misconfigured'
+                description='The administrator has not configured OIDC correctly. Please contact your system administrator.'
+                severity='warning'
+            />
             <button
+                v-else
                 type='button'
-                class='btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2'
-                @click='loginWithSSO'
+                class='btn btn-secondary w-100 d-flex align-items-center justify-content-center gap-2'
+                @click='signInWithSSO'
             >
-                <IconKey
-                    :size='20'
-                    stroke='1.5'
-                />
-                Login with SSO
+                <img
+                    v-if='loginConfig.oidc.logo'
+                    :src='loginConfig.oidc.logo'
+                    style='height: 20px; width: 20px; object-fit: contain;'
+                    alt=''
+                >
+                Sign in with {{ loginConfig.oidc.name || 'SSO' }}
             </button>
         </template>
-        <template v-if='loginConfig.passkey.enabled && !renewing && !loading && !albOidcEnabled && !isBundledPlatform()'>
-            <div class='my-3 d-flex align-items-center'>
+        <template v-if='loginConfig.passkey.enabled && !renewing && !loading && !loginConfig.oidc.enabled && !isBundledPlatform()'>
+            <div
+                v-if='!ssoOnly'
+                class='my-3 d-flex align-items-center'
+            >
                 <hr class='flex-grow-1 m-0'>
                 <span class='mx-2 text-muted small'>or</span>
                 <hr class='flex-grow-1 m-0'>
@@ -227,20 +249,21 @@
 <script setup lang='ts'>
 /**
  * Sign in form - rendered by the login page, and with `renew` by the modal that
- * collects the password of a signed in user to replace their TAK certificate
+ * has a signed in user replace their TAK certificate, by password or by signing
+ * in to the Identity Provider again
  */
 import type { Login_Create, Login_CreateRes } from '../../types.ts'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { IconLock, IconFingerprint, IconUser, IconKey } from '@tabler/icons-vue';
+import { IconLock, IconFingerprint, IconUser } from '@tabler/icons-vue';
 import { startAuthentication, WebAuthnAbortService } from '@simplewebauthn/browser';
 import type { PublicKeyCredentialRequestOptionsJSON, AuthenticationResponseJSON } from '@simplewebauthn/browser';
-import { useRoute, useRouter } from 'vue-router';
 import { isBundledPlatform, isNativePlatform } from '../../utils/capacitor.ts';
 import { loginConfig, loadLoginConfig } from '../../utils/login-config.ts';
-import { server, stdurl } from '../../std.ts';
-import { startNativeSSO, completeNativeSSO, cancelNativeSSO, closeSSOBrowser, listenForSSOCallback } from '../../utils/native-sso.ts';
-import type { SSOCallback } from '../../utils/native-sso.ts';
+import { supportsNativeSSO, startSSO, completeSSO, ssoCallback, onAppSSOCallback, hasPendingSSO } from '../../utils/sso.ts';
+import type { SSOCallback } from '../../utils/sso.ts';
+import { server } from '../../std.ts';
 import { useAppStore } from '../../stores/app.ts';
+import { useRoute, useRouter } from 'vue-router';
 import {
     TablerLoading,
     TablerInput,
@@ -252,22 +275,16 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    (e: 'done'): void;
+    (e: 'done', redirect?: string): void;
 }>();
 
 const route = useRoute();
 const router = useRouter();
+
 const appStore = useAppStore();
 
 const loading = ref(false);
 const loadingMessage = ref('Logging in');
-// TAK-NZ: SSO is driven by GET /api/server/oidc (env-var/CDK-driven), not by `oidc::*` config keys
-const albOidcEnabled = ref(false);
-const albOidcForced = ref(false);
-// Populated from `?sso_error=` on mount - the backend redirects here with this
-// set whenever an SSO login fails, or is rejected for an account restricted to
-// local login.
-const ssoError = ref<string | null>(null);
 // The reason the last username and password login was rejected, shown above the form
 const loginError = ref<string | null>(null);
 const storedUsername = ref<string | null>(null);
@@ -283,46 +300,45 @@ const renewError = ref<string | undefined>();
 const renewing = computed(() => props.renew || passkeyRenewal.value);
 const expired = computed(() => appStore.certificate.expired);
 
+const ssoError = ref<string | null>(null);
+
+// The app signs in through the system browser, which older native builds cannot return from
+const nativeSSO = ref(false);
+const ssoAvailable = computed(() => !isBundledPlatform() || nativeSSO.value);
+
+const ssoOnly = computed(() => {
+    return loginConfig.oidc.enabled && loginConfig.oidc.enforced && route.query.local !== 'true' && ssoAvailable.value;
+});
+
+// A user who signed in through the Identity Provider may have no password to renew with
+const ssoSession = ref(false);
+const ssoRenewal = computed(() => ssoSession.value && loginConfig.oidc.enabled && ssoAvailable.value);
+
+const renewalPrompt = computed(() => {
+    const action = ssoRenewal.value ? 'Sign in again' : 'Enter your password';
+
+    return expired.value
+        ? `Your TAK certificate has expired or been revoked. ${action} to issue a new one.`
+        : `Your TAK certificate is expiring soon. ${action} to renew it.`;
+});
+
+let stopAppSSO: (() => void) | undefined;
 let passkeyStarted = false;
 
-// Set once GET /api/server/oidc has answered - conditional passkey autofill is
-// deliberately held back until then so it stays suppressed while SSO is active.
-const oidcStatusKnown = ref(false);
-
-watch(() => loginConfig.loaded && loginConfig.passkey.enabled && oidcStatusKnown.value && !albOidcEnabled.value, (enabled) => {
+// TAK-NZ: no passkey autofill while SSO is on - the Identity Provider owns the sign in
+watch(() => loginConfig.loaded && loginConfig.passkey.enabled && !loginConfig.oidc.enabled, (enabled) => {
     if (!enabled || passkeyStarted || renewing.value || isBundledPlatform()) return;
     passkeyStarted = true;
     void startConditionalPasskey();
 }, { immediate: true });
 
-// Removes the native SSO callback listener (see handleSSOCallback)
-let removeSSOListener: (() => void) | undefined;
-
 onMounted(async () => {
     void loadLoginConfig();
 
-    // The native app finishes an SSO login in the system browser and is reopened
-    // through its URL scheme, so listen before anything below can return early
-    if (!props.renew && isNativePlatform()) {
-        try {
-            removeSSOListener = await listenForSSOCallback((callback) => { void handleSSOCallback(callback); });
-        } catch (err) {
-            console.error('Failed to listen for the SSO callback', err);
-        }
-    }
+    ssoSession.value = await appStore.getSSO();
 
-    // Detect an existing (un-cleared) session left behind by a previous login.
-    // This MUST run before any of the login-consuming branches below (OIDC
-    // fragment, query-string token) - those branches call applySession(),
-    // which compares the newly-authenticated user against storedUsername to
-    // decide whether to wipe locally cached data from a different user. If
-    // this check ran after those branches, a browser previously used for one
-    // account could silently inherit that account's cached profile/WebSocket
-    // state when a different user logs in via SSO. The database is
-    // intentionally NOT deleted here - it is only cleared on an explicit
-    // sign-out or when a different user logs in via
-    // applySession()/destroySession(). This avoids a costly resync when a
-    // token simply expires.
+    // The database is intentionally kept until an explicit sign-out or a
+    // different user logs in, avoiding a costly resync on token expiry.
     try {
         const existing = await appStore.getUsername();
         if (existing) {
@@ -333,116 +349,94 @@ onMounted(async () => {
         console.error('Failed to read existing session', err);
     }
 
-    // The certificate renewal modal only needs the password of the signed in user
-    if (props.renew) return;
+    nativeSSO.value = await supportsNativeSSO();
 
-    // Surface an SSO failure the backend redirected back with, instead of
-    // discarding it. Read before the forced-SSO auto-redirect check below,
-    // which also checks for it directly to decide whether to redirect again.
-    if (typeof route.query.sso_error === 'string' && route.query.sso_error) {
-        ssoError.value = route.query.sso_error;
+    // The app is returned to by its URL scheme wherever it is, the web app on its login page
+    let returning = false;
+
+    if (nativeSSO.value) {
+        stopAppSSO = await onAppSSOCallback((callback) => void finishSSO(callback));
+    } else if (!props.renew) {
+        const callback = ssoCallback(route.query);
+
+        if (callback) {
+            returning = true;
+
+            const query = { ...route.query };
+            delete query.code;
+            delete query.sso_error;
+            void router.replace({ query });
+
+            await finishSSO(callback);
+        }
     }
 
-    // Handle SSO login completion. The backend hands the session back via a
-    // URL Fragment (/login#sso=<base64url payload>) rather than a query
-    // string, so it is never sent to the server or written to access logs.
-    // Parse and clear the fragment immediately so it isn't left sitting in
-    // the address bar or browser history.
-    if (window.location.hash.startsWith('#sso=')) {
+    // TAK-NZ: when SSO is enforced the form has nothing to offer, so go straight to the Identity Provider - unless
+    // - the login page was reached with `local=true` (System Administrators and the break-glass account)
+    // - it was reached with an `sso_error`, which would otherwise loop straight back with no visible error
+    // - it was reached after signing out, where the IdP session was just ended
+    // - the app started a login that has not come back yet
+    if (props.renew || returning) return;
+
+    await loadLoginConfig();
+
+    if (ssoOnly.value && !route.query.sso_error && !route.query.signed_out && !await hasPendingSSO()) {
         loading.value = true;
-        loadingMessage.value = 'Completing login...';
-        const payloadRaw = window.location.hash.slice('#sso='.length);
+        loadingMessage.value = 'Redirecting to SSO...';
 
-        // Clear the fragment from the URL without triggering a navigation/reload.
-        history.replaceState(null, '', window.location.pathname + window.location.search);
+        await signInWithSSO();
 
-        try {
-            const padded = payloadRaw + '='.repeat((4 - payloadRaw.length % 4) % 4);
-            const json = atob(padded.replace(/-/g, '+').replace(/_/g, '/'));
-            const payload = JSON.parse(json) as {
-                token: string;
-                refresh: string;
-                email: string;
-                session: string;
-                redirect?: string;
-            };
-
-            await applySession({ token: payload.token, refresh: payload.refresh, email: payload.email, session: payload.session });
-            if (!await settleSession()) return;
-            const redirectPath = payload.redirect && payload.redirect.startsWith('/') ? payload.redirect : '/';
-            await router.replace(redirectPath);
-        } catch (err) {
-            loading.value = false;
-            console.error('Failed to parse SSO login payload', err);
-            // Fall through to normal login form
-        }
-        return;
+        // The web page is navigated away from, the app stays on screen behind the system browser
+        if (isNativePlatform() || ssoError.value) loading.value = false;
     }
-
-    // Handle token passed back from ALB OIDC redirect (/api/login/oidc → /login?token=xxx)
-    if (route.query.token) {
-        loading.value = true;
-        loadingMessage.value = 'Completing login...';
-        const token = String(route.query.token);
-        const redirectPath = route.query.redirect ? String(route.query.redirect) : '/';
-
-        // Decode the JWT minimally to extract email and session for persistence
-        try {
-            const parts = token.split('.');
-            if (parts.length === 3) {
-                const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-                if (payload.email && payload.s) {
-                    await appStore.persistSession({ token, username: payload.email, session: payload.s });
-                } else {
-                    localStorage.token = token;
-                }
-            } else {
-                localStorage.token = token;
-            }
-        } catch {
-            localStorage.token = token;
-        }
-
-        if (!await settleSession()) return;
-        await router.replace(redirectPath.startsWith('/') ? redirectPath : '/');
-        return;
-    }
-
-    // Check in-app OIDC status (env-var/CDK-driven, see GET /api/server/oidc).
-    try {
-        const oidcRes = await fetch(stdurl('/api/server/oidc'));
-        if (oidcRes.ok) {
-            const oidcStatus = await oidcRes.json() as { oidc_enabled: boolean; oidc_forced?: boolean };
-            albOidcEnabled.value = oidcStatus.oidc_enabled;
-            albOidcForced.value = oidcStatus.oidc_forced || false;
-
-            // If SSO is forced and no explicit local-login override, redirect immediately
-            // `sso_error` also suppresses the auto-redirect, not just `local` -
-            // a backend redirect that forgot to set `local=true` alongside
-            // `sso_error` (or a future one that does the same) would otherwise
-            // send the browser straight back to SSO with no visible error and
-            // no way out. See ssoError above for how the message is shown.
-            // `signed_out` is set by the native app after logout, where the
-            // IdP session was just ended and a redirect would loop back to it
-            if (albOidcForced.value && !route.query.local && !route.query.sso_error && !route.query.signed_out) {
-                loading.value = true;
-                loadingMessage.value = 'Redirecting to SSO...';
-                void loginWithSSO();
-                return;
-            }
-        }
-    } catch (err) {
-        console.error('Failed to check ALB OIDC status:', err);
-    }
-
-    // Only start conditional passkey autofill when SSO is not active
-    oidcStatusKnown.value = true;
 });
 
 onUnmounted(() => {
-    removeSSOListener?.();
+    stopAppSSO?.();
     if (!props.renew) WebAuthnAbortService.cancelCeremony();
 });
+
+async function signInWithSSO(): Promise<void> {
+    ssoError.value = null;
+
+    try {
+        // A renewal returns to where the user was, a login to where they were headed
+        const redirect = props.renew ? route.fullPath : route.query.redirect;
+
+        await startSSO(typeof redirect === 'string' ? redirect : undefined);
+    } catch (err) {
+        ssoError.value = err instanceof Error ? err.message : String(err);
+    }
+}
+
+async function finishSSO(callback: SSOCallback): Promise<void> {
+    if ('error' in callback) {
+        ssoError.value = callback.error;
+        return;
+    }
+
+    ssoError.value = null;
+    loading.value = true;
+
+    try {
+        const { login, redirect } = await completeSSO(callback.code);
+
+        if (!props.renew) {
+            await applySession(login, true);
+        } else if (login.email === storedUsername.value) {
+            await appStore.adoptSession(login);
+        } else {
+            throw new Error(`Sign in as ${storedUsername.value} to renew this certificate`);
+        }
+
+        emit('done', redirect);
+    } catch (err) {
+        ssoError.value = err instanceof Error ? err.message : String(err);
+    } finally {
+        // The login page keeps loading until it is navigated away from
+        if (props.renew || ssoError.value) loading.value = false;
+    }
+}
 
 // Clear the stored session and wipe the local database ("Not Me" button).
 async function notMe(): Promise<void> {
@@ -459,95 +453,18 @@ async function notMe(): Promise<void> {
 
 // Persist a successful login, wiping the database first if a different user
 // than the one cached locally is authenticating.
-async function applySession(login: Pick<Login_CreateRes, 'token' | 'refresh' | 'email' | 'session'> & Partial<Login_CreateRes>): Promise<void> {
-    if (storedUsername.value && storedUsername.value !== login.email) {
+async function applySession(login: Login_CreateRes, sso = false): Promise<void> {
+    const previous = await appStore.getUsername();
+
+    if (previous && previous !== login.email) {
         await appStore.destroySession();
     }
 
     await appStore.persistSession({ token: login.token, refresh: login.refresh, username: login.email, session: login.session });
+    await appStore.setSSO(sso);
     appStore.setCertificateStatus(login);
     storedUsername.value = login.email;
-}
-
-// Bring appStore's auth state in sync with the session we just persisted,
-// *before* navigating away from /login.
-//
-// This used to be `emit('login')`, which App.vue routed to
-// `appStore.refreshLogin()` - an async action whose promise the emit dropped.
-// refreshLogin() flips `appStore.loading` to true synchronously and back to
-// false only once it has read and decoded the token, so it raced the
-// navigation that immediately followed. App.vue gates <router-view> on
-// `appStore.loading && !route.path.includes('login')`, so whenever the route
-// reached '/' while that flag was still set, the just-mounted Map.vue was torn
-// down and remounted a tick later - running mapStore.destroy() and
-// mapStore.init() concurrently against the same singleton store.
-//
-// Awaiting the refresh makes the ordering deterministic: auth state is settled
-// while we are still on /login (where App.vue's gate is exempt, so there is no
-// flicker), and the route only changes afterwards. Map.vue mounts once.
-//
-// Returns false when the session could not be verified - refreshLogin() has
-// already cleared it and routed back to /login in that case, so the caller
-// must not navigate on top of that.
-async function settleSession(): Promise<boolean> {
-    await appStore.refreshLogin();
-    return appStore.user;
-}
-
-async function loginWithSSO(): Promise<void> {
-    const redirect = String(route.query.redirect || '/');
-
-    if (isNativePlatform()) {
-        // The bundled app cannot take part in the web redirect flow - see utils/native-sso.ts
-        ssoError.value = null;
-        loading.value = true;
-        loadingMessage.value = 'Opening SSO login...';
-
-        try {
-            await startNativeSSO(redirect);
-        } catch (err) {
-            ssoError.value = err instanceof Error ? err.message : 'Unable to start SSO login';
-        }
-
-        // The browser is on screen now. Show the login form again behind it, so
-        // that closing the browser without finishing leaves a usable page
-        loading.value = false;
-        return;
-    }
-
-    window.location.href = `/api/login/oidc?redirect=${encodeURIComponent(redirect)}`;
-}
-
-// Native app: the system browser returned to us through the URL scheme
-async function handleSSOCallback(callback: SSOCallback): Promise<void> {
-    await closeSSOBrowser();
-
-    if ('error' in callback) {
-        await cancelNativeSSO();
-        loading.value = false;
-        ssoError.value = callback.error;
-        return;
-    }
-
-    loading.value = true;
-    loadingMessage.value = 'Completing login...';
-
-    try {
-        const result = await completeNativeSSO(callback.code);
-
-        if (!result) {
-            // Nothing pending: a repeated delivery of a login that already finished
-            loading.value = false;
-            return;
-        }
-
-        await applySession(result.login);
-        if (!await settleSession()) return;
-        await router.replace(result.redirect.startsWith('/') ? result.redirect : '/');
-    } catch (err) {
-        loading.value = false;
-        ssoError.value = err instanceof Error ? err.message : 'SSO login failed';
-    }
+    ssoSession.value = sso;
 }
 
 async function createLogin() {
@@ -569,10 +486,10 @@ async function createLogin() {
     } catch (err) {
         loading.value = false;
 
-        // When OIDC is forced and the backend rejects a non-admin local login,
-        // redirect to SSO instead of bubbling up a confusing error.
-        if (albOidcForced.value && err instanceof Error && err.message.includes('restricted')) {
-            void loginWithSSO();
+        // When SSO is enforced and the backend rejects a non-admin local login,
+        // go to SSO instead of showing a confusing error.
+        if (loginConfig.oidc.enforced && err instanceof Error && err.message.includes('restricted')) {
+            void signInWithSSO();
         } else {
             loginError.value = err instanceof Error ? err.message : String(err);
         }

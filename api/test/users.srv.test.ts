@@ -194,6 +194,7 @@ test('PATCH: api/user/admin@example.com', async () => {
             geometry_point_icon: '',
             disabled: false,
             system_admin: true,
+            oidc_sub: null,
             agency_admin: [],
         });
     } catch (err) {
@@ -266,6 +267,7 @@ test('GET: api/user/admin@example.com', async () => {
             geometry_point_icon: '',
             disabled: false,
             system_admin: true,
+            oidc_sub: null,
             agency_admin: [],
         });
     } catch (err) {

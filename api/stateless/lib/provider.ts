@@ -93,11 +93,18 @@ export default class AuthProvider {
             throw err;
         }
     }
-    async login(username: string, password: string): Promise<string> {
+    /**
+     * Check a password with the TAK Server - nothing is created or changed
+     */
+    async authenticate(username: string, password: string): Promise<{ api: TAKAPI; username: string }> {
         const { api, auth } = await this.connect(username, password);
-
-        const contents = api.OAuth.parse(auth.jwt);
-        const canonical = canonicalUsername(contents.sub);
+        return {
+            api,
+            username: canonicalUsername(api.OAuth.parse(auth.jwt).sub),
+        };
+    }
+    async login(username: string, password: string): Promise<string> {
+        const { api, username: canonical } = await this.authenticate(username, password);
 
         let profile;
         try {

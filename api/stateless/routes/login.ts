@@ -1,114 +1,42 @@
-import jwt from 'jsonwebtoken';
 import Err from '@openaddresses/batch-error';
-import Auth, { AuthUserAccess, isOidcEnabled, isOidcForced, isLocalOnlyAccount } from '../../common/auth.js';
-// `Config` (the base) is what oidcConfig() needs - it only reads API_URL, so it
-// stays usable from either server half. The router itself gets ConfigStateless.
-import type Config from '../../common/config.js';
+import Auth, { AuthUserAccess } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import Schema from '@openaddresses/batch-schema';
 import { Type } from '@sinclair/typebox';
 import Provider from '../lib/provider.js';
-import ProfileControl from '../lib/control/profile.js';
-import { X509Certificate, createHash, randomBytes, timingSafeEqual } from 'crypto';
 import TAKServerControl from '../../common/control/takserver.js';
-import { discovery, authorizationUrl, exchangeCode, userinfo, rolesFromGroups, cookieValue, nonceMatches, OIDC_COOKIE, OIDC_COOKIE_PATH, OIDC_STATE_MS } from '../lib/oidc.js';
-import type { OIDCConfig } from '../lib/oidc.js';
 import { sql } from 'drizzle-orm';
-import { LoginResponse, CertificateStatusResponse, certificateStatus, issueSession, refreshSession } from '../lib/user/session.js';
+import UserControl from '../lib/control/user.js';
+import OIDCControl, { OIDC_COOKIE, OIDC_COOKIE_PATH, OIDC_STATE_MS } from '../lib/control/oidc.js';
+import {
+    discovery,
+    authorizationUrl,
+    exchangeCode,
+    endSessionUrl,
+    userinfo,
+    identityFromClaims,
+    rolesFromGroups,
+    cookieValue,
+    errorMessage,
+    returnToClient,
+} from '../lib/oidc.js';
+import {
+    LoginResponse,
+    CertificateStatusResponse,
+    certificateStatus,
+    issueSession,
+    recordLogin,
+    refreshSession,
+} from '../lib/user/session.js';
 
-/** Returns true when the cert PEM is missing, unparseable, or expires within 7 days. */
-function certNeedsRenewal(certPem: string | undefined): boolean {
-    if (!certPem) return true;
-    try {
-        const cert = new X509Certificate(certPem);
-        const expiresAt = new Date(cert.validTo);
-        if (Number.isNaN(expiresAt.getTime())) return true;
-        return expiresAt.getTime() < Date.now() + 7 * 24 * 60 * 60 * 1000;
-    } catch {
-        return true;
-    }
-}
+const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 
-/**
- * TAK-NZ: native app SSO handoff.
- *
- * The mobile app cannot finish an SSO login inside its own WebView (the bundled
- * app and the server are different origins), so it runs the flow in the system
- * browser and gets control back through a custom URL scheme. Any app can claim
- * a custom scheme, so the URL it receives carries only a short-lived `code`,
- * never a session. The code is redeemed at POST /login/oidc/exchange together
- * with the PKCE-style `verifier` that only the app that began the login holds
- * (the browser only ever sees its SHA-256 `app_challenge`).
- */
-const APP_CHALLENGE_PATTERN = '^[A-Za-z0-9_-]{43}$';
-
-function appScheme(): string {
-    return process.env.MOBILE_APP_SCHEME || 'nz.tak.app';
-}
-
-function escapeHtml(value: string): string {
-    return value
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
-
-/**
- * Hand control back to the mobile app. A page with a meta refresh and a visible
- * link is used instead of a bare 302 because browsers differ in whether they
- * follow a redirect to a custom scheme without a user gesture.
- */
-function redirectToApp(res: { status: (code: number) => unknown; type: (type: string) => unknown; send: (body: string) => unknown }, params: Record<string, string>): void {
-    const target = `${appScheme()}://login?${new URLSearchParams(params).toString()}`;
-    const href = escapeHtml(target);
-    res.status(200);
-    res.type('html');
-    res.send(`<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="0;url=${href}">
-<title>Return to TAK.NZ</title>
-</head>
-<body>
-<p>Returning to the TAK.NZ app&hellip;</p>
-<p><a href="${href}">Open TAK.NZ</a></p>
-</body>
-</html>`);
-}
-
-/**
- * Build the generic OIDC engine config from environment variables. The
- * discovery/client/secret/redirect/scopes values are IdP-agnostic; Authentik-
- * specific behaviour (role sync, cert enrollment, attribute sync, logout) is
- * layered on top in the callback route below via AuthentikProvider.
- */
-function oidcConfig(config: Config): OIDCConfig {
-    if (!isOidcEnabled()) {
-        throw new Err(403, null, 'OIDC authentication is not enabled');
-    }
-
-    const discoveryUrl = process.env.OIDC_DISCOVERY_URL;
-    const client = process.env.OIDC_CLIENT_ID;
-    const secret = process.env.OIDC_CLIENT_SECRET;
-
-    if (!discoveryUrl || !client || !secret) {
-        throw new Err(400, null, 'OIDC authentication is not fully configured');
-    }
-
-    return {
-        discovery: discoveryUrl,
-        client,
-        secret,
-        redirect: process.env.OIDC_REDIRECT_URI || `${config.API_URL}/api/login/oidc/callback`,
-        scopes: process.env.OIDC_SCOPES || 'openid profile email groups',
-    };
-}
+const PASSWORD_RESTRICTED = 'Username/Password login is restricted to System Administrators - Please use SSO';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const oidcControl = new OIDCControl(config);
+    const userControl = new UserControl(config);
+
     await schema.post('/login', {
         security: [],
         name: 'Create Login',
@@ -122,51 +50,28 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: LoginResponse,
     }, async (req, res) => {
         try {
-            let profile;
-
-            if (config.server.auth.key && config.server.auth.cert && config.server.webtak) {
-                const provider = new Provider(config);
-                const email = await provider.login(req.body.username, req.body.password);
-
-                const cotak = config.user?.get('cotak');
-                if (cotak && cotak.configured) {
-                    try {
-                        const response = await cotak.login(email);
-
-                        // `phone` is stored as a profile setting rather than a Profile column
-                        const { phone, ...profileData } = response;
-
-                        await config.models.Profile.commit(email, {
-                            ...profileData,
-                            last_login: new Date().toISOString(),
-                        });
-
-                        if (phone !== undefined) {
-                            await config.models.ProfileConfig.commit(email, { 'tak::phone': String(phone ?? '') });
-                        }
-                    } catch (err) {
-                        console.error(err);
-
-                        await config.models.Profile.commit(email, {
-                            last_login: new Date().toISOString(),
-                        });
-                    }
-                } else {
-                    await config.models.Profile.commit(email, {
-                        last_login: new Date().toISOString(),
-                    });
-                }
-
-                profile = await config.models.Profile.from(email);
-
-                // When OIDC is forced, only system admins may use local username/password login.
-                // Regular users must authenticate via SSO (/login/oidc).
-                // System admins can bypass by navigating to /login?local=true.
-                if (isOidcForced() && !profile.system_admin) {
-                    throw new Err(403, null, 'Local login is restricted to system admins. Please use SSO.');
-                }
-            } else {
+            if (!config.server.auth.key || !config.server.auth.cert || !config.server.webtak) {
                 throw new Err(400, null, 'Server has not been configured');
+            }
+
+            const provider = new Provider(config);
+            const enforced = await oidcControl.enforced();
+
+            // Checked before the login is able to create a Profile or issue a certificate
+            if (enforced) {
+                const { username } = await provider.authenticate(req.body.username, req.body.password);
+
+                if (!(await config.models.Profile.optional(username))?.system_admin) {
+                    throw new Err(403, null, PASSWORD_RESTRICTED);
+                }
+            }
+
+            const username = await provider.login(req.body.username, req.body.password);
+            const profile = await recordLogin(config, username);
+
+            // The User Provider may have just removed the role
+            if (enforced && !profile.system_admin) {
+                throw new Err(403, null, PASSWORD_RESTRICTED);
             }
 
             res.json(await issueSession(config, req, profile));
@@ -268,46 +173,45 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }
     });
 
-    /**
-     * Begin an OIDC SSO login - redirects the browser to the configured IdP's
-     * authorization endpoint. The IdP redirects back to /login/oidc/callback
-     * with an authorization code.
-     */
     await schema.get('/login/oidc', {
         security: [],
         name: 'OIDC Login',
         group: 'Login',
         description: 'Redirect the browser to the configured OIDC Identity Provider to begin an SSO login',
         query: Type.Object({
-            redirect: Type.Optional(Type.String({
-                description: 'In-App location to navigate to after a successful login',
+            challenge: Type.Optional(Type.String({
+                pattern: '^[A-Za-z0-9_-]{43}$',
+                description: 'base64url SHA-256 of a verifier held by the client - the login returns a one-time code that only this verifier can exchange for a session',
+            })),
+            app: Type.Optional(Type.Boolean({
+                description: 'Return to the mobile app by its URL scheme instead of to the web login page',
             })),
             app_challenge: Type.Optional(Type.String({
-                description: 'Mobile app only: base64url SHA-256 (43 characters) of a secret verifier held by the app. When set, the login hands back to the app by URL scheme with a one-time code instead of a web session',
+                description: 'Deprecated: native builds before v14.20.0 send this instead of `challenge` & `app`',
+            })),
+            redirect: Type.Optional(Type.String({
+                description: 'Deprecated and ignored: the client keeps where to continue to itself',
             })),
         }),
     }, async (req, res) => {
+        // TAK-NZ: installed native builds (which do not update over the air) still send `app_challenge`
+        const challenge = req.query.challenge ?? req.query.app_challenge;
+        const app = req.query.app === true || req.query.app_challenge !== undefined;
+
         // Checked here rather than as a schema pattern so a bad value is a plain 400
-        if (req.query.app_challenge !== undefined && !new RegExp(APP_CHALLENGE_PATTERN).test(req.query.app_challenge)) {
-            return Err.respond(new Err(400, null, 'app_challenge must be a base64url SHA-256 digest'), res);
+        if (!challenge || !CHALLENGE.test(challenge)) {
+            return Err.respond(new Err(400, null, 'challenge must be a base64url SHA-256 digest'), res);
         }
 
         try {
-            const oidc = oidcConfig(config);
+            const oidc = await oidcControl.settings();
             const disc = await discovery(oidc.discovery);
 
-            const nonce = randomBytes(32).toString('base64url');
-            const state = jwt.sign({
-                t: 'oidc',
-                n: nonce,
-                ...(req.query.redirect ? { r: req.query.redirect } : {}),
-                ...(req.query.app_challenge ? { c: req.query.app_challenge } : {}),
-            }, config.SigningSecret, { expiresIn: OIDC_STATE_MS / 1000 });
+            const { state, verifier, challenge: pkce } = oidcControl.state(challenge, app);
 
-            // Lax still sends this on the IdP's top-level redirect back to the
-            // callback, but not on a cross-site subrequest. In the mobile app
-            // the system browser starts and finishes the login, so it holds it too.
-            res.cookie(OIDC_COOKIE, nonce, {
+            // Lax still sends this on the IdP's top-level redirect back to the callback, but not on a cross-site
+            // subrequest. It holds the PKCE verifier, so it is also what the callback redeems the code with.
+            res.cookie(OIDC_COOKIE, verifier, {
                 httpOnly: true,
                 sameSite: 'lax',
                 secure: config.API_URL.startsWith('https://'),
@@ -315,34 +219,18 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 path: OIDC_COOKIE_PATH,
             });
 
-            res.redirect(authorizationUrl(disc, oidc, state));
+            res.redirect(authorizationUrl(disc, oidc, state, pkce));
         } catch (err) {
             console.error('OIDC login error:', err);
-            const message = err instanceof Error ? err.message : 'SSO Login Failed';
-            if (req.query.app_challenge) return redirectToApp(res, { sso_error: message });
-
-            // `local=true` prevents Login.vue's forced-SSO check from immediately
-            // redirecting back here when OIDC_FORCED is set - without it, a
-            // persistent config error (e.g. a bad OIDC_DISCOVERY_URL) would loop
-            // forever with the error never shown. Login.vue additionally treats
-            // the presence of `sso_error` itself as reason not to auto-redirect,
-            // so this is defense in depth rather than the only thing preventing it.
-            res.redirect(`/login?local=true&sso_error=${encodeURIComponent(message)}`);
+            returnToClient(res, app, { sso_error: errorMessage(err) });
         }
     });
 
-    /**
-     * OIDC Authorization Code callback. Exchanges the code for tokens directly
-     * with the IdP over TLS, fetches the userinfo claims (including group
-     * membership, used for Authentik role sync below), then runs the same
-     * profile create/update + certificate enrollment + attribute sync logic
-     * previously triggered by the ALB OIDC headers.
-     */
     await schema.get('/login/oidc/callback', {
         security: [],
         name: 'OIDC Login Callback',
         group: 'Login',
-        description: 'OIDC Authorization Code callback - exchanges the code, validates the user and establishes a CloudTAK session',
+        description: 'OIDC Authorization Code callback - validates the user, enrols or renews their TAK certificate, syncs their roles and attributes from the Identity Provider and returns a one-time code to the client that began the login',
         query: Type.Object({
             code: Type.Optional(Type.String()),
             state: Type.Optional(Type.String()),
@@ -350,125 +238,88 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             error_description: Type.Optional(Type.String()),
         }),
     }, async (req, res) => {
-        // Set once the state proves this login began in the mobile app, so that
-        // every outcome (including failures) returns to the app, not the web page
-        let fromApp = false;
-        // Single use: whatever the outcome, this login attempt is over
-        res.clearCookie(OIDC_COOKIE, { path: OIDC_COOKIE_PATH });
+        // Set once the state proves where the login began, so that every outcome (including failures) returns there
+        let app = false;
+
         try {
+            // Single use: whatever the outcome, this login attempt is over
+            res.clearCookie(OIDC_COOKIE, { path: OIDC_COOKIE_PATH });
+
+            if (!req.query.state) {
+                throw new Err(400, null, 'OIDC Callback is missing state');
+            }
+
+            const state = oidcControl.parse(req.query.state);
+            app = state.app;
+
             if (req.query.error) {
                 throw new Err(401, null, req.query.error_description || req.query.error);
-            } else if (!req.query.code || !req.query.state) {
-                throw new Err(400, null, 'OIDC Callback is missing code or state');
-            }
-
-            let state: { t?: string; n?: string; r?: string; c?: string };
-            try {
-                state = jwt.verify(req.query.state, config.SigningSecret) as { t?: string; n?: string; r?: string; c?: string };
-            } catch (err) {
-                // TAK-NZ: the login was started more than OIDC_STATE_MS ago - a tab that sent itself to the IdP when
-                // its session ran out and waited there until the person came back. The signature still has to be
-                // ours. The code is discarded and the login is started again with the same destination (and app
-                // challenge): the IdP session the person has just made answers at once, so it costs no second sign-in.
-                if (err instanceof jwt.TokenExpiredError) {
-                    const expired = jwt.verify(req.query.state, config.SigningSecret, { ignoreExpiration: true }) as { t?: string; r?: string; c?: string };
-                    if (expired.t === 'oidc') {
-                        const restart = new URLSearchParams();
-                        if (typeof expired.r === 'string' && expired.r) restart.set('redirect', expired.r);
-                        if (typeof expired.c === 'string' && expired.c) restart.set('app_challenge', expired.c);
-                        console.error('OIDC login state had expired, starting the login again');
-                        return res.redirect(`/api/login/oidc${restart.size ? `?${restart}` : ''}`);
-                    }
-                }
-                throw new Err(401, err instanceof Error ? err : null, 'Invalid OIDC State - Please try logging in again');
-            }
-            if (state.t !== 'oidc') throw new Err(401, null, 'Invalid OIDC State - Please try logging in again');
-            fromApp = typeof state.c === 'string' && state.c.length > 0;
-
-            // After fromApp is known so that a mismatch still returns to the app
-            if (!nonceMatches(state.n, cookieValue(req.headers.cookie, OIDC_COOKIE))) {
-                throw new Err(401, null, 'This login was not started in this browser - Please try logging in again');
-            }
-
-            const oidc = oidcConfig(config);
-            const disc = await discovery(oidc.discovery);
-            const tokens = await exchangeCode(disc, oidc, req.query.code);
-            const claims = await userinfo(disc, tokens.access_token);
-
-            // Identify the user by `preferred_username` first - the OIDC-standard
-            // claim for the name the IdP would use to log the user in - falling
-            // back to `email` for IdPs/configurations that don't populate it.
-            // Unlike `email`, `preferred_username` is not guaranteed to be
-            // case-insensitive (Authentik usernames are a case-sensitive unique
-            // field), so it is used as-is; only the email fallback is lowercased,
-            // matching this route's historical behaviour for that claim.
-            let email: string;
-            if (typeof claims.preferred_username === 'string' && claims.preferred_username) {
-                email = claims.preferred_username;
-            } else if (typeof claims.email === 'string' && claims.email) {
-                email = claims.email.toLowerCase();
-            } else {
-                throw new Err(400, null, 'OIDC UserInfo did not return a preferred_username or email claim');
-            }
-
-            if (!config.server.auth.key || !config.server.auth.cert || !config.server.webtak) {
+            } else if (!req.query.code) {
+                throw new Err(400, null, 'OIDC Callback is missing code');
+            } else if (!config.server.auth.key || !config.server.auth.cert || !config.server.webtak) {
                 throw new Err(400, null, 'Server has not been configured');
             }
 
-            // Block accounts configured for local-only login. The redirect
-            // MUST include `local=true` - without it, Login.vue's forced-SSO
-            // check sees no `local` param and immediately calls loginWithSSO()
-            // again on the very page this redirects to, which re-authenticates
-            // as the same local-only account and lands back here: an infinite
-            // SSO <-> /login redirect loop that never surfaces `sso_error` to
-            // the user (nothing reads it - see Login.vue).
-            if (isLocalOnlyAccount(email)) {
-                if (fromApp) return redirectToApp(res, { sso_error: 'This account requires local login' });
-                return res.redirect(`/login?local=true&sso_error=${encodeURIComponent('This account requires local login. Use /login?local=true')}`);
+            // TAK-NZ: the login was started more than OIDC_STATE_MS ago - a tab that sent itself to the IdP when its
+            // session ran out and waited there until the person came back. The signature is ours, so the code is
+            // discarded and the login is started again for the same client (same challenge). The IdP session the person
+            // has just made answers at once, so it costs no second sign-in.
+            if (state.expires < Date.now()) {
+                console.error('OIDC login state had expired, starting the login again');
+
+                const restart = new URLSearchParams({ challenge: state.challenge });
+                if (state.app) restart.set('app', 'true');
+
+                return res.redirect(`/api/login/oidc?${restart}`);
             }
 
-            // Parse group membership for role assignment. Authentik includes
-            // `groups` in the userinfo response when the groups scope/claim
-            // mapping is attached to the OAuth2 provider (see the OIDC setup
-            // Lambda / CDK construct).
+            const verifier = cookieValue(req.headers.cookie, OIDC_COOKIE);
+            oidcControl.verify(state, verifier);
+
+            const oidc = await oidcControl.settings();
+            const disc = await discovery(oidc.discovery);
+            const accessToken = await exchangeCode(disc, oidc, req.query.code, verifier);
+            const claims = await userinfo(disc, accessToken);
+            const identity = identityFromClaims(claims);
+            const { username, login } = identity;
+
+            // Block accounts configured for local-only login (the break-glass account)
+            if (oidcControl.localOnly(identity)) {
+                throw new Err(403, null, 'This account requires local login. Use /login?local=true');
+            }
+
+            // Fails for a disabled user and for a username that now belongs to a different IdP account,
+            // before anything is created, issued or changed
+            const existing = await oidcControl.link(identity);
+
+            // Roles come from the Authentik groups in the userinfo `groups` claim (the groups scope mapping of the
+            // OIDC provider, see the OIDC setup Lambda) and are rewritten on every login
             const groups: string[] = Array.isArray(claims.groups) ? claims.groups as string[] : [];
             const { system_admin: isSystemAdmin, agency_admin: agencyAdminIds } = rolesFromGroups(groups);
 
-            const profileControl = new ProfileControl(config);
             let profile;
-
-            try {
-                profile = await config.models.Profile.from(email);
-
-                // Update group membership on every login
-                await config.models.Profile.commit(email, {
+            if (existing) {
+                profile = await config.models.Profile.commit(username, {
+                    oidc_sub: identity.subject,
                     system_admin: isSystemAdmin,
                     agency_admin: agencyAdminIds,
-                    last_login: new Date().toISOString(),
                 });
-                profile = await config.models.Profile.from(email);
-            } catch (err) {
-                if (err instanceof Error && err.message.includes('Item Not Found')) {
-                    // First OIDC login — auto-create profile using ProfileControl
-                    // to inherit any admin-configured system defaults
-                    profile = await profileControl.generate({
-                        username: email,
-                        auth: { ca: [], key: '', cert: '' },
-                        system_admin: isSystemAdmin,
-                        agency_admin: agencyAdminIds,
-                        last_login: new Date().toISOString(),
-                    });
-                } else {
-                    throw err;
-                }
+            } else {
+                // First SSO login - inherits any admin-configured system defaults and the default overlays
+                profile = await userControl.generate({
+                    username,
+                    oidc_sub: identity.subject,
+                    auth: { ca: [], key: '', cert: '' },
+                    system_admin: isSystemAdmin,
+                    agency_admin: agencyAdminIds,
+                });
             }
 
-            // Provision or renew TAK client certificate + sync Authentik attributes.
-            // Both operations share a single AuthentikProvider instance and commit
-            // their updates together to avoid two round-trips to the database.
-            // A failure here is non-fatal — the user still gets a JWT and can
-            // try again on the next login, but TAK-connected features won't work
-            // until the cert is present.
+            // Provision or renew the TAK client certificate + sync Authentik attributes. A failure of either is not
+            // fatal on its own - the user still gets a session and both are tried again on the next login - except
+            // that a user without a usable certificate gets nothing out of a session (see below).
+            let noCertificate = false;
+
             if (process.env.AUTHENTIK_API_TOKEN_SECRET_ARN
                 && process.env.AUTHENTIK_URL
                 && config.server.webtak) {
@@ -477,20 +328,16 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     const authentik = await AuthentikProvider.init(config);
                     const updates: Record<string, unknown> = {};
 
-                    // Certificate provisioning — runs for new users (empty cert),
-                    // existing users whose cert is expired or expiring within 7 days,
-                    // and existing users whose cert TAK Server has revoked.
+                    // Certificate provisioning - runs for new users (empty cert), existing users whose cert is
+                    // expired or expiring within 7 days, and existing users whose cert TAK Server has revoked.
                     //
-                    // Expiry is readable straight out of the PEM. Revocation is not,
-                    // and TAK Server exposes no validity endpoint, so it takes a probe.
-                    // Without that probe a revoked SSO user is stranded: the cert still
-                    // looks healthy here so nothing re-enrolls, but GET /login rejects
-                    // it, so the frontend clears the token and bounces back to SSO —
-                    // indefinitely. Local password login has always recovered inside
-                    // AuthProvider.valid(); SSO has no password to re-enroll with,
-                    // which is why it has to be handled here.
-                    let needsCert = certNeedsRenewal(profile.auth?.cert);
-
+                    // Expiry is readable straight out of the PEM. Revocation is not, and TAK Server exposes no
+                    // validity endpoint, so it takes a probe. Without that probe a revoked SSO user is stranded:
+                    // the cert still looks healthy here so nothing re-enrolls, but GET /login rejects it, so the
+                    // frontend clears the token and bounces back to SSO - indefinitely. Local password login has
+                    // always recovered inside AuthProvider.valid(); SSO has no password to re-enroll with, which is
+                    // why it has to be handled here.
+                    let needsCert = Provider.certificateRenewalRequired(profile.auth?.cert);
                     if (!needsCert && profile.auth?.cert && profile.auth?.key) {
                         try {
                             const probe = await new TAKServerControl(config).probeCertificate({
@@ -500,54 +347,49 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                             if (!probe.accepted) {
                                 needsCert = true;
-                                console.log(`TAK certificate for ${email} was rejected by TAK Server (${probe.reason}) - re-enrolling`);
+                                console.log(`TAK certificate for ${username} was rejected by TAK Server (${probe.reason}) - re-enrolling`);
                             }
                         } catch (err) {
-                            // Fail safe. An unreachable or erroring TAK Server must not
-                            // be mistaken for revocation, otherwise every login during
-                            // an outage would churn a fresh certificate for no reason.
-                            console.error(`Could not verify TAK certificate for ${email} (assuming still valid):`, err);
+                            // Fail safe. An unreachable or erroring TAK Server must not be mistaken for revocation,
+                            // otherwise every login during an outage would churn a fresh certificate for no reason.
+                            console.error(`Could not verify TAK certificate for ${username} (assuming still valid):`, err);
                         }
                     }
 
-                    // This has its own try/catch, deliberately separate from attribute
-                    // sync below: cert enrollment mutates a temporary password on the
-                    // shared Authentik user account, so two concurrent OIDC callbacks
-                    // for the same user (e.g. a double-fired browser redirect) can race
-                    // and cause one enrollment attempt to fail with a stale-credential
-                    // error from TAK Server. That failure must not prevent the
-                    // callsign/group/role sync from running and committing.
+                    // Its own try/catch, deliberately separate from attribute sync below: a failed enrolment must
+                    // not prevent the callsign/group/role sync from running and committing.
                     if (needsCert) {
                         try {
-                            console.log(`Enrolling TAK certificate for OIDC user: ${email}`);
-                            const certs = await authentik.enrollUserCertificate(email, config.server.webtak, tokens.access_token);
-                            updates.auth = certs;
-                            console.log(`TAK certificate enrolled successfully for: ${email}`);
+                            console.log(`Enrolling TAK certificate for OIDC user: ${username}`);
+                            updates.auth = await authentik.enrollUserCertificate(login, config.server.webtak, accessToken);
+                            console.log(`TAK certificate enrolled successfully for: ${username}`);
                         } catch (err) {
-                            console.error(`Authentik cert enrollment error for ${email} (continuing):`, err);
+                            console.error(`Authentik cert enrollment error for ${username} (continuing):`, err);
+                            // There is no password to fall back on: without a usable certificate the map cannot load
+                            noCertificate = Provider.certificateExpired(profile.auth?.cert);
                         }
                     }
 
-                    // Attribute sync — callsign, colour group, role, etc.
-                    // Always runs on first login (created === updated means the profile has
-                    // never been modified) so the "Welcome" wizard is suppressed.
-                    // On subsequent logins gated on SYNC_AUTHENTIK_ATTRIBUTES_ON_LOGIN so
-                    // admins can opt out of overwriting user-customised values.
+                    // Attribute sync - callsign, colour group, role, etc.
+                    // Always runs on first login (created === updated means the profile has never been modified) so
+                    // the "Welcome" wizard is suppressed. On subsequent logins gated on
+                    // SYNC_AUTHENTIK_ATTRIBUTES_ON_LOGIN so admins can opt out of overwriting user-customised values.
                     try {
                         const isFirstLogin = profile.created === profile.updated;
-                        if (isFirstLogin || process.env.SYNC_AUTHENTIK_ATTRIBUTES_ON_LOGIN === 'true') {
-                            const userInfo = await authentik.login(email);
 
-                            // name is a real column on the profile table — commit via Profile.
+                        if (isFirstLogin || process.env.SYNC_AUTHENTIK_ATTRIBUTES_ON_LOGIN === 'true') {
+                            const userInfo = await authentik.login(login);
+
+                            // name is a real column on the profile table - commit via Profile.
                             if (userInfo.name && userInfo.name !== 'Unknown') {
                                 updates.name = userInfo.name;
                             }
 
-                            // tak_callsign / tak_group / tak_role / tak_remarks live in
-                            // profile_settings (ProfileConfig), NOT on the profile table.
-                            // Profile.commit() silently drops unknown columns, so these MUST
-                            // go through ProfileConfig.commit() with the tak:: key namespace.
+                            // tak_callsign / tak_group / tak_role / tak_remarks live in profile_settings
+                            // (ProfileConfig), NOT on the profile table. Profile.commit() silently drops unknown
+                            // columns, so these MUST go through ProfileConfig.commit() with the tak:: key namespace.
                             const profileConfigUpdates: Record<string, unknown> = {};
+
                             if (userInfo.tak_callsign) {
                                 profileConfigUpdates['tak::callsign'] = userInfo.tak_callsign;
                                 profileConfigUpdates['tak::remarks'] = userInfo.tak_callsign;
@@ -559,95 +401,66 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                                 profileConfigUpdates['tak::role'] = userInfo.tak_role;
                             }
 
-                            // Whether any real value was synced. Captured before the
-                            // `_managed` markers below are added, because those are
-                            // written on every sync and would otherwise always make
-                            // the map non-empty - which would bump `updated` (and so
-                            // suppress the Welcome wizard) even when Authentik supplied
-                            // no attributes at all.
+                            // Whether any real value was synced. Captured before the `_managed` markers below are
+                            // added, because those are written on every sync and would otherwise always make the map
+                            // non-empty - which would bump `updated` (and so suppress the Welcome wizard) even when
+                            // Authentik supplied no attributes at all.
                             const syncedValues = Object.keys(profileConfigUpdates).length > 0;
 
-                            // Record which fields Authentik owns so the API can tell the
-                            // frontend to lock them (see ProfileControl.from). Written
-                            // unconditionally, including `false`, so that clearing an
-                            // attribute in Authentik releases the lock on the next login
-                            // rather than leaving the field stuck read-only forever.
+                            // Record which fields Authentik owns so the API can tell the frontend to lock them (see
+                            // ProfileControl.from). Written unconditionally, including `false`, so that clearing an
+                            // attribute in Authentik releases the lock on the next login rather than leaving the
+                            // field stuck read-only forever.
                             profileConfigUpdates['tak::callsign_managed'] = Boolean(userInfo.tak_callsign);
                             profileConfigUpdates['tak::group_managed'] = Boolean(userInfo.tak_group);
                             profileConfigUpdates['tak::role_managed'] = Boolean(userInfo.tak_role);
 
-                            await config.models.ProfileConfig.commit(email, profileConfigUpdates);
+                            await config.models.ProfileConfig.commit(username, profileConfigUpdates);
 
                             if (syncedValues) {
-                                // The frontend (hasNoConfiguration() in atlas-profile.ts) and the
-                                // isFirstLogin check above both key off `profile.created ===
-                                // profile.updated` to decide whether the user still needs the
-                                // "Welcome" callsign/group/role wizard. Profile.commit() is a plain
-                                // SQL UPDATE that never touches `updated` unless it's explicitly
-                                // passed in the values - so without this, a successful Authentik
-                                // attribute sync above would populate the real callsign/group/role
-                                // but `updated` would stay pinned to `created` forever, and the
-                                // wizard would keep reappearing on every login despite the data
-                                // already being correct. Bumping `updated` here is what actually
-                                // suppresses the dialog once real values have been synced in.
+                                // The frontend (hasNoConfiguration() in atlas-profile.ts) and the isFirstLogin check
+                                // above both key off `profile.created === profile.updated` to decide whether the user
+                                // still needs the "Welcome" callsign/group/role wizard. Profile.commit() is a plain
+                                // SQL UPDATE that never touches `updated` unless it is explicitly passed in the
+                                // values - so without this, a successful sync would populate the real
+                                // callsign/group/role but `updated` would stay pinned to `created` forever, and the
+                                // wizard would keep reappearing on every login.
                                 updates.updated = sql`Now()`;
                             }
                         }
                     } catch (err) {
-                        console.error(`Authentik attribute sync error for ${email} (continuing):`, err);
+                        console.error(`Authentik attribute sync error for ${username} (continuing):`, err);
                     }
 
                     // Commit profile-table updates (auth cert, name) if any.
                     if (Object.keys(updates).length > 0) {
-                        await config.models.Profile.commit(email, updates);
-                        profile = await config.models.Profile.from(email);
+                        profile = await config.models.Profile.commit(username, updates);
+                        if (updates.auth) await new Provider(config).profileSync(username);
                     }
                 } catch (err) {
-                    console.error(`Authentik cert/attribute sync error for ${email} (continuing):`, err);
+                    console.error(`Authentik cert/attribute sync error for ${username} (continuing):`, err);
+                    noCertificate = noCertificate || Provider.certificateExpired(profile.auth?.cert);
                 }
             }
 
-            if (fromApp && state.c) {
-                // Everything above (profile, certificate, attribute sync) is done;
-                // the session itself is only issued when the app redeems this code
-                // with its verifier at POST /login/oidc/exchange
-                const code = jwt.sign({ t: 'oidc-app', e: email, c: state.c }, config.SigningSecret, { expiresIn: '2m' });
-                return redirectToApp(res, { code });
+            if (noCertificate) {
+                throw new Err(403, null, 'The TAK Server did not issue a certificate for this account - Contact your administrator');
             }
 
-            // Same session + token pair issuance as POST /login, so SSO users also
-            // get a refresh token and the configured token/refresh lifetimes
-            const login = await issueSession(config, req, profile);
+            await recordLogin(config, username);
 
-            const payload = Buffer.from(JSON.stringify({
-                ...login,
-                ...(state.r ? { redirect: state.r } : {}),
-            })).toString('base64url');
-
-            // The session is passed in the URL Fragment so it is never sent to the
-            // server or written to access logs - the Login page consumes and clears it
-            return res.redirect(`/login#sso=${payload}`);
+            returnToClient(res, app, { code: oidcControl.code(username, state.challenge) });
         } catch (err) {
-            console.error('OIDC login error:', err);
-            const message = err instanceof Error ? err.message : 'SSO Login Failed';
-            if (fromApp) return redirectToApp(res, { sso_error: message });
-            // See the comment on the equivalent redirect in /login/oidc above -
-            // `local=true` stops this from looping forever under OIDC_FORCED.
-            return res.redirect(`/login?local=true&sso_error=${encodeURIComponent(message)}`);
+            console.error('OIDC callback error:', err);
+            returnToClient(res, app, { sso_error: errorMessage(err) });
         }
     });
 
-    /**
-     * Redeem the one-time code the SSO callback handed to the mobile app. The
-     * code is only useful together with the verifier the app generated before
-     * it opened the browser, so an app that merely intercepts the URL scheme
-     * cannot turn it into a session.
-     */
     await schema.post('/login/oidc/exchange', {
         security: [],
-        name: 'OIDC App Login Exchange',
+        name: 'OIDC Login Exchange',
         group: 'Login',
-        description: 'Exchange the one-time code returned to the mobile app after an SSO login, plus the PKCE verifier, for a CloudTAK session',
+        description: 'Exchange the one-time code an SSO login returned, with the verifier that began it, for a CloudTAK session',
         body: Type.Object({
             code: Type.String(),
             verifier: Type.String({ minLength: 32, maxLength: 128 }),
@@ -655,47 +468,32 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: LoginResponse,
     }, async (req, res) => {
         try {
-            let claims: { t?: string; e?: string; c?: string };
-            try {
-                claims = jwt.verify(req.body.code, config.SigningSecret) as { t?: string; e?: string; c?: string };
-            } catch (err) {
-                throw new Err(401, err instanceof Error ? err : null, 'Invalid or expired login code - Please try logging in again');
+            const profile = await config.models.Profile.from(oidcControl.redeem(req.body.code, req.body.verifier));
+
+            if (profile.disabled) {
+                throw new Err(403, null, 'User is disabled - Contact your administrator');
             }
-            if (claims.t !== 'oidc-app' || !claims.e || !claims.c) {
-                throw new Err(401, null, 'Invalid or expired login code - Please try logging in again');
-            }
-            const expected = Buffer.from(claims.c, 'base64url');
-            const actual = createHash('sha256').update(req.body.verifier).digest();
-            if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
-                throw new Err(401, null, 'Login verification failed - Please try logging in again');
-            }
-            const profile = await config.models.Profile.from(claims.e);
+
             res.json(await issueSession(config, req, profile));
         } catch (err) {
             Err.respond(err, res);
         }
     });
 
-    /**
-     * Logout endpoint — redirects to the IdP end-session endpoint (if
-     * configured) so the Authentik session is also terminated, or to /login.
-     */
     await schema.get('/logout', {
         security: [],
         name: 'Logout',
         group: 'Login',
-        description: 'Logout and redirect to the IdP end-session endpoint if OIDC is configured',
+        description: 'Redirect the browser to the OIDC Identity Provider end session endpoint if one is configured, otherwise to the login page',
     }, async (req, res) => {
         try {
-            if (process.env.AUTHENTIK_URL && process.env.AUTHENTIK_APP_SLUG) {
-                const authentikBase = process.env.AUTHENTIK_URL.replace(/\/$/, '');
-                return res.redirect(`${authentikBase}/application/o/${process.env.AUTHENTIK_APP_SLUG}/end-session/`);
-            }
+            const oidc = await oidcControl.settings();
+            const disc = await discovery(oidc.discovery);
 
-            return res.redirect('/login');
+            res.redirect(endSessionUrl(disc, oidc) || '/login');
         } catch (err) {
-            console.error('Logout error:', err);
-            Err.respond(err, res);
+            if (!(err instanceof Err)) console.error('OIDC logout error:', err);
+            res.redirect('/login');
         }
     });
 }

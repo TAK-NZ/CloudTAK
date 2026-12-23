@@ -82,63 +82,75 @@ The largest single area. TAK-NZ replaces upstream's authentication with an in-ap
 OIDC flow against Authentik, and provisions TAK certificates as part of login.
 
 ### In-app OIDC login
-
-`api/stateless/routes/login.ts`, `api/stateless/lib/oidc.ts`,
-`api/common/auth.ts`, `api/stateless/routes/server.ts`, `api/common/types.ts`,
-`app/src/components/util/LoginBox.vue`, `app/src/components/Login.vue`, `app/src/utils/login-config.ts`, `app/src/stores/app.ts`
-
-An Authorization Code flow run by the application itself. `oidcParser()`,
-`isOidcEnabled()` and `isOidcForced()` live in `api/common/auth.ts`;
-`GET /server/oidc` exposes `oidc_enabled` / `oidc_forced` publicly so the login
-page can decide what to render, backed by `oidc_enabled` on `ServerResponse`.
-
-**The user is identified by `preferred_username`, falling back to `email`.**
-`Profile.username` (the CloudTAK primary key for a user) used to be populated
-unconditionally from the userinfo `email` claim, which both assumed every
-Authentik account has an email attribute and assumed CloudTAK's own record key
-should be that email rather than the Authentik `username`. Neither holds once
-Authentik usernames diverge from email (some are not email-shaped, some accounts
-have no email at all). `preferred_username` is used as-is if present (no
-lowercasing — Authentik usernames are a case-sensitive unique field, so
-lowercasing risks merging two distinct accounts), falling back to a lowercased
-`email` only if `preferred_username` is absent. The callback still 400s if
-userinfo returns neither claim.
-
+`api/stateless/routes/login.ts`, `api/stateless/lib/oidc.ts`, `api/stateless/lib/control/oidc.ts`,
+`api/common/auth.ts`, `api/common/defaults.ts`, `api/stateless/routes/server.ts`,
+`app/src/components/util/LoginBox.vue`, `app/src/utils/sso.ts`, `app/src/stores/app.ts`, `cdk/lib/constructs/cloudtak-api.ts`
+Upstream added its own OIDC login at v14.20.0, close to what this fork already had (the same `cloudtak-oidc` cookie,
+the same `/login/oidc/exchange`), and the two were merged. What upstream owns now: the `oidc::*` settings, the state
+and cookie, the code and verifier exchange for web and app (`OIDCControl`), `oidc_sub` and the unlink toggle, the
+`end_session_endpoint` logout, the token endpoint auth method, errors that only show text written for the user,
+and the order of the enforced password login (the password is checked, and the user must be a System
+Administrator, before a Profile or certificate can be created). What stays ours is below. After a sync, each of
+these is what to check.
+**The settings are upstream's, the values are CDK's.** `oidc::enabled`, `enforced`, `discovery`, `client`, `scopes`
+(and the public `name`, `logo`) are back in `FullConfig` and the defaults, and the login reads them. CDK gives the
+container `CLOUDTAK_Config_oidc_*` variables, which the API writes to the settings table each time it starts (the
+existing `CLOUDTAK_Config_` mechanism, as for the geofence password). `enabled` and `enforced` are always written,
+`false` included, or an old `true` would stay. **The client secret is not written to the table** (a System
+Administrator could read it back): `OIDCControl.settings()` prefers `OIDC_CLIENT_SECRET` over `oidc::secret`, the one
+line in upstream's file that is ours. The admin UI keeps its note that SSO is set in CDK, instead of upstream's
+editable fields. What has no setting (roles from groups, `LOCAL_ONLY_ACCOUNTS`, the Authentik API, the identity
+re-check) still reads `OIDC_ENABLED` and friends, and `GET /server/oidc` stays for installed builds before v14.20.0,
+which have no OTA path and read it to decide what to show.
+**The user is named by `preferred_username`, falling back to `email`** (upstream: the verified email only).
+`Profile.username` is what SCIM provisions (its `userName` is the Authentik username) and what the password login
+names (the TAK Server `sub`), so naming SSO users by email would give a SCIM-provisioned user a second Profile at
+the first login. Authentik's default email mapping also sends `email_verified: false`, which upstream's check
+would turn into a refusal of every login. The name is lowercased like every Profile (`canonicalUsername`, the
+Profile is created with `UserControl.generate`, which also gives the default overlays); Authentik is asked about
+the name as it spells it (`identity.login`).
+**The `sub` guards the name, it does not replace it.** Upstream finds the user by `sub` first. Ours binds it on the first
+login (`oidc_sub`, migration 0243 of upstream) and refuses a different one for the username, and a subject that
+belongs to another Profile (`OIDCControl.link`). Why: usernames are fixed in Authentik, so the case is an account
+that is deleted and created again under the same name, which should not reach the Profile of the previous person.
+An administrator accepts it with the unlink toggle.
+**Both verifiers.** The browser's cookie holds a PKCE verifier (S256 challenge to the IdP, `code_verifier` in the token
+request, and the hash is in the state), and the client holds its own, whose hash goes to `GET /login/oidc` as `challenge`.
+The ID token is not validated and no `nonce` is sent, deliberately: confidential client, code redeemed directly over
+TLS. The code is not recorded as used (two minutes, and it needs the client's verifier).
 **A login that took longer than 10 minutes starts again.** The `state` that `GET /login/oidc` hands to the IdP
 is a JWT valid for `OIDC_STATE_MS` (10 minutes). When a session ends in a tab that is left open, forced SSO sends
 the tab to the IdP at once and it waits there, so the person can come back hours later, sign in, and reach the
-callback with an expired state ("jwt expired"). The callback now accepts an expired state that carries our
-signature and `t: 'oidc'` as a reason to start over, not as an error: it discards the code and redirects to
-`/api/login/oidc` with the same `redirect` and `app_challenge`. The IdP session the person has just made answers
-at once, so there is no second sign-in. A state with another signature or kind, or an `error` from the IdP, still
-fails as before.
-This replaced an earlier ALB-based design where the load balancer performed the
-OIDC handshake and injected JWT headers. Two consequences of that move are easy
-to misread as unnecessary:
-
-- - The OIDC callback issues its session through upstream's `issueSession()`
-  (`api/stateless/lib/user/session.ts`), so an SSO login gets the same token pair as
-  `POST /login` - including the single-use refresh token, which rides in the fragment
-  payload and is persisted by `applySession()`. Upstream's DB-driven `oidc::*`
-  settings (and their defaults) are deliberately not carried; SSO is env-driven.
-- `LoginBox.vue` (the sign in form that upstream extracted from `Login.vue` at v14.18.0) reads the session from the `/login#sso=<payload>` URL **fragment**,
-  not a query string, deliberately — a fragment stays out of server access logs
-  and browser history.
-- `getUsername()` / `storedUsername` are populated at the very top of
-  `onMounted()`, before any login-consuming branch runs. They used to be set
-  afterwards, which meant `applySession()`'s stale-profile-wipe check always saw
-  `storedUsername=null` on a fresh SSO redirect. A browser previously used for one
-  Authentik account could then leak its cached profile and WebSocket state into a
-  different user's new session.
-
-`OIDC_FORCED` still allows system admins to log in locally via
-`/login?local=true`: the frontend skips the auto-redirect and shows the form, and
-the backend returns 403 for non-admins, which the frontend converts into an SSO
+callback with an expired state. The callback accepts an expired state that carries our signature and `t: 'oidc'`
+as a reason to start over, not as an error: it discards the code and redirects to `/api/login/oidc` with the same
+`challenge` (and `app`). The IdP session the person has just made answers at once, so there is no second sign-in.
+Upstream returns "The login took too long" instead. A state with another signature or kind, or an `error` from
+the IdP, still fails as before.
+**Old app builds.** `GET /login/oidc` also takes `app_challenge` (and ignores `redirect`): builds before v14.20.0
+send it, and a build only changes when it is republished. The scheme is `nz.tak.app` (`MOBILE_APP_SCHEME`,
+`APP_SCHEME` in `sso.ts`, `custom_url_scheme`, `CFBundleURLSchemes`), not upstream's `io.cloudtak.app`.
+**Logging in and out.**
+- `LoginBox.vue` is upstream's v14.20.0 file with ours on top: forced SSO goes straight to the IdP (not when the page
+  was reached with `local=true`, `sso_error` or `signed_out`, or while `hasPendingSSO()`), a rejected password shows
+  its reason, a non-admin password under enforced SSO is sent to SSO, and there is no passkey while SSO is on.
+  The `/login#sso=` fragment and the `?token=` handling are gone. `Login.vue` still settles `refreshLogin()`
+  before navigating (see below).
+- Logout is upstream's `getSSO()` / `signedOutUrl`, with the app returning to `/login?signed_out=1` (forced SSO would
+  otherwise sign straight back in). It no longer clears the session ahead of the database wipe.
+  `ssoLogoutRedirect()` in `sso.ts` is kept for `Session_Logout` (a session that the server ended).
+- `GET /api/logout` redirects to the discovery document's `end_session_endpoint`; Authentik asks for an
+  `id_token_hint` with a `post_logout_redirect_uri`, which we do not keep, so the person ends on Authentik's page.
+**A login without a usable certificate is refused** (`The TAK Server did not issue a certificate`): upstream's
+choice, not ours before. A first login, or one whose certificate is expired or revoked, has nothing a session can do
+(`Failed to sync groups`). An expiring certificate that works does not block the login.
+**The OIDC callback issues its session through the code and `issueSession()`**
+(`api/stateless/lib/user/session.ts`), so an SSO login gets the same token pair as `POST /login` - including the
+single-use refresh token.
+`OIDC_FORCED` still allows system admins to log in locally via `/login?local=true`: the frontend skips the
+auto-redirect and shows the form, and the backend returns 403 for non-admins, which the frontend converts into an SSO
 redirect.
-
 See [`README-OIDC.md`](README-OIDC.md) and
 [`README-OIDC-FORCED.md`](README-OIDC-FORCED.md).
-
 ### TAK certificate enrollment, and the concurrency lock
 
 `api/stateless/lib/authentik-provider.ts`, `api/stateless/routes/login.ts`
@@ -2456,17 +2468,22 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
    `git diff vendor/upstream -- api/migrations/meta/_journal.json`: that is the only line that should differ.
    Audit an environment with `scripts/check-migrations.mjs` (and again with `MIGRATIONS_TABLE=__drizzle_migrations_fork` and
    `MIGRATIONS_JOURNAL=api/migrations-fork/meta/_journal.json`). `api/package.json` `build` also copies `migrations-fork/` to `dist/`.
-7. **The sign in form lives in `LoginBox.vue` since v14.18.0** (shared by the login page and the certificate renewal modal). Our SSO,
-   native SSO and `/login#sso=` handling is ported into it, `login-config.ts` has no `oidc::*` keys, and `LoginBox.spec.ts` stubs
-   `/api/server/oidc`. Upstream's new certificate prompt (`GET`/`POST /api/login/certificate`, `CertificateRenewalModal.vue`) asks for a
-   password, which an SSO session does not have, so `certificateStatus()` in `api/stateless/lib/user/session.ts` first calls
-   `renewCertificateAutomatically()` (see "Certificate lifecycle", which also covers locked accounts and revoked certificates). The modal only appears when that could not renew.
+7. **The sign in form lives in `LoginBox.vue` since v14.18.0** (shared by the login page and the certificate renewal modal), and since
+   v14.20.0 it is upstream's file with ours on top (see "In-app OIDC login"). `login-config.ts`, `defaults.ts` and `types.ts` carry upstream's
+   `oidc::*` settings again, and `LoginBox.spec.ts` mocks `oidc` on `loginConfig`. Upstream's certificate prompt (`GET`/`POST /api/login/certificate`,
+   `CertificateRenewalModal.vue`) asks for a password, which an SSO session does not have, so `certificateStatus()` in
+   `api/stateless/lib/user/session.ts` first calls `renewCertificateAutomatically()` (see "Certificate lifecycle", which also covers locked
+   accounts and revoked certificates). The modal only appears when that could not renew; an SSO session then gets "Renew with SSO".
 8. **`ContactManager` keeps its own sync and `liveList` on top of upstream's base interface** (`app/src/base/contact.ts`).
    Upstream's `sync(opts)` clears `db.contact` and stores the server list; ours only updates contacts that are already stored
    (they arrive through live CoT presence), carries `lastSeen` over, skips the user (`selfUid`) and never lists a contact the
    server knows alone. It takes upstream's `coalesce()` and `maxAge`, so `sync({ selfUid })` replaces `sync(selfUid)`.
    The `liveList()` override never syncs, because the base one calls `list()` and so hydrates. After a sync check that
    `contact.ts` still has both.
+9. **Icons and sprites are stored as bytes since v14.19.1** (`DBIconRow`, `DBSprite.image: ArrayBuffer`, `Icon.migrate()`, `Sprite.bytes()`).
+   The fork's own `stores/modules/sprite-cache.ts` (external sprite sheets) keeps the same rule, and still reads a sheet an earlier release stored as a
+   Blob (`bytesOf`); `plugin.ts` (`icons.url`) builds the Blob from the row. `stores/modules/icons.ts` keeps the fork's map-pin and course-arrow
+   fallbacks on top of upstream's `ImageData` ones (`getMapPinFallbackImage`), and the canvas stub of `icons.spec.ts` has `getImageData`.
 3. **Keep the paths in this document current.** It is keyed by real paths, and
    upstream restructures directories — that is precisely what invalidated the
    patch files it replaced. After a sync that moves files, re-run the `git diff`

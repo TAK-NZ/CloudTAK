@@ -9,11 +9,11 @@ import { clearPluginFiles } from '../utils/plugin-store.ts';
 import Config from '../base/config.ts';
 import ServerManager from '../base/server.ts';
 import router from '../router.ts';
-import { isBundledPlatform, isNativePlatform } from '../utils/capacitor.ts';
+import { isBundledPlatform, isNativePlatform, openExternalUrl } from '../utils/capacitor.ts';
 import { publishPlatform, syncStatusBarHeight, watchStatusBarHeight, watchKeyboardHeight } from '../utils/system-insets.ts';
-import { ssoLogoutRedirect } from '../utils/native-sso.ts';
 import { GeolocationPermission } from './device.ts';
 import { server, setSessionRefresher } from '../std.ts';
+import type { Login_CreateRes } from '../types.ts';
 
 // A failed refresh is not retried for this long so a dead session does not
 // hammer the API from every expiry check
@@ -26,6 +26,7 @@ let refreshFailedAt = 0;
 
 let logoutInflight: Promise<void> | undefined;
 let revokeInflight: Promise<void> | undefined;
+let signedOutUrl = '/login';
 
 function decodeToken(token: string): { expiry: number; lifetime: number } {
     const payload = JSON.parse(atob(token.split('.')[1]));
@@ -117,6 +118,20 @@ export const useAppStore = defineStore('cloudtak-app', {
             await Preferences.set({ key: 'serverUrl', value: serverUrl });
         },
 
+        // The stored session was signed in to through the Identity Provider
+        async getSSO(): Promise<boolean> {
+            const { value } = await Preferences.get({ key: 'sso' });
+            return value === 'true';
+        },
+
+        async setSSO(sso: boolean): Promise<void> {
+            if (sso) {
+                await Preferences.set({ key: 'sso', value: 'true' });
+            } else {
+                await Preferences.remove({ key: 'sso' });
+            }
+        },
+
         async persistSession(opts: { token: string; refresh?: string; username: string; session: string }): Promise<void> {
             await Preferences.set({ key: 'token', value: opts.token });
             await KV.generate('token', opts.token);
@@ -203,6 +218,7 @@ export const useAppStore = defineStore('cloudtak-app', {
                     Preferences.remove({ key: 'token' }),
                     Preferences.remove({ key: 'refresh' }),
                     Preferences.remove({ key: 'sessionId' }),
+                    Preferences.remove({ key: 'sso' }),
                     KV.delete('token'),
                     KV.delete('sessionId')
                 ]), BOOT_LOCAL_TIMEOUT_MS, 'Session cleanup');
@@ -250,12 +266,34 @@ export const useAppStore = defineStore('cloudtak-app', {
         // navigation lands, the router view mounts the map — and the Atlas
         // worker — without a session.
         async routeLogin(): Promise<void> {
+            // Already there - a navigation would drop the query an SSO login returns with
+            if (window.location.pathname === '/login') return;
+
             const redirect = encodeURIComponent(window.location.pathname);
             if (router.hasRoute('login')) {
                 await router.replace(`/login?redirect=${redirect}`);
             } else {
                 window.location.href = `/login?redirect=${redirect}`;
             }
+        },
+
+        /**
+         * Continue the running app on a login that replaces the one it started with
+         */
+        async adoptSession(login: Login_CreateRes): Promise<void> {
+            await this.persistSession({
+                token: login.token,
+                refresh: login.refresh,
+                username: login.email,
+                session: login.session,
+            });
+
+            this.setCertificateStatus(login);
+
+            setSessionRefresher(() => this.refreshSession());
+
+            const { useMapStore } = await import('./map.ts');
+            await useMapStore().updateToken(login.token);
         },
 
         /**
@@ -282,19 +320,7 @@ export const useAppStore = defineStore('cloudtak-app', {
                     return undefined;
                 }
 
-                await this.persistSession({
-                    token: res.data.token,
-                    refresh: res.data.refresh,
-                    username: res.data.email,
-                    session: res.data.session,
-                });
-
-                this.setCertificateStatus(res.data);
-
-                setSessionRefresher(() => this.refreshSession());
-
-                const { useMapStore } = await import('./map.ts');
-                await useMapStore().updateToken(res.data.token);
+                await this.adoptSession(res.data);
 
                 return res.data.token;
             })().catch((err: unknown) => {
@@ -396,7 +422,7 @@ export const useAppStore = defineStore('cloudtak-app', {
             } catch (err) {
                 console.warn('Session wipe did not complete', err);
             } finally {
-                window.location.href = '/login';
+                window.location.href = signedOutUrl;
             }
         },
 
@@ -430,14 +456,23 @@ export const useAppStore = defineStore('cloudtak-app', {
                 console.warn('Session revoke did not complete', err);
             }
 
-            // TAK-NZ: SSO logout. Clear the auth tokens synchronously so the session
-            // is invalidated immediately, then redirect to /api/logout (which ends the
-            // IdP session) without waiting for the database wipe - db.delete() on a
-            // large dataset can take 1-3 seconds and the user shouldn't have to wait
-            // for it before being sent to the IdP.
-            await this.clearSession();
-            void this.destroySession().catch(() => { /* best-effort */ });
-            await ssoLogoutRedirect();
+            // The Identity Provider session lives in the browser that signed in
+            if (await this.getSSO()) {
+                if (isNativePlatform()) {
+                    // TAK-NZ: the app returns to its own login page, flagged so that forced SSO does not sign
+                    // straight back in
+                    signedOutUrl = '/login?signed_out=1';
+                    try {
+                        await openExternalUrl('/api/logout');
+                    } catch (err) {
+                        console.warn('Failed to open the SSO logout page', err);
+                    }
+                } else if (!isBundledPlatform()) {
+                    signedOutUrl = '/api/logout';
+                }
+            }
+
+            await this.sessionRevoked();
         },
 
         async bootstrap(): Promise<boolean> {

@@ -496,7 +496,7 @@ export class PluginAPI {
                 if (known) return known;
                 const row = await db.icon.get(name);
                 if (!row) return undefined;
-                const url = URL.createObjectURL(row.data);
+                const url = URL.createObjectURL(row.data instanceof Blob ? row.data : new Blob([row.data], { type: row.mime || 'image/png' }));
                 iconUrls.set(name, url);
                 return url;
             }

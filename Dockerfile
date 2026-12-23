@@ -39,8 +39,9 @@ ARG WEB_PLUGINS
 # The commits the plugins are at. Not read by anything: it is in the command below so that Docker
 # does not reuse a cached clone when a plugin repository has moved on and the URLs have not
 ARG WEB_PLUGINS_REV
-# git for web plugins (bin/plugin.ts), the rest for dependencies that have to compile
-RUN apk add --no-cache git libstdc++ python3 make bash g++
+# git for web plugins (bin/plugin.ts), the rest for dependencies that have to compile. gcompat: the type-aware
+# oxlint (oxlint-tsgolint, v14.20.1) is a glibc binary
+RUN apk add --no-cache git gcompat libstdc++ python3 make bash g++
 
 # TAK-NZ: `npm ci` rather than upstream's `npm install`, for both api/ and app/.
 #

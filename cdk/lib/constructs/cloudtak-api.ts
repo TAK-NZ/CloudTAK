@@ -539,11 +539,22 @@ export class CloudTakApi extends Construct {
         // OIDC configuration - CloudTAK performs the Authorization Code flow
         // itself (GET /login/oidc, GET /login/oidc/callback); there is no ALB
         // OIDC listener action.
+        //
+        // The login itself reads the `oidc::*` settings of the database. Every CLOUDTAK_Config_* variable is written to
+        // the settings table when the API starts, so these are the source of the values and an edit in the database
+        // does not outlive a restart. `enabled` and `enforced` are always written, 'false' included: a variable that
+        // is absent writes nothing, which would leave a `true` of an earlier deploy in the table. The client secret is
+        // not written, it is read from OIDC_CLIENT_SECRET (Secrets Manager) and stays out of the table.
+        'CLOUDTAK_Config_oidc_enabled': envConfig.cloudtak.oidcEnabled ? 'true' : 'false',
+        'CLOUDTAK_Config_oidc_enforced': envConfig.cloudtak.oidcEnabled && envConfig.cloudtak.oidcForced !== false ? 'true' : 'false',
+        // The code that has no setting to read: the roles, the break-glass account, the Authentik API and the
+        // sign out of installed apps (GET /server/oidc) still read the environment
         'OIDC_ENABLED': envConfig.cloudtak.oidcEnabled ? 'true' : 'false',
         ...(envConfig.cloudtak.oidcEnabled && {
-          'OIDC_DISCOVERY_URL': `${cdk.Fn.importValue(createAuthImportValue(envConfig.stackName, AUTH_EXPORT_NAMES.AUTHENTIK_URL))}/application/o/${envConfig.cloudtak.authentikAppSlug || 'cloudtak'}/.well-known/openid-configuration`,
+          'CLOUDTAK_Config_oidc_discovery': `${cdk.Fn.importValue(createAuthImportValue(envConfig.stackName, AUTH_EXPORT_NAMES.AUTHENTIK_URL))}/application/o/${envConfig.cloudtak.authentikAppSlug || 'cloudtak'}/.well-known/openid-configuration`,
+          'CLOUDTAK_Config_oidc_client': oidcClientId || '',
+          'CLOUDTAK_Config_oidc_scopes': 'openid profile email groups',
           'OIDC_CLIENT_ID': oidcClientId || '',
-          'OIDC_SCOPES': 'openid profile email groups',
           'AUTHENTIK_URL': cdk.Fn.importValue(createAuthImportValue(envConfig.stackName, AUTH_EXPORT_NAMES.AUTHENTIK_URL)),
           'AUTHENTIK_APP_SLUG': envConfig.cloudtak.authentikAppSlug || 'cloudtak',
           'AUTHENTIK_API_TOKEN_SECRET_ARN': cdk.Fn.importValue(createAuthImportValue(envConfig.stackName, AUTH_EXPORT_NAMES.AUTHENTIK_CLOUDTAK_TOKEN_ARN)),
