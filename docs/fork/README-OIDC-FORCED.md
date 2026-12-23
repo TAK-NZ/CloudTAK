@@ -68,11 +68,11 @@ The feature is controlled by the `oidcForced` configuration option in `cdk.json`
 
 ### Frontend Changes
 
-1. **Login Component** (`app/src/components/Login.vue`):
-   - Checks `oidc_forced` status on mount
-   - Automatically redirects to OIDC if forced (unless `?local=true` is present)
+1. **Login box** (`app/src/components/util/LoginBox.vue`):
+   - Reads the `oidc::enforced` setting
+   - Automatically redirects to OIDC if enforced (unless `?local=true`, `sso_error` or `signed_out` is present,
+     or a login that this device began is still open)
    - Handles 403 errors by redirecting to OIDC login
-   - Adds `oidcForced` reactive variable to track state
 
 ### CDK Changes
 
@@ -80,7 +80,7 @@ The feature is controlled by the `oidcForced` configuration option in `cdk.json`
    - Added `oidcForced?: boolean` to the `cloudtak` configuration interface
 
 2. **CloudTAK API Construct** (`cdk/lib/constructs/cloudtak-api.ts`):
-   - Passes `OIDC_FORCED` environment variable to the ECS container
+   - Passes `CLOUDTAK_Config_oidc_enforced` (and `OIDC_FORCED`, for app builds before v14.20.0) to the ECS container
    - Defaults to `true` if not explicitly set to `false`
 
 ## Use Cases

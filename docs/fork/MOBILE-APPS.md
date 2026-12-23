@@ -410,15 +410,12 @@ Colours and theme: also check `styles.xml` and the `StatusBar` block in
 ---
 
 ### SSO inside the app
-
-The web SSO flow (navigate to `/api/login/oidc`, land back on `/login#sso=...`)
-cannot work inside the app: the bundled app and the server are different origins.
-The app instead runs the login in the system browser and gets control back
-through its URL scheme.
-
-1. `app/src/utils/native-sso.ts` creates a random verifier, sends only its SHA-256
-   (`app_challenge`) to `GET /api/login/oidc`, and opens the page with
-   `@capacitor/browser`.
+Inside the app the login cannot end on the server's own `/login` page: the bundled app and the server are
+different origins. The app instead runs the login in the system browser and gets control back through its URL
+scheme. (Since v14.20.0 the web login uses the same code and verifier, only the way back differs.)
+1. `app/src/utils/sso.ts` creates a random verifier, sends only its SHA-256
+   (`challenge`, with `app=true`) to `GET /api/login/oidc`, and opens the page with
+   `@capacitor/browser`. Builds before v14.20.0 send it as `app_challenge`, which the server still accepts.
 2. After the IdP login, `GET /api/login/oidc/callback` returns to
    `nz.tak.app://login?code=...` (a small HTML page with a link, because browsers
    differ on following a bare redirect to a custom scheme). Failures return the same
@@ -426,13 +423,14 @@ through its URL scheme.
 3. The app redeems the code at `POST /api/login/oidc/exchange` with the verifier.
    Any app can claim a custom URL scheme, so the URL carries only a 2-minute code
    that is useless without the verifier, never a session.
-
 No IdP change is needed: the redirect URI is still the server's callback. The
 scheme comes from `MOBILE_APP_SCHEME` on the server (default `nz.tak.app`) and must
-match the Android `custom_url_scheme` string and the iOS `CFBundleURLSchemes`.
+match `APP_SCHEME` in `sso.ts`, the Android `custom_url_scheme` string and the iOS `CFBundleURLSchemes`
+(upstream's own builds use `io.cloudtak.app`; a sync must keep ours).
 Logout in the app opens `/api/logout` in the browser (to end the IdP session) and
 returns to `/login?signed_out=1`, which stops forced SSO from signing straight back in.
-
+Forced SSO also waits while a login that this device began is still open (`hasPendingSSO()`), so the app
+does not start a second one on top of the one that is coming back.
 ### Pause / Resume sharing
 
 Native app only (the web app is unchanged). "Paused" means the user chose to be

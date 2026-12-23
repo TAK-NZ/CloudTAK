@@ -266,12 +266,14 @@ onMounted(() => {
 
 // Settle appStore's auth state while still on /login before the route changes
 // (see settleSession in LoginBox.vue) - Map.vue then mounts once
-async function navigateAfterLogin(): Promise<void> {
+async function navigateAfterLogin(redirect?: string): Promise<void> {
     await appStore.refreshLogin();
     if (!appStore.user) return;
 
-    if (route.query.redirect && !String(route.query.redirect).includes('/login')) {
-        const redirectPath = String(route.query.redirect);
+    const target = redirect || route.query.redirect;
+
+    if (target && !String(target).includes('/login')) {
+        const redirectPath = String(target);
         const resolved = router.resolve(redirectPath);
 
         const isSafeRedirect = (() => {

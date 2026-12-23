@@ -58,7 +58,7 @@ import { CloudTAKTransferHandler } from '../workers/handler.ts';
 import ProfileConfig from '../base/profile.ts';
 import Config from '../base/config.ts';
 import { isNativePlatform, whenForegrounded } from '../utils/capacitor.ts';
-import { ssoLogoutRedirect } from '../utils/native-sso.ts';
+import { ssoLogoutRedirect } from '../utils/sso.ts';
 import { withTimeout } from '../utils/async.ts';
 import { activeTerrainId } from '../utils/basemap-config.ts';
 import type { TerrainByBasemap } from '../utils/basemap-config.ts';

@@ -193,9 +193,9 @@ describe('protocol handler', () => {
     });
 
     it('keeps the cache to MAX_CACHED_SHEETS, dropping the oldest and never the one just stored, and leaves other rows alone', async () => {
-        await db.sprite.put({ id: 'default', updated: 1, json: {}, image: new Blob([PNG]) });
+        await db.sprite.put({ id: 'default', updated: 1, json: {}, image: PNG.slice().buffer });
         for (let i = 0; i < MAX_CACHED_SHEETS; i++) {
-            await db.sprite.put({ id: `${KEY_PREFIX}https://old.example.org/${i}`, updated: 1000 + i, json: JSON_BODY, image: new Blob([PNG]) });
+            await db.sprite.put({ id: `${KEY_PREFIX}https://old.example.org/${i}`, updated: 1000 + i, json: JSON_BODY, image: PNG.slice().buffer });
         }
 
         await viaMapLibre(`${LINZ}.json`);
@@ -212,7 +212,7 @@ describe('refresh', () => {
     const NEW_JSON = { 'icon-new': { x: 0, y: 0, width: 16, height: 16, pixelRatio: 1 } };
 
     async function seed(ageMs: number): Promise<void> {
-        await db.sprite.put({ id: KEY, updated: Date.now() - ageMs, json: JSON_BODY, image: new Blob([PNG], { type: 'image/png' }) });
+        await db.sprite.put({ id: KEY, updated: Date.now() - ageMs, json: JSON_BODY, image: PNG.slice().buffer });
     }
 
     it('does not touch the network while the stored copy is fresh', async () => {

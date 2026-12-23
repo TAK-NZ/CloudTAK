@@ -4,7 +4,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
  * jsdom has no real canvas/Image decoding pipeline (no `canvas` npm package
  * installed), so `decodeSvgBlob()`'s `<img>` + `<canvas>` rasterization is
  * stubbed with minimal fakes here that just need to resolve/produce
- * something shaped like an ImageBitmap - the goal of these tests is to
+ * something shaped like an ImageData - the goal of these tests is to
  * confirm IconManager's *control flow* (which ids get a real image
  * registered vs left unresolved), not pixel-perfect rendering.
  */
@@ -20,7 +20,8 @@ function installCanvasStubs() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (globalThis as any).Image = FakeImage;
 
-    const fakeCtx = { drawImage: vi.fn() };
+    // Icons are read back from the canvas as ImageData (a GPU-backed canvas blocks on that read)
+    const fakeCtx = { drawImage: vi.fn(), getImageData: vi.fn(() => ({ width: 32, height: 32, data: new Uint8ClampedArray(4) })) };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (HTMLCanvasElement.prototype as any).getContext = vi.fn(() => fakeCtx);
 

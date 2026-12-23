@@ -3,7 +3,6 @@ import Config from '../base/config.ts';
 import type { FullConfig } from '../base/config.ts';
 import type { ConfigLogin } from '../types.ts';
 
-// TAK-NZ: no `oidc::*` keys - SSO is driven by GET /api/server/oidc (see LoginBox.vue)
 const configKeys: (keyof FullConfig)[] = [
     'login::name',
     'login::logo',
@@ -14,6 +13,11 @@ const configKeys: (keyof FullConfig)[] = [
     'login::brand::logo',
     'login::background::enabled',
     'login::background::color',
+    'oidc::enforced',
+    'oidc::enabled',
+    'oidc::discovery',
+    'oidc::name',
+    'oidc::logo',
     'passkey::enabled' as keyof FullConfig,
 ];
 
@@ -22,6 +26,13 @@ export interface LoginConfig {
     login: ConfigLogin | undefined;
     passkey: {
         enabled: boolean;
+    };
+    oidc: {
+        enforced: boolean;
+        enabled: boolean;
+        discovery: string;
+        name: string;
+        logo: string;
     };
 }
 
@@ -32,6 +43,13 @@ export const loginConfig = reactive<LoginConfig>({
     passkey: {
         enabled: true,
     },
+    oidc: {
+        enforced: false,
+        enabled: false,
+        discovery: '',
+        name: '',
+        logo: ''
+    }
 });
 
 let inflight: Promise<void> | undefined;
@@ -52,6 +70,11 @@ function applyConfig(config: Partial<FullConfig>): void {
             color: config['login::background::color']
         }
     };
+    loginConfig.oidc.enforced = config['oidc::enforced'] === true;
+    loginConfig.oidc.enabled = config['oidc::enabled'] === true;
+    loginConfig.oidc.discovery = config['oidc::discovery'] as string || '';
+    loginConfig.oidc.name = config['oidc::name'] as string || '';
+    loginConfig.oidc.logo = config['oidc::logo'] as string || '';
     loginConfig.passkey.enabled = (config as Record<string, unknown>)['passkey::enabled'] !== false;
     loginConfig.loaded = true;
 }

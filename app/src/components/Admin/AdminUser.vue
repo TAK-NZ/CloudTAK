@@ -87,6 +87,19 @@
                     </div>
                 </div>
 
+                <div
+                    v-if='user.oidc_sub'
+                    class='col-12 pb-4'
+                >
+                    <TablerToggle
+                        v-model='unlinkSSO'
+                        label='Unlink SSO Identity'
+                    />
+                    <div class='text-muted small'>
+                        The next SSO login with this email address is linked in its place - for a user that was recreated at the Identity Provider
+                    </div>
+                </div>
+
                 <div class='col-12 d-flex align-items-center'>
                     <button
                         class='btn btn-secondary'
@@ -349,6 +362,7 @@ const opened = ref<Set<string>>(new Set());
 const loading = ref(false);
 const error = ref<Error | undefined>();
 const edit = ref(false);
+const unlinkSSO = ref(false);
 const eraseConfirm = ref('');
 const user = ref<User>(await fetchUser());
 
@@ -378,9 +392,12 @@ async function saveUser(): Promise<void> {
         body: {
             // The IdP group owns this flag for SSO users; the API rejects changes to it
             ...(user.value.system_admin_locked ? {} : { system_admin: user.value.system_admin }),
-            disabled: user.value.disabled
+            disabled: user.value.disabled,
+            oidc_sub: unlinkSSO.value ? null : undefined
         }
     });
+
+    unlinkSSO.value = false;
 
     if (res.error) {
         error.value = new Error(res.error.message);

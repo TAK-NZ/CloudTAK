@@ -1,16 +1,6 @@
+import type { Response } from 'express';
 import Err from '@openaddresses/batch-error';
-import { timingSafeEqual } from 'node:crypto';
-
-/**
- * Binds an SSO login to the browser that started it: /login/oidc sets this
- * cookie to a random nonce that is also signed into `state`, and the callback
- * only proceeds when the two match. Without it, `state` alone is a bearer
- * value, so an attacker could begin a login with their own IdP account and
- * get a victim's browser to complete it (login CSRF).
- */
-export const OIDC_COOKIE = 'cloudtak-oidc';
-export const OIDC_COOKIE_PATH = '/api/login/oidc';
-export const OIDC_STATE_MS = 10 * 60 * 1000;
+import { canonicalUsername } from '../../common/models/Profile.js';
 
 export type OIDCConfig = {
     discovery: string;
@@ -24,14 +14,13 @@ export type OIDCDiscovery = {
     authorization_endpoint: string;
     token_endpoint: string;
     userinfo_endpoint: string;
+    end_session_endpoint?: string;
+    token_endpoint_auth_methods_supported?: string[];
 };
 
 const DISCOVERY_CACHE_MS = 5 * 60 * 1000;
 const discoveryCache = new Map<string, { fetched: number; doc: OIDCDiscovery }>();
 
-/**
- * Fetch and cache the OpenID Connect Discovery document for the configured provider
- */
 export async function discovery(url: string): Promise<OIDCDiscovery> {
     const cached = discoveryCache.get(url);
     if (cached && Date.now() - cached.fetched < DISCOVERY_CACHE_MS) {
@@ -56,10 +45,18 @@ export async function discovery(url: string): Promise<OIDCDiscovery> {
         }
     }
 
+    const methods = Array.isArray(doc.token_endpoint_auth_methods_supported)
+        ? doc.token_endpoint_auth_methods_supported.filter((m): m is string => typeof m === 'string')
+        : undefined;
+
     const parsed: OIDCDiscovery = {
         authorization_endpoint: String(doc.authorization_endpoint),
         token_endpoint: String(doc.token_endpoint),
         userinfo_endpoint: String(doc.userinfo_endpoint),
+        ...(typeof doc.end_session_endpoint === 'string' && doc.end_session_endpoint
+            ? { end_session_endpoint: doc.end_session_endpoint }
+            : {}),
+        ...(methods && methods.length ? { token_endpoint_auth_methods_supported: methods } : {}),
     };
 
     discoveryCache.set(url, { fetched: Date.now(), doc: parsed });
@@ -67,39 +64,78 @@ export async function discovery(url: string): Promise<OIDCDiscovery> {
     return parsed;
 }
 
-export function authorizationUrl(disc: OIDCDiscovery, oidc: OIDCConfig, state: string): string {
+export function clearDiscoveryCache(): void {
+    discoveryCache.clear();
+}
+
+/**
+ * @param challenge - PKCE S256 challenge (RFC 7636): the verifier behind it stays in the browser's cookie, so a code
+ *                    that is intercepted on its way back from the IdP cannot be redeemed without it
+ */
+export function authorizationUrl(disc: OIDCDiscovery, oidc: OIDCConfig, state: string, challenge?: string): string {
     const url = new URL(disc.authorization_endpoint);
     url.searchParams.set('response_type', 'code');
     url.searchParams.set('client_id', oidc.client);
     url.searchParams.set('redirect_uri', oidc.redirect);
     url.searchParams.set('scope', oidc.scopes || 'openid profile email');
     url.searchParams.set('state', state);
+    if (challenge) {
+        url.searchParams.set('code_challenge', challenge);
+        url.searchParams.set('code_challenge_method', 'S256');
+    }
     return String(url);
 }
 
 /**
- * Exchange an Authorization Code for tokens - performed server side over TLS
- * directly with the IdP so the returned tokens are implicitly trusted
+ * RP-Initiated Logout URL, if the provider advertises an end session endpoint
  */
-export async function exchangeCode(disc: OIDCDiscovery, oidc: OIDCConfig, code: string): Promise<{
-    access_token: string;
-    id_token?: string;
-}> {
+export function endSessionUrl(disc: OIDCDiscovery, oidc: OIDCConfig): string | undefined {
+    if (!disc.end_session_endpoint) return undefined;
+
+    const url = new URL(disc.end_session_endpoint);
+    url.searchParams.set('client_id', oidc.client);
+    return String(url);
+}
+
+function pickTokenAuthMethod(disc: OIDCDiscovery): 'client_secret_basic' | 'client_secret_post' {
+    const supported = disc.token_endpoint_auth_methods_supported;
+    if (!supported || !supported.length) return 'client_secret_basic';
+    if (supported.includes('client_secret_basic')) return 'client_secret_basic';
+    if (supported.includes('client_secret_post')) return 'client_secret_post';
+    return 'client_secret_basic';
+}
+
+/**
+ * @param verifier - The PKCE verifier whose challenge began the login
+ * @returns The access token of the user that logged in
+ */
+export async function exchangeCode(disc: OIDCDiscovery, oidc: OIDCConfig, code: string, verifier?: string): Promise<string> {
+    const method = pickTokenAuthMethod(disc);
+    const body = new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: oidc.redirect,
+    });
+    if (verifier) body.set('code_verifier', verifier);
+
+    const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded',
+    };
+
+    if (method === 'client_secret_basic') {
+        headers.Authorization = `Basic ${Buffer.from(`${oidc.client}:${oidc.secret}`).toString('base64')}`;
+    } else {
+        body.set('client_id', oidc.client);
+        body.set('client_secret', oidc.secret);
+    }
+
     let res;
     try {
         res = await fetch(disc.token_endpoint, {
             method: 'POST',
-            headers: {
-                'Accept': 'application/json',
-                'Content-Type': 'application/x-www-form-urlencoded',
-            },
-            body: String(new URLSearchParams({
-                grant_type: 'authorization_code',
-                code,
-                redirect_uri: oidc.redirect,
-                client_id: oidc.client,
-                client_secret: oidc.secret,
-            })),
+            headers,
+            body: String(body),
         });
     } catch (err) {
         throw new Err(400, err instanceof Error ? err : null, 'OIDC Token Exchange failed');
@@ -107,22 +143,14 @@ export async function exchangeCode(disc: OIDCDiscovery, oidc: OIDCConfig, code: 
 
     if (!res.ok) throw new Err(401, null, `OIDC Token Exchange failed: ${res.status}`);
 
-    const body = await res.json() as Record<string, unknown>;
-    if (typeof body.access_token !== 'string' || !body.access_token) {
+    const tokenBody = await res.json() as Record<string, unknown>;
+    if (typeof tokenBody.access_token !== 'string' || !tokenBody.access_token) {
         throw new Err(401, null, 'OIDC Token Exchange did not return an access_token');
     }
 
-    return {
-        access_token: body.access_token,
-        id_token: typeof body.id_token === 'string' ? body.id_token : undefined,
-    };
+    return tokenBody.access_token;
 }
 
-/**
- * Validate the Access Token against the IdP's UserInfo endpoint and return the claims.
- * Authentik includes `groups` in the userinfo response when the `groups` scope/claim
- * mapping is attached to the OAuth2 provider (configured by the OIDC setup Lambda).
- */
 export async function userinfo(disc: OIDCDiscovery, accessToken: string): Promise<Record<string, unknown>> {
     let res;
     try {
@@ -141,9 +169,44 @@ export async function userinfo(disc: OIDCDiscovery, accessToken: string): Promis
     return await res.json() as Record<string, unknown>;
 }
 
+export type OIDCIdentity = {
+    /** The key of the user's Profile - always lowercase, like every other way of signing in */
+    username: string;
+    /** The name as the Identity Provider spells it, which is what Authentik looks the account up by */
+    login: string;
+    /** The subject of the user at the Identity Provider */
+    subject: string;
+};
+
 /**
- * Read a single cookie out of a raw Cookie header
+ * TAK-NZ: the user is identified by `preferred_username` (the name the IdP would log the user in with),
+ * falling back to `email` for an IdP that does not send it - not by the email alone, which not every Authentik
+ * account has, and which is not what SCIM provisions the Profile under.
+ *
+ * The subject does not name the user, it guards the name: it is bound to the Profile on the first SSO login
+ * (see OIDCControl.link) so a username that is later given to someone else does not reach the old Profile.
  */
+export function identityFromClaims(claims: Record<string, unknown>): OIDCIdentity {
+    if (typeof claims.sub !== 'string' || !claims.sub) {
+        throw new Err(400, null, 'OIDC UserInfo did not return a sub claim');
+    }
+
+    let login: string;
+    if (typeof claims.preferred_username === 'string' && claims.preferred_username.trim()) {
+        login = claims.preferred_username.trim();
+    } else if (typeof claims.email === 'string' && claims.email.trim()) {
+        login = claims.email.trim().toLowerCase();
+    } else {
+        throw new Err(400, null, 'OIDC UserInfo did not return a preferred_username or email claim');
+    }
+
+    return {
+        username: canonicalUsername(login),
+        login,
+        subject: claims.sub,
+    };
+}
+
 export function cookieValue(header: string | undefined, name: string): string | undefined {
     for (const part of (header || '').split(';')) {
         const idx = part.indexOf('=');
@@ -154,15 +217,62 @@ export function cookieValue(header: string | undefined, name: string): string | 
 }
 
 /**
- * Constant time check that the nonce signed into `state` is the one in the browser's cookie
+ * Only messages written for the user are shown on the login page
  */
-export function nonceMatches(expected: unknown, actual: string | undefined): boolean {
-    if (typeof expected !== 'string' || !expected || !actual) return false;
+export function errorMessage(err: unknown): string {
+    // `safe` is the text written for the user: `message` is that of the error an Err wraps (a refused connection, a
+    // bad signature), which names hosts and addresses
+    return err instanceof Err ? err.safe : 'SSO Login Failed';
+}
 
-    const a = Buffer.from(expected);
-    const b = Buffer.from(actual);
+/** TAK-NZ: the scheme the native build registers, `nz.tak.app` unless MOBILE_APP_SCHEME says otherwise */
+function appScheme(): string {
+    return process.env.MOBILE_APP_SCHEME || 'nz.tak.app';
+}
 
-    return a.length === b.length && timingSafeEqual(a, b);
+function escapeHtml(value: string): string {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+/**
+ * Browsers differ on following a redirect to a custom scheme, so the mobile
+ * app is returned to by a page that also carries a link
+ */
+function appRedirectPage(url: string): string {
+    const href = escapeHtml(url);
+
+    return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="0;url=${href}">
+<title>Return to TAK.NZ</title>
+</head>
+<body style="font-family: system-ui, sans-serif; text-align: center; padding: 48px 16px;">
+<p>Returning to the TAK.NZ app&hellip;</p>
+<p><a href="${href}">Open TAK.NZ</a></p>
+</body>
+</html>`;
+}
+
+/**
+ * Hand the outcome of a login back to the client that began it: the mobile
+ * app by its URL scheme, or the web login page
+ */
+export function returnToClient(res: Response, app: boolean, outcome: { code: string } | { sso_error: string }): void {
+    const query = new URLSearchParams(outcome);
+
+    if (app) {
+        res.type('html').send(appRedirectPage(`${appScheme()}://login?${query}`));
+    } else {
+        res.redirect(`/login?${query}`);
+    }
 }
 
 /**

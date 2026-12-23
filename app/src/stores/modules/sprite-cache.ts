@@ -108,7 +108,7 @@ export function registerSpriteCacheProtocol(): void {
         const sheet = await resolveSheet(base);
 
         if (ext === 'json') return { data: sheet.json };
-        return { data: await sheet.image.arrayBuffer() };
+        return { data: await bytesOf(sheet.image) };
     });
 }
 
@@ -126,6 +126,14 @@ export function resetSpriteCache(): void {
  * it returns an empty sheet, because MapLibre waits for every sprite of a style and one failure would take
  * the others down with it. An empty sheet is never stored.
  */
+/**
+ * Sheets are stored as bytes (a database that holds Blobs is slow to write on WebKit), but one stored by an earlier
+ * release is still a Blob
+ */
+async function bytesOf(image: ArrayBuffer | Blob): Promise<ArrayBuffer> {
+    return image instanceof Blob ? await image.arrayBuffer() : image;
+}
+
 async function resolveSheet(base: string): Promise<DBSprite> {
     const key = `${KEY_PREFIX}${base}`;
 
@@ -145,7 +153,7 @@ async function resolveSheet(base: string): Promise<DBSprite> {
         return await singleFlight(base, false);
     } catch (err) {
         console.warn(`Sprite '${base}' is not available and has not been stored yet, using an empty sheet`, err);
-        return { id: key, updated: 0, json: {}, image: new Blob([EMPTY_PNG], { type: 'image/png' }) };
+        return { id: key, updated: 0, json: {}, image: EMPTY_PNG.slice().buffer };
     }
 }
 
@@ -194,7 +202,7 @@ async function fetchPair(base: string, revalidate: boolean): Promise<DBSprite> {
     const decoded = await createImageBitmap(image);
     decoded.close?.();
 
-    const row: DBSprite = { id: `${KEY_PREFIX}${base}`, updated: Date.now(), json: json as Record<string, unknown>, image };
+    const row: DBSprite = { id: `${KEY_PREFIX}${base}`, updated: Date.now(), json: json as Record<string, unknown>, image: await image.arrayBuffer() };
     try {
         await db.sprite.put(row);
         await trim(row.id);
