@@ -467,7 +467,10 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
 `app/src/utils/low-data.ts`, `app/src/stores/device/network.ts`, `app/src/workers/atlas.ts` (`setLowData`),
 `app/src/workers/atlas-profile.ts`, `app/src/stores/map.ts`, `app/src/plugins/settings/MenuSettingsDataUse.vue`,
 `app/src/components/CloudTAK/LowDataChip.vue` (in `Map.vue` and `MainMenuContents.vue`),
-`api/stateless/lib/profile-location.ts`, `api/stateless/routes/profile-location.ts`
+`api/stateless/lib/profile-location.ts`, `api/stateless/routes/profile-location.ts`,
+`app/src/utils/low-data-state.ts`, `app/src/stores/modules/deferred-downloads.ts`, `app/src/stores/modules/sprite-cache.ts`,
+`app/src/stores/modules/offline-packs.ts`, `app/src/base/icon.ts` (`Icon.hydrate`), `app/src/workers/atlas-sync.ts` (`syncIcons`),
+`app/src/plugins/basemaps/MenuOfflinePacks.vue`, `app/src/plugins/basemaps/OfflinePackConfirmDialog.vue`
 TAK-NZ/CloudTAK#354, part of #345. One place decides whether this device should use less data:
 - **The decision** (`low-data.ts`, `NetworkStatus.isLowData`). The user sees it as "Data saver" ("Low data" reads as running out of data on a per-GB plan; the code keeps the name
   low-data, and the `cloudtak-low-data` key). A per-device setting (Settings, Data Use:
@@ -493,7 +496,21 @@ TAK-NZ/CloudTAK#354, part of #345. One place decides whether this device should 
   interval; a missing or invalid header means 60 s). Older apps send no header and behave as before.
 - **Not done here.** Native POSTs are still sent while the app is open, where the server discards them
   (`location-arbiter.ts`). Android's plugin code ends each POST with `disconnect()`, so each one probably opens a new
-  TLS connection. That needs a measurement on a phone first (#354, #356). Deferred downloads are also still to do.
+  TLS connection. That needs a measurement on a phone first (#354, #356).
+- **Deferred downloads** (`shouldDeferTransfer` in `low-data.ts`). With the mode on, work nobody asked for waits:
+  - *Icon sets.* `AtlasSync.syncIcons()` lists the stale iconsets (`Icon.hydrate({ defer: true })`) and fetches none, so the
+    big `/api/icon?limit=0` requests do not run. The worker tells the main thread how many wait (`Deferred_Change`).
+    The map still fetches single icons as it needs them (`IconManager.fetchRemoteImage`). The built-in `default` sprite is
+    still fetched on a first launch, because the map cannot draw without it.
+  - *Sprite refresh.* `sprite-cache.ts` keeps serving the stored sheet and holds the background refresh. A sheet that was
+    never stored is still fetched, for the same reason. Mission templates are one small metadata list and are not held.
+  - *Fetching them.* `stores/modules/deferred-downloads.ts` does it, from "Update now" (Settings, Data Use) or when the
+    mode turns off. `syncIcons({ force: true })` skips the hold, and the `IconManager` refresh uses it because the user asked.
+  - *Offline maps* are only ever started by the user. With the mode on, the pack screen shows a banner and asks first, with
+    the size (`OfflinePackConfirmDialog.vue`): Download now, or Wait for Wi-Fi. A pack whose file fails its check is not
+    downloaded a second time on its own; it is marked failed with the reason, and Download tries again.
+  - `utils/low-data-state.ts` holds the current decision for modules that cannot import the store (sprite cache, pack
+    downloader). The map store sets it.
 - **Measured in the lab** (HTTP/2 + TLS, fixed manual location, WebSocket compression on): reports 30 s apart with a
   90 s stale time in low-data mode, 2 s apart (the profile's own setting) with 60 s when switched off, and back to
   30 s when switched on again, without reloading the app. A stationary user is 0.08 kbps over the WebSocket with

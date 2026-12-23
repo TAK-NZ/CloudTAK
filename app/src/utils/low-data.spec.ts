@@ -6,6 +6,7 @@ import {
     parseLowDataSetting,
     positionIntervalMs,
     selfStaleMs,
+    shouldDeferTransfer,
     LOW_DATA_MIN_POSITION_INTERVAL_MS,
     MIN_SELF_STALE_MS,
 } from './low-data.ts';
@@ -83,5 +84,18 @@ describe('lowDataReason', () => {
         expect(lowDataReasonText('ultra')).toContain('satellite');
         expect(lowDataReasonText('constrained')).toContain('Data Saver');
         expect(lowDataReasonText('setting')).toContain('Settings');
+    });
+});
+
+describe('shouldDeferTransfer', () => {
+    it('holds back what nobody asked for in low-data mode', () => {
+        expect(shouldDeferTransfer(true, false)).toBe(true);
+    });
+    it('never holds back what the user asked for', () => {
+        expect(shouldDeferTransfer(true, true)).toBe(false);
+    });
+    it('holds nothing back when low-data mode is off', () => {
+        expect(shouldDeferTransfer(false, false)).toBe(false);
+        expect(shouldDeferTransfer(false, true)).toBe(false);
     });
 });

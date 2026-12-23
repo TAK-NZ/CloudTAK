@@ -26,6 +26,8 @@ import { useSharingStore } from './sharing.ts';
 import { sessionLabel } from '../utils/session-label.ts';
 import { positionIntervalMs, LOCATION_INTERVAL_HEADER } from '../utils/low-data.ts';
 import type { LowDataReason } from '../utils/low-data.ts';
+import { setLowDataState } from '../utils/low-data-state.ts';
+import { initDeferredDownloads, setDeferredIconsets } from './modules/deferred-downloads.ts';
 import * as Comlink from 'comlink';
 import AtlasWorker from '../workers/atlas.ts?worker&url';
 import COT from '../base/cot.ts';
@@ -170,6 +172,7 @@ export const useMapStore = defineStore('cloudtak', {
         _removePushTokenListener?: () => void;
         _removeOfflineTiles?: () => void;
         _removeOfflinePacks?: () => void;
+        _stopDeferredDownloads?: () => void;
         _overlaySubscription?: { unsubscribe: () => void };
         _overlayReconcile?: Promise<void>;
         _overlayReconcileQueued?: boolean;
@@ -404,6 +407,7 @@ export const useMapStore = defineStore('cloudtak', {
         setLowData: function(on: boolean): void {
             if (this.isLowData === on) return;
             this.isLowData = on;
+            setLowDataState(on);
             if (isNativePlatform() && this.workerStarted && this.location === LocationState.Live) {
                 void this.startLocationWatch();
             }
@@ -853,6 +857,10 @@ export const useMapStore = defineStore('cloudtak', {
             if (this._removeOfflinePacks) {
                 this._removeOfflinePacks();
                 this._removeOfflinePacks = undefined;
+            }
+            if (this._stopDeferredDownloads) {
+                this._stopDeferredDownloads();
+                this._stopDeferredDownloads = undefined;
             }
             if (this._overlaySubscription) {
                 this._overlaySubscription.unsubscribe();
@@ -1417,6 +1425,12 @@ export const useMapStore = defineStore('cloudtak', {
             // arrive later with Network_Change
             this.isLowData = useDeviceStore().network.isLowData;
             this.lowDataReason = useDeviceStore().network.lowDataReason;
+            setLowDataState(this.isLowData);
+            // TAK.NZ: what Data saver holds back is fetched when the user asks or the link recovers (#354)
+            this._stopDeferredDownloads?.();
+            this._stopDeferredDownloads = initDeferredDownloads({
+                syncIconsNow: () => this.worker.sync.syncIcons({ force: true }),
+            });
             await withTimeout(this.worker.setLowData(this.isLowData), WORKER_INIT_TIMEOUT_MS, 'Low-data mode');
             await withTimeout(this.worker.init(token || ''), WORKER_INIT_TIMEOUT_MS, 'Atlas worker init');
 
@@ -1505,6 +1519,8 @@ export const useMapStore = defineStore('cloudtak', {
                         this.setLowData(msg.body.lowData);
                         this.lowDataReason = msg.body.lowData ? (msg.body.lowDataReason ?? 'setting') : null;
                     }
+                } else if (msg.type === WorkerMessageType.Deferred_Change) {
+                    setDeferredIconsets(Number(msg.body?.iconsets) || 0);
                 } else if (msg.type === WorkerMessageType.Sync_Trigger) {
                     this.syncTrigger = { reason: msg.body.reason, at: Date.now() };
                 } else if (msg.type === WorkerMessageType.Sync_Complete) {
@@ -1799,7 +1815,8 @@ export const useMapStore = defineStore('cloudtak', {
             cameraFollower = new CameraFollower(map);
             this._draw = markRaw(new DrawTool(this));
             this._icons = markRaw(new IconManager(map, {
-                syncIcons: () => this.worker.sync.syncIcons(),
+                // A refresh the user asked for is not held back by Data saver
+                syncIcons: () => this.worker.sync.syncIcons({ force: true }),
                 syncIconset: (uid) => this.worker.sync.syncIconset(uid)
             }));
             this.loadingStage = 'Building menus…';
