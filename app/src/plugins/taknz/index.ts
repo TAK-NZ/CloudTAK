@@ -1,4 +1,4 @@
-import { IconDeviceTv, IconLayoutKanban } from '@tabler/icons-vue';
+import { IconDeviceTv, IconLayoutKanban, IconUpload } from '@tabler/icons-vue';
 import type { CorePlugin } from '../types.ts';
 
 /**
@@ -34,6 +34,21 @@ export default {
             tooltip: 'Event Board',
             description: 'Track and triage Core Events on a board',
             icon: IconLayoutKanban,
+        });
+        // Photos and files waiting to be sent (TAK-NZ/CloudTAK#355)
+        api.routes.add({
+            path: 'uploads',
+            name: 'home-menu-uploads',
+            component: () => import('./MenuUploads.vue')
+        }, 'home-menu');
+        api.menu.add({
+            key: 'uploads',
+            order: 1150,
+            label: 'Uploads',
+            route: '/menu/uploads',
+            tooltip: 'Uploads',
+            description: 'Photos and files waiting to be sent',
+            icon: IconUpload,
         });
     }
 } satisfies CorePlugin;

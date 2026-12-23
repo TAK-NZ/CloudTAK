@@ -1,4 +1,4 @@
-import Dexie, { liveQuery as dexieLiveQuery, RangeSet, type EntityTable, type Observable } from 'dexie';
+import Dexie, { liveQuery as dexieLiveQuery, RangeSet, type EntityTable, type Observable, type Table } from 'dexie';
 import { withTimeout, TimeoutError } from './utils/async.ts';
 import type {
     Feature,
@@ -403,6 +403,41 @@ export type DBOfflinePack = {
     /** When the download was verified and the pack became usable, 0 until then */
     installed: number;
 };
+/** TAK.NZ: a photo or file on its way to the server. The bytes are in `upload_block` until it is sent */
+export type DBUploadState = 'waiting' | 'sending' | 'sent' | 'failed' | 'held';
+export interface DBUpload {
+    id: string;
+    /** `attachment` is a photo or file on a marker, `mission-file` goes into a Data Sync, `import` into the import manager */
+    kind: 'attachment' | 'mission-file' | 'import';
+    name: string;
+    size: number;
+    /** SHA-256 of the whole file, lower case hex. For a photo it is also the attachment hash on the marker */
+    sha256: string;
+    mime: string;
+    /** GUID of the Data Sync */
+    mission?: string;
+    /** The Data Sync's own token (the MissionAuthorization header), when the person has one for it */
+    missionToken?: string;
+    /** The marker the photo belongs to */
+    feature?: string;
+    state: DBUploadState;
+    /** Bytes the server has confirmed */
+    offset: number;
+    /** The session on the server */
+    session?: string;
+    attempts: number;
+    error?: string;
+    /** Why a held upload waits: for Wi-Fi, or for the person */
+    held?: 'wifi' | 'user';
+    created: number;
+    updated: number;
+    sent?: number;
+}
+export interface DBUploadBlock {
+    id: string;
+    seq: number;
+    bytes: ArrayBuffer;
+}
 export type DatabaseType = Dexie & {
     icon: EntityTable<DBIconRow, 'name'>,
     iconset: EntityTable<DBIconset, 'uid'>,
@@ -435,7 +470,9 @@ export type DatabaseType = Dexie & {
     contact: EntityTable<ContactRecord, 'uid'>,
     taxonomy: EntityTable<DBTaxonomy, 'type'>,
     plugin: EntityTable<Plugin, 'id'>,
-    offline_pack: EntityTable<DBOfflinePack, 'id'>
+    offline_pack: EntityTable<DBOfflinePack, 'id'>,
+    upload: EntityTable<DBUpload, 'id'>,
+    upload_block: Table<DBUploadBlock, [string, number]>
 };
 
 // Dexie's default result cache deep-clones every live query delivery on the
@@ -532,6 +569,11 @@ db.version(9).stores({
 });
 db.version(10).stores({
     offline_pack: 'id, basemap',
+});
+// TAK.NZ: photos and files waiting to be sent, and the bytes of each in blocks (TAK-NZ/CloudTAK#355)
+db.version(11).stores({
+    upload: 'id, state, sha256, updated',
+    upload_block: '[id+seq]',
 });
 
 let reopenPromise: Promise<void> | null = null;

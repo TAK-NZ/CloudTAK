@@ -72,6 +72,7 @@ export function applyContextOverrides(
     s3: {
       ...baseConfig.s3,
       enableVersioning: app.node.tryGetContext('enableVersioning') ? app.node.tryGetContext('enableVersioning') === 'true' : baseConfig.s3.enableVersioning,
+      uploadRetentionDays: app.node.tryGetContext('uploadRetentionDays') ? Number(app.node.tryGetContext('uploadRetentionDays')) : baseConfig.s3.uploadRetentionDays,
     },
   };
 }

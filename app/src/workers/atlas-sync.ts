@@ -36,6 +36,7 @@ import { shouldDeferTransfer } from '../utils/low-data.ts';
 import { syncOverlays, applyOverlay, removeOverlay } from '../base/overlay-sync.ts';
 import Icon from '../base/icon.ts';
 import FeatureOutbox from '../base/feature-outbox.ts';
+import UploadOutbox from '../base/upload-outbox.ts';
 import ContactManager from '../base/contact.ts';
 import GroupManager from '../base/group.ts';
 import Chatroom from '../base/chatroom.ts';
@@ -128,6 +129,11 @@ export default class AtlasSync {
 
         this.offSync = this.atlas.conn.onSync((reason) => this.onTrigger(reason));
 
+        // TAK.NZ: photos and files that were waiting when the app was last closed (TAK-NZ/CloudTAK#355)
+        void UploadOutbox.load().then(() => UploadOutbox.resume()).catch((err: unknown) => {
+            console.error('AtlasSync: Failed to send the waiting uploads', err);
+        });
+
         await this.fullSync({ maxAge: INITIAL_SYNC_MAX_AGE_MS });
     }
 
@@ -137,10 +143,34 @@ export default class AtlasSync {
      */
     private onTrigger(reason: SyncTriggerReason): void {
         void FeatureOutbox.push();
+        void UploadOutbox.resume();
 
         this.syncMissions().catch((err: unknown) => {
             console.error(`AtlasSync: Failed to sync missions after ${reason} restored`, err);
         });
+    }
+
+    /**
+     * TAK.NZ: send the photos and files that are waiting. Called when one was added, and returns at once: the
+     * progress is in the `upload` table
+     */
+    pushUploads(): void {
+        void UploadOutbox.push();
+    }
+
+    /** TAK.NZ: try the uploads now, as if the connection had just come back */
+    resumeUploads(): void {
+        void UploadOutbox.resume();
+    }
+
+    /** TAK.NZ: take an upload off the queue and tell the server to forget what it has of it */
+    async removeUpload(id: string): Promise<void> {
+        await UploadOutbox.remove(id);
+    }
+
+    /** TAK.NZ: try a refused upload again */
+    async retryUpload(id: string): Promise<void> {
+        await UploadOutbox.retry(id);
     }
 
     /**

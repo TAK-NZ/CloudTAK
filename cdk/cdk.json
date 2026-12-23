@@ -73,7 +73,8 @@
         "enableContainerInsights": false
       },
       "s3": {
-        "enableVersioning": true
+        "enableVersioning": true,
+        "uploadRetentionDays": 7
       },
       "mediainfra": {
         "mediaHostname": "media",
@@ -136,7 +137,8 @@
         "enableContainerInsights": true
       },
       "s3": {
-        "enableVersioning": true
+        "enableVersioning": true,
+        "uploadRetentionDays": 7
       },
       "mediainfra": {
         "mediaHostname": "media",

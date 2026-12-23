@@ -123,6 +123,11 @@ export interface ContextEnvironmentConfig {
   };
   s3: {
     enableVersioning: boolean;
+    /**
+     * Days after which what a phone has sent of an upload that was never finished is deleted (the `upload/` prefix of the
+     * asset bucket, see TAK-NZ/CloudTAK#355). Unset means the bucket keeps it.
+     */
+    uploadRetentionDays?: number;
   };
   mediainfra: {
     mediaHostname: string;

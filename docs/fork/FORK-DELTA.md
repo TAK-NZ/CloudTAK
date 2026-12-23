@@ -515,6 +515,74 @@ TAK-NZ/CloudTAK#354, part of #345. One place decides whether this device should 
   90 s stale time in low-data mode, 2 s apart (the profile's own setting) with 60 s when switched off, and back to
   30 s when switched on again, without reloading the app. A stationary user is 0.08 kbps over the WebSocket with
   compression (1.4 kbps without). A moving user was not measured.
+### Quick Pic photo size with Data saver on
+`app/src/utils/photo-size.ts`, `app/src/components/CloudTAK/Inputs/QuickPicInput.vue`
+TAK-NZ/CloudTAK#355 (first stage), part of #354 item 6. With Data saver on, Quick Pic asks the camera for a smaller picture
+(1024 px wide, JPEG quality 60) instead of 1600 px at quality 80, so it sends faster on a slow link.
+- **The choice.** Data saver off: nothing changes, and the camera opens as soon as the pane does. Data saver on: the pane first
+  shows "Photo size" (Data saver size, or Full size) and waits for the Take Photo button. Full size is remembered on this device
+  (`localStorage` key `cloudtak-quick-pic-full-size`), like the Data saver setting itself, and applies only while Data saver is on.
+- **Browser.** The `<input capture>` of the web app has no size control, so with Data saver on `shrinkPhoto()` scales the
+  file on a canvas. A picture that is already small enough, cannot be decoded, or comes out larger is sent as it was.
+- **Not measured.** The size of a real photo at these settings, and the upload time on a slow link. Check on a phone (#356).
+### Resumable uploads (upload sessions)
+`api/stateless/routes/upload.ts`, `api/stateless/lib/control/upload.ts`, `api/common/aws/s3.ts` (`listAll`, `delMany`, `putIfAbsent`),
+`api/test/upload.srv.test.ts`, `cdk/lib/constructs/s3-resources.ts` (`s3.uploadRetentionDays` in `cdk.json`)
+TAK-NZ/CloudTAK#355 (stage 2). New routes, nothing upstream is edited except the helper additions in `s3.ts`.
+- **Why.** The single-request upload routes restart from zero when the link drops. A session takes the file in chunks and says where
+  it is, so a phone on a slow link carries on from the last chunk. `PUT /api/attachment`, `POST /api/marti/missions/:guid/upload` and
+  `PUT /api/import` stay as they are for older apps.
+- **Calls.** `POST /api/upload` (kind `attachment`, `mission-file` or `import`; name, size, sha256, optional Data Sync) starts a session or
+  finds the one that is there, and answers `done` at once when the attachment is stored. `PATCH /api/upload/:id` takes a chunk
+  (`Upload-Offset` header, `application/octet-stream` body; a wrong offset is 409, ask `GET /api/upload/:id`).
+  `POST /api/upload/:id/finish` repeats the last step when every byte is in but the TAK Server failed. `DELETE` cancels.
+- **State is in the asset bucket**, under `upload/<id>/`: `meta.json`, one object per chunk named by its byte offset, a `lock`, and
+  `done.json` with the result (so a repeat of the last chunk answers the same). The API runs as several tasks, so nothing is kept in
+  memory or on local disk between requests. The id is a hash of (user, kind, Data Sync, sha256): the same file sent to the same place is
+  the same session. Chunks are expired by the lifecycle rule (`s3.uploadRetentionDays`, 7 in `cdk.json`; unset keeps them).
+- **Finishing.** The last chunk puts the file together, checks the SHA-256 against the announced one (422 and the session is dropped on a
+  mismatch) and delivers it like the single-request route: `attachment/<sha>/<name>` in S3 (and the Data Sync, when one is given),
+  a Data Sync through `Files.upload` and `attachContents`, an import through the same rows as `PUT /api/import`.
+- **The TAK Server hop.** It has no resumable upload, and a repeated `POST /Marti/sync/upload` of the same bytes makes another row
+  (checked on 5.9.39). So the hash is looked up first (`GET /Marti/sync/content?hash=`) and a file the TAK Server already holds is only
+  attached. The TAK Server's own size limit (`GET /Marti/api/files/config`) is checked when the session starts. node-tak's `Files.config()`
+  uses another path and does not work on a real server.
+- **Limits.** 100 MB a file (`MAX_UPLOAD_BYTES`), chunks 16 KiB to 2 MiB.
+### Upload queue: photos are kept on the device and sent in the background
+`app/src/base/upload-outbox.ts`, `app/src/utils/upload-queue.ts`, `app/src/utils/use-uploads.ts`, `app/src/database.ts` (tables `upload`
+and `upload_block`, db version 11), `app/src/workers/atlas-sync.ts` (`pushUploads`, `resumeUploads`, `retryUpload`, `removeUpload`),
+`app/src/components/CloudTAK/Inputs/QuickPicInput.vue`, `app/src/components/CloudTAK/Property/PropertyAttachments.vue`,
+`app/src/components/CloudTAK/UploadStatusRow.vue`, `app/src/components/CloudTAK/UploadsChip.vue` (in `Map.vue` and `MainMenuContents.vue`),
+`app/src/plugins/taknz/` (menu entry and `MenuUploads.vue`), `app/src/std.ts` (`getServer` takes a timeout)
+TAK-NZ/CloudTAK#355 (stage 3). Uses the upload sessions above.
+- **Quick Pic.** The photo is written to `upload`/`upload_block` and hashed (SHA-256, the same as the server's), the marker is added at once
+  with that hash as its attachment, and the worker sends the bytes. The hash is final before anything is sent, so the marker never has to be
+  changed afterwards. With no connection nothing is lost: the marker is on the map, the Uploads chip says "1 upload waiting", and the
+  photo goes when the link returns.
+- **Storage.** Bytes are kept in 256 KiB blocks (`upload_block`, key `[id+seq]`), as ArrayBuffers and not Blobs (the WebKit finding for icons), so a
+  large file is never one buffer. Dexie db version 10 is the offline packs above. Upstream's last version is 9.
+- **Sending** (`UploadOutbox`, same shape as `FeatureOutbox`). One pass at a time, one upload after another. Chunks are sized from how fast the
+  last ones went (`nextChunkBytes`: about 8 seconds of data, 16 KiB to 512 KiB, 32 KiB to begin with) and the offset always comes from the
+  server, so a chunk that arrived but was not acknowledged is not sent twice (409, then `GET`). A refusal the server will keep making (4xx other
+  than 401, 408, 409, 425, 429) leaves the row `failed` with the reason; anything else retries after 30 s, doubling to 5 min, and at once when
+  the connection comes back (`Sync_Trigger`) or the app starts. A session the server lost starts again from byte 0 (twice at most).
+- **Screens.** Settings is untouched. Menu, Uploads lists every upload with its state; the chip sits under the Data saver chip on the map and in
+  the main menu; a marker's Attachments section keeps a photo that is not sent yet (without this it would drop the hash, because the list
+  follows what the server returns), shows it from the device, and says where it is. Remove on a photo also takes it off its marker.
+- **A marker keeps a hash the server does not have yet.** Upstream's `PropertyAttachments.vue` wrote the list back whenever it differed from what the
+  server returned, which took a hash off a marker the moment its photo was missing. The point of someone else's photo is on the map before the photo
+  (it is sent from a phone on a slow link), so a viewer's copy lost the hash for good. Now only additions and removals the person made are written
+  back, and the section says how many files are not on the server yet and looks again every 30 s while that is so.
+- **The queue runs in the worker only.** The screens ask it through `worker.sync`. Two places sending the same row would send it twice.
+- **Data Sync files** (`components/util/QueuedUpload.vue`, used by `plugins/missions/MissionContents.vue` in place of `Upload.vue`). The picker keeps
+  the file on the device and answers when it is queued, not when it is sent. The Data Sync's own token (`MissionAuthorization`) is stored with the
+  row and sent with each request, as the Data Sync's own screen did. The file list reads the Data Sync again when one of its files has been sent, and
+  shows the files that are still waiting above it.
+- **Large files on a constrained link** (`UploadConfirmDialog.vue`). With Data saver on, a file of 1 MB or more asks first: Send now, or Wait for Wi-Fi,
+  with the size and the time it would take at the speed the queue last measured (`kv` key `upload::rate`; no time is given when none is known).
+  A file left for Wi-Fi is `held` and `stores/modules/held-uploads.ts` lets it go when the device is on Wi-Fi or a cable. Files over 100 MB are
+  refused in the picker. Imports (`PUT /api/import`) are not on the queue: the screens after them need the import's id at once.
+- **Not done here.** Sending while the app is closed (needs native work and a feasibility study).
 ### Sibling-stack export names (webhooks and inbound email)
 
 `api/stateless/lib/aws/lambda.ts` (`Lambda.siblingExport`),

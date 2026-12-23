@@ -65,7 +65,7 @@
                     v-if='isImage(file)'
                     class='w-100 h-100 cursor-pointer'
                     style='object-fit: cover;'
-                    :src='downloadAssetUrl(file)'
+                    :src='previews.get(file.hash) ?? downloadAssetUrl(file)'
                     :alt='file.name'
                     @click='attachmentPane(file)'
                 >
@@ -106,15 +106,40 @@
                 />
             </div>
         </div>
+        <div
+            v-if='!loading && !error && missing > 0'
+            class='small text-secondary pt-2'
+            data-testid='attachments-missing'
+        >
+            {{ missing === 1 ? '1 file is' : `${missing} files are` }} not on the server yet. Looking again.
+        </div>
+        <!-- TAK.NZ: photos and files of this marker that are not on the server yet (TAK-NZ/CloudTAK#355) -->
+        <div
+            v-if='!loading && waiting.length'
+            class='d-flex flex-column gap-2 pt-2'
+            data-testid='attachments-waiting'
+        >
+            <UploadStatusRow
+                v-for='row of waiting'
+                :key='row.id'
+                :upload='row'
+            />
+        </div>
     </PropertySection>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue';
 import { Preferences } from '@capacitor/preferences';
 import { server, std, stdurl } from '../../../std.ts';
 import { useFloatStore } from '../../../stores/float.ts';
 import Upload from '../../util/Upload.vue';
+import UploadStatusRow from '../UploadStatusRow.vue';
+import UploadOutbox from '../../../base/upload-outbox.ts';
+import { db } from '../../../database.ts';
+import { useMapStore } from '../../../stores/map.ts';
+import { useUploads } from '../../../utils/use-uploads.ts';
+import { isPendingUpload } from '../../../utils/upload-queue.ts';
 import PropertySection from '../util/PropertySection.vue';
 import Subscription from '../../../base/subscription.ts';
 import type { Attachment } from '../../../types.ts';
@@ -149,11 +174,21 @@ const emit = defineEmits<{
 }>();
 
 const floatStore = useFloatStore();
+const mapStore = useMapStore();
+const uploads = useUploads();
+// Object URLs of photos that are on this device and not on the server yet
+const previews = reactive(new Map<string, string>());
+// The uploads of this marker that are not finished: they are listed with their state under the thumbnails
+const waiting = computed(() => uploads.value.filter((row) => props.modelValue.includes(row.sha256) && row.state !== 'sent'));
 
 const upload = ref(false);
 const loading = ref(true);
 const error = ref<Error | undefined>(undefined);
 const files = ref<Attachment[]>([]);
+// Hashes on the marker that the server does not have yet and this device is not sending: they are looked for again
+const missing = computed(() => Math.max(0, props.modelValue.length - files.value.length));
+let recheck: ReturnType<typeof setTimeout> | undefined;
+const RECHECK_MS = 30_000;
 const token = ref<string | null>(null);
 
 watch(() => props.modelValue, async (newVal, oldVal) => {
@@ -161,11 +196,14 @@ watch(() => props.modelValue, async (newVal, oldVal) => {
     await refresh();
 });
 
+// TAK.NZ: a hash the server does not have yet is no reason to take it off the marker. Someone else's photo is on its way,
+// and a marker that lost its hash here would never show it (TAK-NZ/CloudTAK#355). Only what the person added or removed is written back
+let removed = false;
 watch(files, () => {
     const newHashes = files.value.map(f => f.hash);
-    const same = newHashes.length === props.modelValue.length
-        && newHashes.every((h, i) => h === props.modelValue[i]);
-    if (same) return;
+    const added = newHashes.some((hash) => !props.modelValue.includes(hash));
+    if (!added && !removed) return;
+    removed = false;
     emit('update:modelValue', newHashes);
 }, {
     deep: true
@@ -174,6 +212,15 @@ watch(files, () => {
 onMounted(async () => {
     token.value = (await Preferences.get({ key: 'token' })).value;
     await refresh();
+});
+onUnmounted(() => {
+    if (recheck) clearTimeout(recheck);
+    for (const url of previews.values()) URL.revokeObjectURL(url);
+    previews.clear();
+});
+// An upload that finished: the server has the file now, so the thumbnail comes from there
+watch(() => waiting.value.length, (now, before) => {
+    if (now < before) void refresh();
 });
 
 function isImage(file: Attachment): boolean {
@@ -192,10 +239,14 @@ const canRemove = computed(() => {
 });
 
 async function deleteAttachment(file: Attachment): Promise<void> {
+    // A photo that is still on its way is not sent
+    const queued = await db.upload.where('sha256').equals(file.hash).filter(isPendingUpload).first();
+    if (queued) await mapStore.worker.sync.removeUpload(queued.id);
     if (props.subscription) {
         await props.subscription.contents.delete(file.hash);
     }
 
+    removed = true;
     files.value = files.value.filter(f => f.hash !== file.hash);
 }
 
@@ -207,13 +258,34 @@ async function refresh(): Promise<void> {
         try {
             await fetchMetadata();
         } catch (err) {
-            error.value = err instanceof Error ? err : new Error(String(err));
+            // Without a connection a marker whose photos are all still on this device can still show them
+            const local = await notSentYet([]);
+            if (local.length && local.length === props.modelValue.length) {
+                files.value = local;
+            } else {
+                error.value = err instanceof Error ? err : new Error(String(err));
+            }
         }
     } else {
         files.value = [];
     }
 
     loading.value = false;
+    scheduleRecheck();
+}
+
+function scheduleRecheck(): void {
+    if (recheck) clearTimeout(recheck);
+    recheck = undefined;
+    if (!missing.value || error.value) return;
+    recheck = setTimeout(async () => {
+        try {
+            await fetchMetadata();
+        } catch {
+            // Without a connection it is looked for again
+        }
+        scheduleRecheck();
+    }, RECHECK_MS);
 }
 
 function hasHash(val: unknown): val is { hash: string } {
@@ -280,7 +352,39 @@ async function fetchMetadata(): Promise<void> {
     });
 
     if (res.error) throw new Error(res.error.message);
-    if (res.data) files.value = res.data.items;
+    const found = res.data?.items ?? [];
+    // The server has these now, so they are shown from there
+    for (const file of found) {
+        const url = previews.get(file.hash);
+        if (url) URL.revokeObjectURL(url);
+        previews.delete(file.hash);
+    }
+    files.value = [...found, ...(await notSentYet(found))];
+}
+
+/**
+ * Photos and files this marker lists that the server does not have yet, but this device is sending. Without them the
+ * marker would lose its attachment while it waits, because the list below follows what the server returns
+ */
+async function notSentYet(found: Attachment[]): Promise<Attachment[]> {
+    const have = new Set(found.map((file) => file.hash));
+    const out: Attachment[] = [];
+    for (const hash of props.modelValue) {
+        if (have.has(hash)) continue;
+        const row = await db.upload.where('sha256').equals(hash).filter((upload) => upload.state !== 'sent').first();
+        if (!row) continue;
+        out.push({
+            hash,
+            ext: row.name.includes('.') ? row.name.slice(row.name.lastIndexOf('.')) : '',
+            name: row.name,
+            size: row.size,
+            created: new Date(row.created).toISOString(),
+        });
+        if (!previews.has(hash) && row.mime.startsWith('image/')) {
+            previews.set(hash, URL.createObjectURL(await UploadOutbox.blob(row)));
+        }
+    }
+    return out;
 }
 </script>
 

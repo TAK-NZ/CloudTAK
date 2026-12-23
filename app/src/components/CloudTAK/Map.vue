@@ -167,6 +167,7 @@
             >
                 <div class='d-flex flex-column align-items-end gap-2'>
                     <LowDataChip />
+                    <UploadsChip />
                     <ServerStatus :size='38' />
                 </div>
             </div>
@@ -262,6 +263,7 @@ import MultipleSelect from './util/MultipleSelect.vue';
 import MainMenu from './MainMenu.vue';
 import ServerStatus from './ServerStatus.vue';
 import LowDataChip from './LowDataChip.vue';
+import UploadsChip from './UploadsChip.vue';
 import OfflineOnlyChip from './OfflineOnlyChip.vue';
 import {
     TablerIconButton,

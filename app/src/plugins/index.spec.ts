@@ -65,7 +65,7 @@ describe('corePlugins', () => {
     it('keep the keys and route names of 14.4.2', () => {
         expect(menus.map((menu) => menu.key)).toEqual([
             'features', 'overlays', 'contacts', 'basemaps', 'missions', 'packages',
-            'channels', 'videos', 'videowall', 'eventboard', 'chats', 'routes', 'files', 'iconsets',
+            'channels', 'videos', 'videowall', 'eventboard', 'chats', 'routes', 'files', 'uploads', 'iconsets',
             'connections', 'debugger', 'server', 'history', 'settings'
         ]);
 

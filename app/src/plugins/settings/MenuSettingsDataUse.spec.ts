@@ -1,3 +1,4 @@
+/* eslint-disable vue/one-component-per-file */
 import { mount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, reactive } from 'vue';

@@ -19,6 +19,21 @@
             </TablerIconButton>
         </template>
 
+        <!-- TAK.NZ: files of this Data Sync that are waiting to be sent (TAK-NZ/CloudTAK#355) -->
+        <div
+            v-if='pending.length'
+            class='px-2 py-2 d-flex flex-column gap-2'
+            data-testid='mission-uploads'
+        >
+            <div class='small text-secondary'>
+                Waiting to be sent
+            </div>
+            <UploadStatusRow
+                v-for='row of pending'
+                :key='row.id'
+                :upload='row'
+            />
+        </div>
         <TablerLoading
             v-if='loading'
         />
@@ -30,13 +45,13 @@
             v-else-if='upload'
             class='mx-2'
         >
-            <Upload
-                :url='stdurl(`/api/marti/missions/${props.subscription.guid}/upload`)'
-                :headers='uploadHeaders'
-                method='POST'
+            <QueuedUpload
+                kind='mission-file'
+                :mission='props.subscription.guid'
+                :mission-token='props.subscription.missiontoken'
                 @error='error = $event'
                 @cancel='upload = false'
-                @done='doneUpload'
+                @done='upload = false'
             />
         </div>
 
@@ -236,7 +251,9 @@ import {
     IconPhoto,
     IconFiles,
 } from '@tabler/icons-vue';
-import Upload from '../../components/util/Upload.vue';
+import QueuedUpload from '../../components/util/QueuedUpload.vue';
+import UploadStatusRow from '../../components/CloudTAK/UploadStatusRow.vue';
+import { useUploads } from '../../utils/use-uploads.ts';
 import {
     TablerIconButton,
     TablerLoading,
@@ -355,16 +372,13 @@ async function deleteFile(hash: string) {
     await props.subscription.contents.delete(hash);
 }
 
-const uploadHeaders = computed(() => {
-    // The mission token, NOT the CloudTAK JWT - the server forwards this
-    // header verbatim to TAK Server as the Mission Token when present
-    return props.subscription.headers();
+// TAK.NZ: a file goes into the Data Sync when the queue has sent it, not when it was picked
+const uploads = useUploads();
+const ofThisSync = computed(() => uploads.value.filter((row) => row.kind === 'mission-file' && row.mission === props.subscription.guid));
+const pending = computed(() => ofThisSync.value.filter((row) => row.state !== 'sent'));
+watch(() => ofThisSync.value.filter((row) => row.state === 'sent').length, (now, before) => {
+    if (now > before) void props.subscription.fetch();
 });
-
-async function doneUpload() {
-    upload.value = false;
-    await props.subscription.fetch();
-}
 
 async function importFile(name: string, hash: string) {
     loading.value = true;

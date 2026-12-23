@@ -71,6 +71,27 @@ export default class S3 {
         }
     }
 
+    /**
+     * Write a small object only when nothing is stored under the key yet (a conditional write).
+     * Resolves to false when something already is, so callers can use a key as a lock
+     */
+    static async putIfAbsent(key: string, body: string): Promise<boolean> {
+        try {
+            const s3 = this.#client();
+            await s3.send(new S3AWS.PutObjectCommand({
+                Bucket: process.env.ASSET_BUCKET,
+                Key: key,
+                Body: body,
+                IfNoneMatch: '*',
+            }));
+            return true;
+        } catch (err) {
+            const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+            if (status === 412 || status === 409) return false;
+            throw new Err(500, new Error(err instanceof Error ? err.message : String(err)), 'Failed to upload file');
+        }
+    }
+
     static async get(key: string): Promise<Readable> {
         try {
             const s3 = this.#client();
@@ -196,6 +217,50 @@ export default class S3 {
             return list.Contents || [];
         } catch (err) {
             throw new Err(500, new Error(err instanceof Error ? err.message : String(err)), 'Failed to list files');
+        }
+    }
+
+    /**
+     * List every key under a prefix, following the continuation tokens that `list()` stops at (1000 keys)
+     *
+     * @param {string}  fragment             Key or Prefix to list
+     */
+    static async listAll(fragment: string): Promise<Array<S3AWS._Object>> {
+        try {
+            const s3 = this.#client();
+            const all: Array<S3AWS._Object> = [];
+            let token: string | undefined;
+            do {
+                const list = await s3.send(new S3AWS.ListObjectsV2Command({
+                    Bucket: process.env.ASSET_BUCKET,
+                    Prefix: fragment,
+                    ContinuationToken: token,
+                }));
+                all.push(...(list.Contents || []));
+                token = list.IsTruncated ? list.NextContinuationToken : undefined;
+            } while (token);
+            return all;
+        } catch (err) {
+            throw new Err(500, new Error(err instanceof Error ? err.message : String(err)), 'Failed to list files');
+        }
+    }
+
+    /**
+     * Delete many keys, 1000 to a request
+     *
+     * @param {Array<string>}  keys             Keys to delete
+     */
+    static async delMany(keys: Array<string>): Promise<void> {
+        try {
+            const s3 = this.#client();
+            for (let i = 0; i < keys.length; i += 1000) {
+                await s3.send(new S3AWS.DeleteObjectsCommand({
+                    Bucket: process.env.ASSET_BUCKET,
+                    Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })) },
+                }));
+            }
+        } catch (err) {
+            throw new Err(500, new Error(err instanceof Error ? err.message : String(err)), 'Failed to delete files');
         }
     }
 
