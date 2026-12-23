@@ -209,6 +209,9 @@ describe('UploadOutbox.push', () => {
         const small = new File([new Uint8Array(1000).fill(9)], 'b.jpg', { type: 'image/jpeg' });
         const refused = await UploadOutbox.enqueue(big, { kind: 'attachment', name: 'big.jpg' });
         const fine = await UploadOutbox.enqueue(small, { kind: 'attachment', name: 'b.jpg' });
+        // The queue goes in the order they were added, whatever the clock says
+        await db.upload.update(refused.id, { created: 1 });
+        await db.upload.update(fine.id, { created: 2 });
         let starts = 0;
         remote.script = (call) => (call.method === 'POST' && call.path === '/api/upload' && ++starts === 1
             ? { status: 413, error: { message: 'Files can be at most 1 MB' } }
