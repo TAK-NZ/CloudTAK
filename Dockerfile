@@ -93,7 +93,8 @@ WORKDIR $HOME
 
 ARG API_URL
 
-RUN apk add --no-cache git libstdc++ python3 make bash g++ openssl postgresql-client grep wget unzip perf
+# gcompat: CI lints the API in this image, and the type-aware oxlint (oxlint-tsgolint) is a glibc binary
+RUN apk add --no-cache git gcompat libstdc++ python3 make bash g++ openssl postgresql-client grep wget unzip perf
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/
 COPY --from=node /usr/local/include/node /usr/local/include/node
