@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../std.ts', () => ({ stdurl: (url: string) => new URL(url, 'https://tak.example.com') }));
 vi.mock('../database.ts', () => ({ db: {}, ChatStatusRank: {}, ChatStatus: {} }));
-vi.mock('../base/chatroom.ts', () => ({ default: {} }));
+// A reconnect after a short gap runs the light sync, which refreshes the channels and the chatrooms. Without stubs for both, the
+// real group sync starts, reads the `server` the std mock above does not have, and fails after the test that started it is over
+vi.mock('../base/chatroom.ts', () => ({ default: { sync: vi.fn(async () => undefined) } }));
+vi.mock('../base/group.ts', () => ({ default: { sync: vi.fn(async () => undefined) } }));
 const notify = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('../base/notification.ts', () => ({ default: class { static create = notify; }, NotificationType: { Mission: 'Mission' } }));
 vi.mock('../base/cot.ts', () => ({ OriginMode: {} }));
