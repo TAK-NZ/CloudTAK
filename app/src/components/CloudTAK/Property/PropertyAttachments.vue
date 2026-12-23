@@ -106,6 +106,13 @@
                 />
             </div>
         </div>
+        <div
+            v-if='!loading && !error && missing > 0'
+            class='small text-secondary pt-2'
+            data-testid='attachments-missing'
+        >
+            {{ missing === 1 ? '1 file is' : `${missing} files are` }} not on the server yet. Looking again.
+        </div>
         <!-- TAK.NZ: photos and files of this marker that are not on the server yet (TAK-NZ/CloudTAK#355) -->
         <div
             v-if='!loading && waiting.length'
@@ -178,6 +185,10 @@ const upload = ref(false);
 const loading = ref(true);
 const error = ref<Error | undefined>(undefined);
 const files = ref<Attachment[]>([]);
+// Hashes on the marker that the server does not have yet and this device is not sending: they are looked for again
+const missing = computed(() => Math.max(0, props.modelValue.length - files.value.length));
+let recheck: ReturnType<typeof setTimeout> | undefined;
+const RECHECK_MS = 30_000;
 const token = ref<string | null>(null);
 
 watch(() => props.modelValue, async (newVal, oldVal) => {
@@ -185,11 +196,14 @@ watch(() => props.modelValue, async (newVal, oldVal) => {
     await refresh();
 });
 
+// TAK.NZ: a hash the server does not have yet is no reason to take it off the marker. Someone else's photo is on its way,
+// and a marker that lost its hash here would never show it (TAK-NZ/CloudTAK#355). Only what the person added or removed is written back
+let removed = false;
 watch(files, () => {
     const newHashes = files.value.map(f => f.hash);
-    const same = newHashes.length === props.modelValue.length
-        && newHashes.every((h, i) => h === props.modelValue[i]);
-    if (same) return;
+    const added = newHashes.some((hash) => !props.modelValue.includes(hash));
+    if (!added && !removed) return;
+    removed = false;
     emit('update:modelValue', newHashes);
 }, {
     deep: true
@@ -200,6 +214,7 @@ onMounted(async () => {
     await refresh();
 });
 onUnmounted(() => {
+    if (recheck) clearTimeout(recheck);
     for (const url of previews.values()) URL.revokeObjectURL(url);
     previews.clear();
 });
@@ -231,6 +246,7 @@ async function deleteAttachment(file: Attachment): Promise<void> {
         await props.subscription.contents.delete(file.hash);
     }
 
+    removed = true;
     files.value = files.value.filter(f => f.hash !== file.hash);
 }
 
@@ -255,6 +271,21 @@ async function refresh(): Promise<void> {
     }
 
     loading.value = false;
+    scheduleRecheck();
+}
+
+function scheduleRecheck(): void {
+    if (recheck) clearTimeout(recheck);
+    recheck = undefined;
+    if (!missing.value || error.value) return;
+    recheck = setTimeout(async () => {
+        try {
+            await fetchMetadata();
+        } catch {
+            // Without a connection it is looked for again
+        }
+        scheduleRecheck();
+    }, RECHECK_MS);
 }
 
 function hasHash(val: unknown): val is { hash: string } {

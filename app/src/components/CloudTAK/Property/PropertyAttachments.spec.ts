@@ -23,7 +23,8 @@ vi.mock('../util/PropertySection.vue', () => ({ default: defineComponent({ rende
 vi.mock('@tak-ps/vue-tabler', () => {
     const stub = defineComponent({ render() { return h('div', this.$slots.default?.()); } });
     const alert = defineComponent({ props: { description: String }, render() { return h('div', this.description); } });
-    return { TablerButton: stub, TablerIconButton: stub, TablerInlineAlert: alert, TablerLoading: stub, TablerDelete: stub };
+    const remove = defineComponent({ emits: ['delete'], render() { return h('button', { 'data-testid': 'delete', onClick: () => this.$emit('delete') }); } });
+    return { TablerButton: stub, TablerIconButton: stub, TablerInlineAlert: alert, TablerLoading: stub, TablerDelete: remove };
 });
 
 import PropertyAttachments from './PropertyAttachments.vue';
@@ -82,9 +83,28 @@ describe('CloudTAK/Property/PropertyAttachments, photos that are not sent yet', 
         expect(wrapper.emitted('update:modelValue')).toBeUndefined();
     });
 
-    it('still drops a hash that nobody has, as before', async () => {
+    it('keeps a hash the server does not have yet, which may be someone else\'s photo on its way', async () => {
         const wrapper = await show([HASH]);
-        expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([[]]);
+        expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+        expect(wrapper.find('[data-testid="attachments-missing"]').text()).toBe('1 file is not on the server yet. Looking again.');
+    });
+
+    it('looks again, and shows the photo once the server has it', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            const wrapper = mount(PropertyAttachments, { props: { modelValue: [HASH] } });
+            mounted.push(wrapper);
+            await vi.advanceTimersByTimeAsync(100);
+            await flushPromises();
+            expect(wrapper.find('img').exists()).toBe(false);
+            GET.mockResolvedValue({ data: { total: 1, items: [{ hash: HASH, ext: '.jpg', name: 'x.jpg', size: 10, created: '2026-12-23T00:00:00Z' }] } });
+            await vi.advanceTimersByTimeAsync(31_000);
+            await flushPromises();
+            expect(wrapper.find('img').attributes('src')).toContain(`/api/attachment/${HASH}`);
+            expect(wrapper.find('[data-testid="attachments-missing"]').exists()).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('shows the photo from the server once it is there, and no state row', async () => {
@@ -104,5 +124,22 @@ describe('CloudTAK/Property/PropertyAttachments, photos that are not sent yet', 
         await db.upload.update('u1', { state: 'sent', sent: 5, offset: 100_000 });
         await vi.waitFor(() => expect(GET.mock.calls.length).toBeGreaterThan(before));
         await vi.waitFor(() => expect(wrapper.find('img').attributes('src')).toContain(`/api/attachment/${HASH}`));
+    });
+
+    it('writes a removal back to the marker, and stops the upload of a photo that is removed before it is sent', async () => {
+        GET.mockResolvedValue({ data: { total: 1, items: [{ hash: HASH, ext: '.jpg', name: 'x.jpg', size: 10, created: '2026-12-23T00:00:00Z' }] } });
+        const wrapper = await show([HASH]);
+        await wrapper.find('[data-testid="delete"]').trigger('click');
+        await flushPromises();
+        expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([[]]);
+        expect(removeUpload).not.toHaveBeenCalled();
+
+        await db.upload.put(upload());
+        GET.mockResolvedValue({ data: { total: 0, items: [] } });
+        const queued = await show([HASH]);
+        await queued.find('[data-testid="delete"]').trigger('click');
+        await flushPromises();
+        expect(removeUpload).toHaveBeenCalledWith('u1');
+        expect(queued.emitted('update:modelValue')?.at(-1)).toEqual([[]]);
     });
 });

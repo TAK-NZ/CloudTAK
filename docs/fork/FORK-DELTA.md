@@ -569,6 +569,10 @@ TAK-NZ/CloudTAK#355 (stage 3). Uses the upload sessions above.
 - **Screens.** Settings is untouched. Menu, Uploads lists every upload with its state; the chip sits under the Data saver chip on the map and in
   the main menu; a marker's Attachments section keeps a photo that is not sent yet (without this it would drop the hash, because the list
   follows what the server returns), shows it from the device, and says where it is. Remove on a photo also takes it off its marker.
+- **A marker keeps a hash the server does not have yet.** Upstream's `PropertyAttachments.vue` wrote the list back whenever it differed from what the
+  server returned, which took a hash off a marker the moment its photo was missing. The point of someone else's photo is on the map before the photo
+  (it is sent from a phone on a slow link), so a viewer's copy lost the hash for good. Now only additions and removals the person made are written
+  back, and the section says how many files are not on the server yet and looks again every 30 s while that is so.
 - **The queue runs in the worker only.** The screens ask it through `worker.sync`. Two places sending the same row would send it twice.
 - **Data Sync files** (`components/util/QueuedUpload.vue`, used by `plugins/missions/MissionContents.vue` in place of `Upload.vue`). The picker keeps
   the file on the device and answers when it is queued, not when it is sent. The Data Sync's own token (`MissionAuthorization`) is stored with the
