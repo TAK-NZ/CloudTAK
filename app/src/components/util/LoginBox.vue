@@ -38,7 +38,7 @@
         />
         <TablerLoading
             v-if='loading'
-            :desc='renewing ? "Renewing Certificate" : loadingMessage'
+            :desc='redirecting ? "Redirecting to SSO..." : renewing ? "Renewing Certificate" : loadingMessage'
         />
         <template v-else-if='renewing'>
             <TablerInlineAlert
@@ -285,6 +285,8 @@ const appStore = useAppStore();
 
 const loading = ref(false);
 const loadingMessage = ref('Logging in');
+// TAK-NZ: the page is waiting for the Identity Provider's sign in page - the Sign in with SSO button and the forced redirect both set it
+const redirecting = ref(false);
 // The reason the last username and password login was rejected, shown above the form
 const loginError = ref<string | null>(null);
 const storedUsername = ref<string | null>(null);
@@ -333,6 +335,7 @@ watch(() => loginConfig.loaded && loginConfig.passkey.enabled && !loginConfig.oi
 }, { immediate: true });
 
 onMounted(async () => {
+    window.addEventListener('pageshow', onPageShow);
     void loadLoginConfig();
 
     ssoSession.value = await appStore.getSSO();
@@ -392,21 +395,37 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+    window.removeEventListener('pageshow', onPageShow);
     stopAppSSO?.();
     if (!props.renew) WebAuthnAbortService.cancelCeremony();
 });
 
 async function signInWithSSO(): Promise<void> {
     ssoError.value = null;
+    // The browser waits for /api/login/oidc, which can take seconds, with nothing else changing on the page
+    loading.value = true;
+    redirecting.value = true;
 
     try {
         // A renewal returns to where the user was, a login to where they were headed
         const redirect = props.renew ? route.fullPath : route.query.redirect;
-
         await startSSO(typeof redirect === 'string' ? redirect : undefined);
+        // The web page is navigated away from, the app stays on screen behind the system browser
+        if (isNativePlatform()) stopRedirecting();
     } catch (err) {
         ssoError.value = err instanceof Error ? err.message : String(err);
+        stopRedirecting();
     }
+}
+
+function stopRedirecting(): void {
+    loading.value = false;
+    redirecting.value = false;
+}
+
+// Going back from the Identity Provider restores this page as it was left, with the spinner on
+function onPageShow(event: PageTransitionEvent): void {
+    if (event.persisted && redirecting.value) stopRedirecting();
 }
 
 async function finishSSO(callback: SSOCallback): Promise<void> {
