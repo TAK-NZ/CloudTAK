@@ -52,6 +52,14 @@ describe('CloudTAK/UploadStatusRow', () => {
         expect(offline.find('[data-testid="upload-send-now"]').attributes('disabled')).toBeDefined();
     });
 
+    it('lets a file that waits for Wi-Fi go when asked', async () => {
+        const wrapper = show(row({ state: 'held', held: 'wifi', kind: 'mission-file', feature: undefined, size: 18_000_000 }));
+        expect(wrapper.find('[data-testid="upload-text"]').text()).toBe('Waiting for Wi-Fi · 18 MB');
+        await wrapper.find('[data-testid="upload-send-now"]').trigger('click');
+        expect(worker.sync.retryUpload).toHaveBeenCalledWith('u1');
+        expect(worker.sync.resumeUploads).not.toHaveBeenCalled();
+    });
+
     it('says why it was refused and offers Retry and Remove', async () => {
         const wrapper = show(row({ state: 'failed', error: 'Files can be at most 100 MB' }));
         expect(wrapper.find('[data-testid="upload-text"]').text()).toBe('Refused: Files can be at most 100 MB');

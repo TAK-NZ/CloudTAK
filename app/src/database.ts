@@ -416,6 +416,8 @@ export interface DBUpload {
     mime: string;
     /** GUID of the Data Sync */
     mission?: string;
+    /** The Data Sync's own token (the MissionAuthorization header), when the person has one for it */
+    missionToken?: string;
     /** The marker the photo belongs to */
     feature?: string;
     state: DBUploadState;

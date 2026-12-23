@@ -12,8 +12,10 @@ import { db, withDbRetry } from '../database.ts';
 import type { DBUpload, DBUploadBlock } from '../database.ts';
 import { getServer } from '../std.ts';
 import { Sha256 } from '../utils/sha256.ts';
+import Subscription from './subscription.ts';
 import {
     SENT_KEEP_MS,
+    UPLOAD_RATE_KEY,
     UPLOAD_BLOCK_BYTES,
     isPendingUpload,
     nextChunkBytes,
@@ -63,7 +65,10 @@ export interface UploadSource {
     name: string;
     mime?: string;
     mission?: string;
+    missionToken?: string;
     feature?: string;
+    /** Do not send yet: the screens release it when the link allows */
+    hold?: 'wifi';
 }
 
 export default class UploadOutbox {
@@ -106,8 +111,10 @@ export default class UploadOutbox {
                 sha256,
                 mime: source.mime || file.type || 'application/octet-stream',
                 mission: source.mission,
+                missionToken: source.missionToken,
                 feature: source.feature,
-                state: 'waiting',
+                state: source.hold ? 'held' : 'waiting',
+                held: source.hold,
                 offset: 0,
                 attempts: 0,
                 created: now,
@@ -273,8 +280,11 @@ export default class UploadOutbox {
 
     private static async send(row: DBUpload, restarts = 0): Promise<void> {
         const api = await server();
+        // The Data Sync's token, so the server acts on it the way it does for a request made from the Data Sync's own screen
+        const headers = Subscription.headers(row.missionToken);
         let session: Session;
         const started = await api.POST('/api/upload', {
+            headers,
             body: {
                 kind: row.kind,
                 name: row.name,
@@ -293,7 +303,7 @@ export default class UploadOutbox {
             while (!session.done) {
                 // Every byte is in but the last step did not finish
                 if (session.offset >= row.size) {
-                    const finished = await api.POST('/api/upload/{:upload}/finish', { params: { path: { ':upload': session.id } } });
+                    const finished = await api.POST('/api/upload/{:upload}/finish', { headers, params: { path: { ':upload': session.id } } });
                     if (finished.error || !finished.data) throw requestError(finished.error?.message ?? 'The server did not answer', finished.response?.status);
                     session = finished.data;
                     continue;
@@ -304,7 +314,7 @@ export default class UploadOutbox {
                 const began = performance.now();
                 const sent = await api.PATCH('/api/upload/{:upload}', {
                     params: { path: { ':upload': session.id } },
-                    headers: { 'Content-Type': 'application/octet-stream', 'Upload-Offset': String(session.offset) },
+                    headers: { ...headers, 'Content-Type': 'application/octet-stream', 'Upload-Offset': String(session.offset) },
                     body: bytes as never,
                     bodySerializer: (body: unknown) => body as BodyInit,
                 });
@@ -322,6 +332,8 @@ export default class UploadOutbox {
                 if (sent.error || !sent.data) throw requestError(sent.error?.message ?? 'The server did not answer', sent.response?.status);
 
                 UploadOutbox.rate = smoothRate(UploadOutbox.rate, bytes.length, performance.now() - began);
+                // The screens that estimate a time read it from here
+                void db.kv.put({ key: UPLOAD_RATE_KEY, value: String(Math.round(UploadOutbox.rate)) }).catch(() => undefined);
                 session = sent.data;
                 await UploadOutbox.update(row.id, { offset: session.offset });
             }

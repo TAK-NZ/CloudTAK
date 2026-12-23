@@ -28,6 +28,7 @@ import { positionIntervalMs, LOCATION_INTERVAL_HEADER } from '../utils/low-data.
 import type { LowDataReason } from '../utils/low-data.ts';
 import { setLowDataState } from '../utils/low-data-state.ts';
 import { initDeferredDownloads, setDeferredIconsets } from './modules/deferred-downloads.ts';
+import { initHeldUploads } from './modules/held-uploads.ts';
 import * as Comlink from 'comlink';
 import AtlasWorker from '../workers/atlas.ts?worker&url';
 import COT from '../base/cot.ts';
@@ -173,6 +174,7 @@ export const useMapStore = defineStore('cloudtak', {
         _removeOfflineTiles?: () => void;
         _removeOfflinePacks?: () => void;
         _stopDeferredDownloads?: () => void;
+        _stopHeldUploads?: () => void;
         _overlaySubscription?: { unsubscribe: () => void };
         _overlayReconcile?: Promise<void>;
         _overlayReconcileQueued?: boolean;
@@ -862,6 +864,10 @@ export const useMapStore = defineStore('cloudtak', {
                 this._stopDeferredDownloads();
                 this._stopDeferredDownloads = undefined;
             }
+            if (this._stopHeldUploads) {
+                this._stopHeldUploads();
+                this._stopHeldUploads = undefined;
+            }
             if (this._overlaySubscription) {
                 this._overlaySubscription.unsubscribe();
                 this._overlaySubscription = undefined;
@@ -1431,6 +1437,9 @@ export const useMapStore = defineStore('cloudtak', {
             this._stopDeferredDownloads = initDeferredDownloads({
                 syncIconsNow: () => this.worker.sync.syncIcons({ force: true }),
             });
+            // TAK.NZ: files left for Wi-Fi go when the device gets onto it (#355)
+            this._stopHeldUploads?.();
+            this._stopHeldUploads = initHeldUploads(() => { void this.worker.sync.pushUploads(); });
             await withTimeout(this.worker.setLowData(this.isLowData), WORKER_INIT_TIMEOUT_MS, 'Low-data mode');
             await withTimeout(this.worker.init(token || ''), WORKER_INIT_TIMEOUT_MS, 'Atlas worker init');
 

@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 
 // The server of the queue: it keeps what it was sent and can be told to misbehave
-type Call = { method: string, path: string, offset?: number, bytes?: number };
+type Call = { method: string, path: string, offset?: number, bytes?: number, headers?: Record<string, string> };
 const remote = vi.hoisted(() => ({
-    calls: [] as Array<{ method: string, path: string, offset?: number, bytes?: number }>,
+    calls: [] as Array<{ method: string, path: string, offset?: number, bytes?: number, headers?: Record<string, string> }>,
     sessions: new Map<string, { size: number, chunks: Array<Uint8Array>, done: boolean }>(),
     /** Called with each request; return a response to override the answer */
-    script: undefined as undefined | ((call: { method: string, path: string, offset?: number, bytes?: number }) => { status: number, error?: { message: string }, data?: unknown } | undefined),
+    script: undefined as undefined | ((call: { method: string, path: string, offset?: number, bytes?: number, headers?: Record<string, string> }) => { status: number, error?: { message: string }, data?: unknown } | undefined),
     created: [] as Array<Record<string, unknown>>,
 }));
 
@@ -30,17 +30,17 @@ function answer(call: Call, run: () => { status: number, data?: unknown, error?:
 }
 
 const api = {
-    POST: async (path: string, opts: { body?: Record<string, unknown>, params?: { path: Record<string, string> } }) => {
+    POST: async (path: string, opts: { body?: Record<string, unknown>, params?: { path: Record<string, string> }, headers?: Record<string, string> }) => {
         if (path === '/api/upload') {
             const id = `s-${opts.body!.sha256}`;
-            return answer({ method: 'POST', path }, () => {
+            return answer({ method: 'POST', path, headers: opts.headers }, () => {
                 remote.created.push(opts.body!);
                 if (!remote.sessions.has(id)) remote.sessions.set(id, { size: Number(opts.body!.size), chunks: [], done: false });
                 return { status: 200, data: state(id) };
             });
         }
         const id = opts.params!.path[':upload'];
-        return answer({ method: 'POST', path }, () => {
+        return answer({ method: 'POST', path, headers: opts.headers }, () => {
             const session = remote.sessions.get(id)!;
             session.done = true;
             return { status: 200, data: state(id) };
@@ -49,7 +49,7 @@ const api = {
     PATCH: async (_path: string, opts: { params: { path: Record<string, string> }, headers: Record<string, string>, body: Uint8Array }) => {
         const id = opts.params.path[':upload'];
         const offset = Number(opts.headers['Upload-Offset']);
-        return answer({ method: 'PATCH', path: id, offset, bytes: opts.body.length }, () => {
+        return answer({ method: 'PATCH', path: id, offset, bytes: opts.body.length, headers: opts.headers }, () => {
             const session = remote.sessions.get(id);
             if (!session) return { status: 404 };
             if (offset !== have(id)) return { status: 409 };
@@ -75,7 +75,7 @@ vi.mock('../std.ts', () => ({ getServer: async () => api }));
 
 import { db } from '../database.ts';
 import UploadOutbox from './upload-outbox.ts';
-import { UPLOAD_BLOCK_BYTES, FIRST_CHUNK_BYTES } from '../utils/upload-queue.ts';
+import { UPLOAD_BLOCK_BYTES, FIRST_CHUNK_BYTES, UPLOAD_RATE_KEY } from '../utils/upload-queue.ts';
 
 const photo = (bytes = 100_000) => {
     const data = new Uint8Array(bytes).map((_, i) => (i * 7 + 3) % 251);
@@ -93,7 +93,7 @@ beforeEach(async () => {
     remote.created.length = 0;
     remote.script = undefined;
     UploadOutbox.rate = undefined;
-    await Promise.all([db.upload.clear(), db.upload_block.clear()]);
+    await Promise.all([db.upload.clear(), db.upload_block.clear(), db.kv.clear()]);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -253,6 +253,40 @@ describe('UploadOutbox.push', () => {
         expect(await UploadOutbox.push()).toBe(true);
         expect(remote.calls.some((call) => call.method === 'POST' && call.path.endsWith('/finish'))).toBe(true);
         expect(remote.calls.some((call) => call.method === 'PATCH')).toBe(false);
+        expect((await db.upload.get(row.id))?.state).toBe('sent');
+    });
+
+    it('sends the Data Sync token with every request for a file that goes into one', async () => {
+        const file = photo(60_000);
+        await UploadOutbox.enqueue(file, { kind: 'mission-file', name: 'plan.pdf', mission: 'guid-1', missionToken: 'token-1' });
+        await UploadOutbox.push();
+        const sent = remote.calls.filter((call) => call.method === 'POST' || call.method === 'PATCH');
+        expect(sent.length).toBeGreaterThanOrEqual(2);
+        expect(sent.every((call) => call.headers?.MissionAuthorization === 'token-1')).toBe(true);
+        expect(remote.calls.find((call) => call.method === 'PATCH')?.headers?.['Upload-Offset']).toBe('0');
+    });
+
+    it('sends no token for a file that is not for a Data Sync', async () => {
+        await UploadOutbox.enqueue(photo(1000), { kind: 'attachment', name: 'a.jpg' });
+        await UploadOutbox.push();
+        expect(remote.calls.every((call) => !call.headers?.MissionAuthorization)).toBe(true);
+    });
+
+    it('keeps the speed it measured where the screens can read it', async () => {
+        await UploadOutbox.enqueue(photo(100_000), { kind: 'attachment', name: 'a.jpg' });
+        await UploadOutbox.push();
+        await vi.waitFor(async () => expect(Number((await db.kv.get(UPLOAD_RATE_KEY))?.value)).toBeGreaterThan(0));
+    });
+
+    it('does not send a file that waits for Wi-Fi, and sends it once it is let go', async () => {
+        const row = await UploadOutbox.enqueue(photo(1000), { kind: 'mission-file', name: 'plan.pdf', mission: 'guid-1', hold: 'wifi' });
+        expect(row.state).toBe('held');
+        expect(row.held).toBe('wifi');
+        expect(await UploadOutbox.push()).toBe(true);
+        expect(remote.calls).toHaveLength(0);
+
+        await db.upload.update(row.id, { state: 'waiting', held: undefined });
+        await UploadOutbox.push();
         expect((await db.upload.get(row.id))?.state).toBe('sent');
     });
 

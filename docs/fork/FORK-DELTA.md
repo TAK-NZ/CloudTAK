@@ -570,8 +570,15 @@ TAK-NZ/CloudTAK#355 (stage 3). Uses the upload sessions above.
   the main menu; a marker's Attachments section keeps a photo that is not sent yet (without this it would drop the hash, because the list
   follows what the server returns), shows it from the device, and says where it is. Remove on a photo also takes it off its marker.
 - **The queue runs in the worker only.** The screens ask it through `worker.sync`. Two places sending the same row would send it twice.
-- **Not done here.** Sending while the app is closed (needs native work and a feasibility study), Data Sync files and imports (next stage),
-  and a photo that is waiting is not sent over mobile data on request of Wi-Fi only (large files in the next stage).
+- **Data Sync files** (`components/util/QueuedUpload.vue`, used by `plugins/missions/MissionContents.vue` in place of `Upload.vue`). The picker keeps
+  the file on the device and answers when it is queued, not when it is sent. The Data Sync's own token (`MissionAuthorization`) is stored with the
+  row and sent with each request, as the Data Sync's own screen did. The file list reads the Data Sync again when one of its files has been sent, and
+  shows the files that are still waiting above it.
+- **Large files on a constrained link** (`UploadConfirmDialog.vue`). With Data saver on, a file of 1 MB or more asks first: Send now, or Wait for Wi-Fi,
+  with the size and the time it would take at the speed the queue last measured (`kv` key `upload::rate`; no time is given when none is known).
+  A file left for Wi-Fi is `held` and `stores/modules/held-uploads.ts` lets it go when the device is on Wi-Fi or a cable. Files over 100 MB are
+  refused in the picker. Imports (`PUT /api/import`) are not on the queue: the screens after them need the import's id at once.
+- **Not done here.** Sending while the app is closed (needs native work and a feasibility study).
 ### Sibling-stack export names (webhooks and inbound email)
 
 `api/stateless/lib/aws/lambda.ts` (`Lambda.siblingExport`),

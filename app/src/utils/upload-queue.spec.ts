@@ -7,8 +7,12 @@ import {
     MIN_CHUNK_BYTES,
     RETRY_BASE_MS,
     RETRY_MAX_MS,
+    LARGE_UPLOAD_BYTES,
+    MAX_UPLOAD_BYTES,
     bytesText,
     describeUpload,
+    durationText,
+    estimateSeconds,
     isPendingUpload,
     nextChunkBytes,
     percentOf,
@@ -61,6 +65,28 @@ describe('retryDelayMs', () => {
         expect(retryDelayMs(2)).toBe(RETRY_BASE_MS * 2);
         expect(retryDelayMs(3)).toBe(RETRY_BASE_MS * 4);
         expect(retryDelayMs(20)).toBe(RETRY_MAX_MS);
+    });
+});
+
+describe('estimateSeconds and durationText', () => {
+    it('divides the size by the speed, and says nothing when the speed is not known', () => {
+        expect(estimateSeconds(18_000_000, 3750)).toBe(4800);
+        expect(estimateSeconds(1000, undefined)).toBeUndefined();
+        expect(estimateSeconds(1000, 0)).toBeUndefined();
+        expect(estimateSeconds(1000, Number.NaN)).toBeUndefined();
+    });
+
+    it('reads a time as a person does', () => {
+        expect(durationText(20)).toBe('under a minute');
+        expect(durationText(300)).toBe('about 5 minutes');
+        expect(durationText(4800)).toBe('about 80 minutes');
+        expect(durationText(7200)).toBe('about 2 hours');
+        expect(durationText(9000)).toBe('about 2.5 hours');
+    });
+
+    it('limits what is sent to what the server takes, and asks first about anything over a megabyte', () => {
+        expect(MAX_UPLOAD_BYTES).toBe(100_000_000);
+        expect(LARGE_UPLOAD_BYTES).toBe(1_000_000);
     });
 });
 

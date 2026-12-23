@@ -14,6 +14,12 @@ export const FIRST_CHUNK_BYTES = 32 * 1024;
 export const CHUNK_TARGET_SECONDS = 8;
 export const RETRY_BASE_MS = 30_000;
 export const RETRY_MAX_MS = 5 * 60_000;
+/** The largest file the server accepts. The same number as `MAX_UPLOAD_BYTES` in the API */
+export const MAX_UPLOAD_BYTES = 100 * 1000 * 1000;
+/** On a constrained link a file this big asks first */
+export const LARGE_UPLOAD_BYTES = 1_000_000;
+/** Where the last measured speed is kept, for the screens that estimate a time */
+export const UPLOAD_RATE_KEY = 'upload::rate';
 /** A sent upload stays in the list this long */
 export const SENT_KEEP_MS = 24 * 60 * 60 * 1000;
 
@@ -38,6 +44,21 @@ export function smoothRate(previous: number | undefined, bytes: number, ms: numb
 export function retryDelayMs(failures: number): number {
     if (failures <= 1) return RETRY_BASE_MS;
     return Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (failures - 1));
+}
+
+/** Seconds to send `bytes` at `bytesPerSecond`, or undefined when the speed is not known */
+export function estimateSeconds(bytes: number, bytesPerSecond: number | undefined): number | undefined {
+    if (!bytesPerSecond || !Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return undefined;
+    return bytes / bytesPerSecond;
+}
+
+/** "about 80 minutes", "about 2 hours", "under a minute" */
+export function durationText(seconds: number): string {
+    if (seconds < 60) return 'under a minute';
+    const minutes = Math.round(seconds / 60);
+    if (minutes < 90) return `about ${minutes} minutes`;
+    const hours = Math.round(seconds / 3600 * 10) / 10;
+    return `about ${hours} hours`;
 }
 
 /** Still to be sent: the person sees these as waiting */

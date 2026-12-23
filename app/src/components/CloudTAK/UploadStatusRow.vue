@@ -34,7 +34,17 @@
                 Retry
             </button>
             <button
-                v-else-if='upload.state === "waiting" || upload.state === "held"'
+                v-else-if='upload.state === "held"'
+                type='button'
+                class='btn btn-sm btn-outline-primary'
+                data-testid='upload-send-now'
+                :disabled='!mapStore.isOnline'
+                @click='retry'
+            >
+                Send now
+            </button>
+            <button
+                v-else-if='upload.state === "waiting"'
                 type='button'
                 class='btn btn-sm btn-outline-primary'
                 data-testid='upload-send-now'
