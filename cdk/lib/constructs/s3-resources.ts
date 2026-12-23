@@ -32,6 +32,22 @@ export class S3Resources extends Construct {
       autoDeleteObjects: envConfig.general.removalPolicy === 'destroy'
     });
     
+    // What a phone has sent of an upload it never finished (resumable uploads, TAK-NZ/CloudTAK#355)
+    if (envConfig.s3.uploadRetentionDays) {
+      this.assetBucket.addLifecycleRule({
+        id: 'ExpireUnfinishedUploads',
+        prefix: 'upload/',
+        expiration: cdk.Duration.days(envConfig.s3.uploadRetentionDays),
+        noncurrentVersionExpiration: cdk.Duration.days(1),
+      });
+      // With versioning on, a deleted chunk leaves a delete marker behind
+      this.assetBucket.addLifecycleRule({
+        id: 'ExpireUploadDeleteMarkers',
+        prefix: 'upload/',
+        expiredObjectDeleteMarker: true,
+      });
+    }
+
     // Add S3 notification to trigger Lambda on object creation
     if (eventLambda) {
       this.assetBucket.addEventNotification(

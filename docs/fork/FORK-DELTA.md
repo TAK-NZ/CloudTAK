@@ -525,6 +525,29 @@ TAK-NZ/CloudTAK#355 (first stage), part of #354 item 6. With Data saver on, Quic
 - **Browser.** The `<input capture>` of the web app has no size control, so with Data saver on `shrinkPhoto()` scales the
   file on a canvas. A picture that is already small enough, cannot be decoded, or comes out larger is sent as it was.
 - **Not measured.** The size of a real photo at these settings, and the upload time on a slow link. Check on a phone (#356).
+### Resumable uploads (upload sessions)
+`api/stateless/routes/upload.ts`, `api/stateless/lib/control/upload.ts`, `api/common/aws/s3.ts` (`listAll`, `delMany`, `putIfAbsent`),
+`api/test/upload.srv.test.ts`, `cdk/lib/constructs/s3-resources.ts` (`s3.uploadRetentionDays` in `cdk.json`)
+TAK-NZ/CloudTAK#355 (stage 2). New routes, nothing upstream is edited except the helper additions in `s3.ts`.
+- **Why.** The single-request upload routes restart from zero when the link drops. A session takes the file in chunks and says where
+  it is, so a phone on a slow link carries on from the last chunk. `PUT /api/attachment`, `POST /api/marti/missions/:guid/upload` and
+  `PUT /api/import` stay as they are for older apps.
+- **Calls.** `POST /api/upload` (kind `attachment`, `mission-file` or `import`; name, size, sha256, optional Data Sync) starts a session or
+  finds the one that is there, and answers `done` at once when the attachment is stored. `PATCH /api/upload/:id` takes a chunk
+  (`Upload-Offset` header, `application/octet-stream` body; a wrong offset is 409, ask `GET /api/upload/:id`).
+  `POST /api/upload/:id/finish` repeats the last step when every byte is in but the TAK Server failed. `DELETE` cancels.
+- **State is in the asset bucket**, under `upload/<id>/`: `meta.json`, one object per chunk named by its byte offset, a `lock`, and
+  `done.json` with the result (so a repeat of the last chunk answers the same). The API runs as several tasks, so nothing is kept in
+  memory or on local disk between requests. The id is a hash of (user, kind, Data Sync, sha256): the same file sent to the same place is
+  the same session. Chunks are expired by the lifecycle rule (`s3.uploadRetentionDays`, 7 in `cdk.json`; unset keeps them).
+- **Finishing.** The last chunk puts the file together, checks the SHA-256 against the announced one (422 and the session is dropped on a
+  mismatch) and delivers it like the single-request route: `attachment/<sha>/<name>` in S3 (and the Data Sync, when one is given),
+  a Data Sync through `Files.upload` and `attachContents`, an import through the same rows as `PUT /api/import`.
+- **The TAK Server hop.** It has no resumable upload, and a repeated `POST /Marti/sync/upload` of the same bytes makes another row
+  (checked on 5.9.39). So the hash is looked up first (`GET /Marti/sync/content?hash=`) and a file the TAK Server already holds is only
+  attached. The TAK Server's own size limit (`GET /Marti/api/files/config`) is checked when the session starts. node-tak's `Files.config()`
+  uses another path and does not work on a real server.
+- **Limits.** 100 MB a file (`MAX_UPLOAD_BYTES`), chunks 16 KiB to 2 MiB.
 ### Sibling-stack export names (webhooks and inbound email)
 
 `api/stateless/lib/aws/lambda.ts` (`Lambda.siblingExport`),

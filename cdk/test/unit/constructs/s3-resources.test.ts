@@ -1,5 +1,5 @@
 import { App, Stack } from 'aws-cdk-lib';
-import { Template } from 'aws-cdk-lib/assertions';
+import { Match, Template } from 'aws-cdk-lib/assertions';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { S3Resources } from '../../../lib/constructs/s3-resources';
 import { CDKTestHelper } from '../../__helpers__/cdk-test-utils';
@@ -101,5 +101,28 @@ describe('S3Resources Construct', () => {
     template.hasResourceProperties('AWS::S3::Bucket', {
       BucketName: 'tak-devtest-cloudtak-us-east-1-123456789012-assets'
     });
+  });
+  it('expires unfinished uploads when a retention is set, and keeps them when it is not', () => {
+    const withDays = new Stack(new App(), 'TestStackUploads', { env: { account: '123456789012', region: 'us-east-1' } });
+    new S3Resources(withDays, 'TestS3Resources', {
+      envConfig: { ...MOCK_CONFIGS.DEV_TEST, s3: { ...MOCK_CONFIGS.DEV_TEST.s3, uploadRetentionDays: 7 } },
+      kmsKey: CDKTestHelper.createMockInfrastructure(withDays).kmsKey
+    });
+    Template.fromStack(withDays).hasResourceProperties('AWS::S3::Bucket', {
+      LifecycleConfiguration: {
+        Rules: Match.arrayWith([
+          Match.objectLike({ Id: 'ExpireUnfinishedUploads', Prefix: 'upload/', Status: 'Enabled', ExpirationInDays: 7 }),
+          Match.objectLike({ Id: 'ExpireUploadDeleteMarkers', Prefix: 'upload/', ExpiredObjectDeleteMarker: true }),
+        ])
+      }
+    });
+
+    const without = new Stack(new App(), 'TestStackNoUploads', { env: { account: '123456789012', region: 'us-east-1' } });
+    new S3Resources(without, 'TestS3Resources', {
+      envConfig: { ...MOCK_CONFIGS.DEV_TEST, s3: { enableVersioning: false } },
+      kmsKey: CDKTestHelper.createMockInfrastructure(without).kmsKey
+    });
+    const bucket = Object.values(Template.fromStack(without).findResources('AWS::S3::Bucket'))[0] as { Properties: Record<string, unknown> };
+    expect(bucket.Properties.LifecycleConfiguration).toBeUndefined();
   });
 });
