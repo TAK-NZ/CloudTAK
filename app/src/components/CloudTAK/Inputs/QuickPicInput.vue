@@ -39,6 +39,45 @@
             >
                 Take a photo to create a marker at your current location
             </p>
+            <!-- TAK.NZ: with Data saver on the photo is made smaller, unless the person chooses full size (#355) -->
+            <div
+                v-if='mapStore.isLowData && stage === "idle"'
+                class='card card-body mt-3 d-flex flex-column gap-2'
+                data-testid='photo-size'
+            >
+                <div class='fw-semibold'>
+                    Photo size
+                </div>
+                <div
+                    class='btn-group w-100'
+                    role='group'
+                    aria-label='Photo size'
+                >
+                    <button
+                        type='button'
+                        class='btn btn-sm'
+                        :class='preferFull ? "btn-outline-primary" : "btn-primary"'
+                        :aria-pressed='!preferFull'
+                        data-testid='size-small'
+                        @click='chooseFull(false)'
+                    >
+                        Data saver size
+                    </button>
+                    <button
+                        type='button'
+                        class='btn btn-sm'
+                        :class='preferFull ? "btn-primary" : "btn-outline-primary"'
+                        :aria-pressed='preferFull'
+                        data-testid='size-full'
+                        @click='chooseFull(true)'
+                    >
+                        Full size
+                    </button>
+                </div>
+                <div class='small text-secondary'>
+                    {{ preferFull ? 'Full size keeps all the detail and takes longer to send on this link.' : 'The photo is made smaller so it sends faster on this link.' }}
+                </div>
+            </div>
         </template>
 
         <input
@@ -83,6 +122,7 @@ import { std, stdurl } from '../../../std.ts';
 import { isNativePlatform } from '../../../utils/capacitor.ts';
 import { quickPicName, quickPicFeature } from '../../../utils/quick-pic.ts';
 import { useMapStore } from '../../../stores/map.ts';
+import { PHOTO_SMALL, photoSettings, readPreferFull, savePreferFull, shrinkPhoto } from '../../../utils/photo-size.ts';
 
 type Stage = 'idle' | 'capturing' | 'uploading' | 'saving';
 
@@ -104,9 +144,17 @@ const stage = ref<Stage>('idle');
 const error = ref<Error | undefined>();
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput');
 
+const preferFull = ref(readPreferFull());
+
+// TAK.NZ: with Data saver on the person sees the photo size first, so the camera waits for the Take Photo button
 onMounted(() => {
-    void capture();
+    if (!mapStore.isLowData) void capture();
 });
+
+function chooseFull(on: boolean): void {
+    preferFull.value = on;
+    savePreferFull(on);
+}
 
 async function capture(): Promise<void> {
     error.value = undefined;
@@ -117,14 +165,15 @@ async function capture(): Promise<void> {
     }
 
     stage.value = 'capturing';
+    const size = photoSettings(mapStore.isLowData, preferFull.value);
 
     let file: File;
     try {
         const photo = await Camera.getPhoto({
             source: CameraSource.Camera,
             resultType: CameraResultType.Uri,
-            quality: 80,
-            width: 1600,
+            quality: size.quality,
+            width: size.width,
             correctOrientation: true,
             saveToGallery: false,
         });
@@ -153,7 +202,9 @@ function stageFile(event: Event): void {
     target.value = '';
     if (!file) return;
 
-    void submit(file);
+    // The phone's camera plugin sizes the photo itself. The browser's file picker returns whatever the camera made
+    const small = photoSettings(mapStore.isLowData, preferFull.value) === PHOTO_SMALL;
+    void (small ? shrinkPhoto(file, PHOTO_SMALL) : Promise.resolve(file)).then(submit);
 }
 
 async function submit(file: File): Promise<void> {

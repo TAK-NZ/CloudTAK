@@ -515,6 +515,16 @@ TAK-NZ/CloudTAK#354, part of #345. One place decides whether this device should 
   90 s stale time in low-data mode, 2 s apart (the profile's own setting) with 60 s when switched off, and back to
   30 s when switched on again, without reloading the app. A stationary user is 0.08 kbps over the WebSocket with
   compression (1.4 kbps without). A moving user was not measured.
+### Quick Pic photo size with Data saver on
+`app/src/utils/photo-size.ts`, `app/src/components/CloudTAK/Inputs/QuickPicInput.vue`
+TAK-NZ/CloudTAK#355 (first stage), part of #354 item 6. With Data saver on, Quick Pic asks the camera for a smaller picture
+(1024 px wide, JPEG quality 60) instead of 1600 px at quality 80, so it sends faster on a slow link.
+- **The choice.** Data saver off: nothing changes, and the camera opens as soon as the pane does. Data saver on: the pane first
+  shows "Photo size" (Data saver size, or Full size) and waits for the Take Photo button. Full size is remembered on this device
+  (`localStorage` key `cloudtak-quick-pic-full-size`), like the Data saver setting itself, and applies only while Data saver is on.
+- **Browser.** The `<input capture>` of the web app has no size control, so with Data saver on `shrinkPhoto()` scales the
+  file on a canvas. A picture that is already small enough, cannot be decoded, or comes out larger is sent as it was.
+- **Not measured.** The size of a real photo at these settings, and the upload time on a slow link. Check on a phone (#356).
 ### Sibling-stack export names (webhooks and inbound email)
 
 `api/stateless/lib/aws/lambda.ts` (`Lambda.siblingExport`),
