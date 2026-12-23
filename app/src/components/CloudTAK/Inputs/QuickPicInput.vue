@@ -20,10 +20,6 @@
             desc='Waiting for photo...'
         />
         <TablerLoading
-            v-else-if='stage === "uploading"'
-            desc='Uploading photo...'
-        />
-        <TablerLoading
             v-else-if='stage === "saving"'
             desc='Creating marker...'
         />
@@ -118,13 +114,13 @@ import {
     TablerInlineAlert,
 } from '@tak-ps/vue-tabler';
 import FloatingPane from '../util/FloatingPane.vue';
-import { std, stdurl } from '../../../std.ts';
+import UploadOutbox from '../../../base/upload-outbox.ts';
 import { isNativePlatform } from '../../../utils/capacitor.ts';
 import { quickPicName, quickPicFeature } from '../../../utils/quick-pic.ts';
 import { useMapStore } from '../../../stores/map.ts';
 import { PHOTO_SMALL, photoSettings, readPreferFull, savePreferFull, shrinkPhoto } from '../../../utils/photo-size.ts';
 
-type Stage = 'idle' | 'capturing' | 'uploading' | 'saving';
+type Stage = 'idle' | 'capturing' | 'saving';
 
 defineProps({
     uid: {
@@ -209,18 +205,19 @@ function stageFile(event: Event): void {
 
 async function submit(file: File): Promise<void> {
     try {
-        stage.value = 'uploading';
-
-        const url = stdurl('/api/attachment');
-        if (mapStore.mission) url.searchParams.set('mission', mapStore.mission.meta.guid);
-
-        const body = new FormData();
-        body.append('file', file);
-
-        const res = await std(url, { method: 'PUT', body, timeout: 120000 }) as { hash?: string };
-        if (!res.hash) throw new Error('Upload returned no attachment hash');
-
         stage.value = 'saving';
+
+        const id = randomUUID();
+
+        // TAK.NZ: the photo is kept on the device and sent in the background, so the marker is on the map at once, with
+        // or without a connection (TAK-NZ/CloudTAK#355)
+        const queued = await UploadOutbox.enqueue(file, {
+            kind: 'attachment',
+            name: file.name,
+            mime: file.type,
+            mission: mapStore.mission?.meta.guid,
+            feature: id,
+        });
 
         const center = mapStore.map.getCenter();
         const gps = mapStore.gpsCoordinates;
@@ -228,17 +225,16 @@ async function submit(file: File): Promise<void> {
             ? [gps.lng, gps.lat]
             : [center.lng, center.lat];
 
-        const id = randomUUID();
-
         const feat = quickPicFeature({
             id,
-            hash: res.hash,
+            hash: queued.sha256,
             callsign: file.name.replace(/\.[^.]*$/, ''),
             coordinates,
             altitude: gps ? mapStore.gpsAltitude : null,
         });
 
         await mapStore.worker.db.add(feat, { authored: true });
+        void mapStore.worker.sync.pushUploads();
 
         mapStore.map.flyTo({
             center: coordinates as LngLatLike,

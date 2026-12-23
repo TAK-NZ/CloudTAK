@@ -548,6 +548,30 @@ TAK-NZ/CloudTAK#355 (stage 2). New routes, nothing upstream is edited except the
   attached. The TAK Server's own size limit (`GET /Marti/api/files/config`) is checked when the session starts. node-tak's `Files.config()`
   uses another path and does not work on a real server.
 - **Limits.** 100 MB a file (`MAX_UPLOAD_BYTES`), chunks 16 KiB to 2 MiB.
+### Upload queue: photos are kept on the device and sent in the background
+`app/src/base/upload-outbox.ts`, `app/src/utils/upload-queue.ts`, `app/src/utils/use-uploads.ts`, `app/src/database.ts` (tables `upload`
+and `upload_block`, db version 11), `app/src/workers/atlas-sync.ts` (`pushUploads`, `resumeUploads`, `retryUpload`, `removeUpload`),
+`app/src/components/CloudTAK/Inputs/QuickPicInput.vue`, `app/src/components/CloudTAK/Property/PropertyAttachments.vue`,
+`app/src/components/CloudTAK/UploadStatusRow.vue`, `app/src/components/CloudTAK/UploadsChip.vue` (in `Map.vue` and `MainMenuContents.vue`),
+`app/src/plugins/taknz/` (menu entry and `MenuUploads.vue`), `app/src/std.ts` (`getServer` takes a timeout)
+TAK-NZ/CloudTAK#355 (stage 3). Uses the upload sessions above.
+- **Quick Pic.** The photo is written to `upload`/`upload_block` and hashed (SHA-256, the same as the server's), the marker is added at once
+  with that hash as its attachment, and the worker sends the bytes. The hash is final before anything is sent, so the marker never has to be
+  changed afterwards. With no connection nothing is lost: the marker is on the map, the Uploads chip says "1 upload waiting", and the
+  photo goes when the link returns.
+- **Storage.** Bytes are kept in 256 KiB blocks (`upload_block`, key `[id+seq]`), as ArrayBuffers and not Blobs (the WebKit finding for icons), so a
+  large file is never one buffer. Dexie db version 10 is the offline packs above. Upstream's last version is 9.
+- **Sending** (`UploadOutbox`, same shape as `FeatureOutbox`). One pass at a time, one upload after another. Chunks are sized from how fast the
+  last ones went (`nextChunkBytes`: about 8 seconds of data, 16 KiB to 512 KiB, 32 KiB to begin with) and the offset always comes from the
+  server, so a chunk that arrived but was not acknowledged is not sent twice (409, then `GET`). A refusal the server will keep making (4xx other
+  than 401, 408, 409, 425, 429) leaves the row `failed` with the reason; anything else retries after 30 s, doubling to 5 min, and at once when
+  the connection comes back (`Sync_Trigger`) or the app starts. A session the server lost starts again from byte 0 (twice at most).
+- **Screens.** Settings is untouched. Menu, Uploads lists every upload with its state; the chip sits under the Data saver chip on the map and in
+  the main menu; a marker's Attachments section keeps a photo that is not sent yet (without this it would drop the hash, because the list
+  follows what the server returns), shows it from the device, and says where it is. Remove on a photo also takes it off its marker.
+- **The queue runs in the worker only.** The screens ask it through `worker.sync`. Two places sending the same row would send it twice.
+- **Not done here.** Sending while the app is closed (needs native work and a feasibility study), Data Sync files and imports (next stage),
+  and a photo that is waiting is not sent over mobile data on request of Wi-Fi only (large files in the next stage).
 ### Sibling-stack export names (webhooks and inbound email)
 
 `api/stateless/lib/aws/lambda.ts` (`Lambda.siblingExport`),

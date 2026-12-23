@@ -5,7 +5,9 @@ import { defineComponent, h, reactive } from 'vue';
 const map = vi.hoisted(() => ({ value: null as unknown as { isLowData: boolean, mission: undefined, map: unknown, gpsCoordinates: undefined, gpsAltitude: null, worker: unknown } }));
 const camera = vi.hoisted(() => ({ getPhoto: vi.fn() }));
 const platform = vi.hoisted(() => ({ native: true }));
-const upload = vi.hoisted(() => vi.fn());
+const enqueue = vi.hoisted(() => vi.fn());
+const add = vi.hoisted(() => vi.fn());
+const push = vi.hoisted(() => vi.fn());
 const shrink = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../stores/map.ts', () => ({ useMapStore: () => map.value }));
@@ -16,7 +18,7 @@ vi.mock('@capacitor/camera', () => ({
     CameraSource: { Camera: 'CAMERA' },
 }));
 vi.mock('../../../utils/capacitor.ts', () => ({ isNativePlatform: () => platform.native }));
-vi.mock('../../../std.ts', () => ({ std: upload, stdurl: (path: string) => new URL(path, 'https://tak.example.com') }));
+vi.mock('../../../base/upload-outbox.ts', () => ({ default: { enqueue } }));
 vi.mock('../../../utils/photo-size.ts', async (importOriginal) => ({
     ...await importOriginal<typeof import('../../../utils/photo-size.ts')>(),
     shrinkPhoto: shrink,
@@ -55,11 +57,14 @@ beforeEach(() => {
         map: { getCenter: () => ({ lng: 175, lat: -37 }), getZoom: () => 10, flyTo: vi.fn() },
         gpsCoordinates: undefined,
         gpsAltitude: null,
-        worker: { db: { add: vi.fn() } },
+        worker: { db: { add }, sync: { pushUploads: push } },
     });
     camera.getPhoto.mockReset();
     camera.getPhoto.mockRejectedValue(new Error('User cancelled'));
-    upload.mockReset();
+    enqueue.mockReset();
+    enqueue.mockImplementation(async (file: File) => ({ id: 'u1', sha256: 'a'.repeat(64), size: file.size }));
+    add.mockReset();
+    push.mockReset();
     shrink.mockReset();
     shrink.mockImplementation(async (file: File) => file);
 });
@@ -107,9 +112,40 @@ describe('CloudTAK/Inputs/QuickPicInput', () => {
         expect(again.find('[data-testid="size-full"]').attributes('aria-pressed')).toBe('true');
     });
 
+    it('puts the marker on the map before anything is sent, with the hash of the photo', async () => {
+        platform.native = false;
+        const order: string[] = [];
+        enqueue.mockImplementation(async (file: File) => { order.push('queued'); return { id: 'u1', sha256: 'b'.repeat(64), size: file.size }; });
+        add.mockImplementation(async () => { order.push('marker'); });
+        push.mockImplementation(() => { order.push('push'); });
+
+        const file = new File([new Uint8Array(10)], 'IMG_1.jpg', { type: 'image/jpeg' });
+        const wrapper = open();
+        const input = wrapper.find('input[type="file"]');
+        Object.defineProperty(input.element, 'files', { value: [file], configurable: true });
+        await input.trigger('change');
+        await flushPromises();
+
+        expect(order).toEqual(['queued', 'marker', 'push']);
+        const feature = add.mock.calls[0][0] as { properties: { attachments: string[], type: string }, id: string };
+        expect(feature.properties.attachments).toEqual(['b'.repeat(64)]);
+        expect(enqueue).toHaveBeenCalledWith(file, expect.objectContaining({ kind: 'attachment', feature: feature.id }));
+    });
+
+    it('queues the photo for the open Data Sync too', async () => {
+        platform.native = false;
+        (map.value as unknown as { mission: unknown }).mission = { meta: { guid: 'guid-1' } };
+        const file = new File([new Uint8Array(10)], 'IMG_1.jpg', { type: 'image/jpeg' });
+        const wrapper = open();
+        const input = wrapper.find('input[type="file"]');
+        Object.defineProperty(input.element, 'files', { value: [file], configurable: true });
+        await input.trigger('change');
+        await flushPromises();
+        expect(enqueue).toHaveBeenCalledWith(file, expect.objectContaining({ mission: 'guid-1' }));
+    });
+
     it('makes a browser photo smaller with Data saver on, and leaves it alone with it off', async () => {
         platform.native = false;
-        upload.mockResolvedValue({ hash: 'abc' });
         const file = new File([new Uint8Array(10)], 'IMG_1.jpg', { type: 'image/jpeg' });
         const small = new File([new Uint8Array(5)], 'IMG_1.jpg', { type: 'image/jpeg' });
         shrink.mockResolvedValue(small);
@@ -121,11 +157,10 @@ describe('CloudTAK/Inputs/QuickPicInput', () => {
         await input.trigger('change');
         await flushPromises();
         expect(shrink).toHaveBeenCalledWith(file, expect.objectContaining({ width: 1024, quality: 60 }));
-        expect(upload).toHaveBeenCalledTimes(1);
-        expect(((upload.mock.calls[0][1] as { body: FormData }).body.get('file') as File).size).toBe(5);
+        expect(enqueue).toHaveBeenCalledWith(small, expect.anything());
 
         shrink.mockClear();
-        upload.mockClear();
+        enqueue.mockClear();
         map.value.isLowData = false;
         const normal = open();
         const input2 = normal.find('input[type="file"]');
@@ -133,6 +168,6 @@ describe('CloudTAK/Inputs/QuickPicInput', () => {
         await input2.trigger('change');
         await flushPromises();
         expect(shrink).not.toHaveBeenCalled();
-        expect(((upload.mock.calls[0][1] as { body: FormData }).body.get('file') as File).size).toBe(10);
+        expect(enqueue).toHaveBeenCalledWith(file, expect.anything());
     });
 });

@@ -28,8 +28,8 @@ export function setSessionRefresher(fn: (() => Promise<string | undefined>) | un
     sessionRefresher = fn;
 }
 
-export async function getServer() {
-    const timedFetch = fetchWithTimeout(DEFAULT_REQUEST_TIMEOUT_MS);
+export async function getServer(timeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS) {
+    const timedFetch = fetchWithTimeout(timeoutMs);
 
     const server = createClient<paths>({
         baseUrl: serverUrl,
