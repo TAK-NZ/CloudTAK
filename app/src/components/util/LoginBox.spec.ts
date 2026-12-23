@@ -30,6 +30,12 @@ vi.mock('../../utils/sso.ts', async (original) => ({
     hasPendingSSO
 }));
 
+// TAK-NZ: the app shows the login page behind the system browser, the web page is navigated away from
+const native = vi.hoisted(() => ({ value: false }));
+vi.mock('../../utils/capacitor.ts', async (original) => ({
+    ...await original<typeof import('../../utils/capacitor.ts')>(),
+    isNativePlatform: () => native.value
+}));
 vi.mock('../../utils/login-config.ts', () => ({
     loadLoginConfig: vi.fn(async () => {}),
     loginConfig: {
@@ -74,6 +80,8 @@ describe('LoginBox', () => {
         hasPendingSSO.mockReset();
         hasPendingSSO.mockResolvedValue(false);
         Object.assign(oidc, { enabled: true, enforced: false });
+        native.value = false;
+        startSSO.mockReset();
         route.query = {};
         setActivePinia(createPinia());
     });
@@ -90,6 +98,45 @@ describe('LoginBox', () => {
         expect(startSSO).toHaveBeenCalledWith(undefined);
     });
 
+    it('shows that it is redirecting once Sign in with SSO is clicked', async () => {
+        // The browser waits for the Identity Provider's page, nothing else on the page changes
+        startSSO.mockReturnValueOnce(new Promise(() => {}));
+        const { wrapper } = await render(false);
+        await button(wrapper, 'Sign in with SSO')!.trigger('click');
+        await flushPromises();
+        expect(wrapper.text()).toContain('Redirecting to SSO...');
+        expect(button(wrapper, 'Sign in with SSO')).toBeUndefined();
+    });
+    it('brings the form back when starting the SSO login fails', async () => {
+        startSSO.mockRejectedValueOnce(new Error('OIDC is not configured'));
+        const { wrapper } = await render(false);
+        await button(wrapper, 'Sign in with SSO')!.trigger('click');
+        await flushPromises();
+        expect(wrapper.text()).not.toContain('Redirecting to SSO...');
+        expect(wrapper.text()).toContain('OIDC is not configured');
+        expect(button(wrapper, 'Sign in with SSO')).toBeDefined();
+    });
+    it('stays on the page in the app, where the system browser opens over it', async () => {
+        native.value = true;
+        const { wrapper } = await render(false);
+        await button(wrapper, 'Sign in with SSO')!.trigger('click');
+        await flushPromises();
+        expect(startSSO).toHaveBeenCalled();
+        expect(wrapper.text()).not.toContain('Redirecting to SSO...');
+        expect(button(wrapper, 'Sign in with SSO')).toBeDefined();
+    });
+    it('drops the spinner when the page is restored from the back button', async () => {
+        startSSO.mockReturnValueOnce(new Promise(() => {}));
+        const { wrapper } = await render(false);
+        await button(wrapper, 'Sign in with SSO')!.trigger('click');
+        await flushPromises();
+        const event = new Event('pageshow') as PageTransitionEvent;
+        Object.defineProperty(event, 'persisted', { value: true });
+        window.dispatchEvent(event);
+        await flushPromises();
+        expect(wrapper.text()).not.toContain('Redirecting to SSO...');
+        expect(button(wrapper, 'Sign in with SSO')).toBeDefined();
+    });
     it('offers a passkey when SSO is not active', async () => {
         oidc.enabled = false;
         const { wrapper } = await render(false);
@@ -204,6 +251,10 @@ describe('LoginBox', () => {
 
         await button(wrapper, 'Renew with SSO')!.trigger('click');
         expect(startSSO).toHaveBeenCalledWith('/menu/settings');
+        // Not "Renewing Certificate": the certificate is issued after the sign in
+        await flushPromises();
+        expect(wrapper.text()).toContain('Redirecting to SSO...');
+        expect(wrapper.text()).not.toContain('Renewing Certificate');
     });
 
     it('only asks for a password when renewing', async () => {
