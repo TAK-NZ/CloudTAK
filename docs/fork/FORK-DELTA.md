@@ -496,7 +496,8 @@ TAK-NZ/CloudTAK#354, part of #345. One place decides whether this device should 
   interval; a missing or invalid header means 60 s). Older apps send no header and behave as before.
 - **Not done here.** Native POSTs are still sent while the app is open, where the server discards them
   (`location-arbiter.ts`). Android's plugin code ends each POST with `disconnect()`, so each one probably opens a new
-  TLS connection. That needs a measurement on a phone first (#354, #356).
+  TLS connection. Measured on a phone (#391): yes, about 7.5 KB per POST (1.35 KB up, 6.1 KB down) for a body of a few hundred
+  bytes, almost all of it the TLS handshake.
 - **Deferred downloads** (`shouldDeferTransfer` in `low-data.ts`). With the mode on, work nobody asked for waits:
   - *Icon sets.* `AtlasSync.syncIcons()` lists the stale iconsets (`Icon.hydrate({ defer: true })`) and fetches none, so the
     big `/api/icon?limit=0` requests do not run. The worker tells the main thread how many wait (`Deferred_Change`).
@@ -511,6 +512,18 @@ TAK-NZ/CloudTAK#354, part of #345. One place decides whether this device should 
     downloaded a second time on its own; it is marked failed with the reason, and Download tries again.
   - `utils/low-data-state.ts` holds the current decision for modules that cannot import the store (sprite cache, pack
     downloader). The map store sets it.
+- **Repeats on the WebSocket** (`api/stateful/lib/stream-filter.ts`, `connection-web.ts`, `connection-pool.ts` `cots()`).
+  Feeds re-send entities that do not move (moored ships, weather stations, cameras) every 5 to 15 s with a new `time`, `start`
+  and `stale`. On one account that was 72% of the WebSocket messages, and 10 KB/s on the wire, the whole downlink of a slow
+  link (#391). A client in low-data mode gets the first message of every entity at once and a repeat of it only when half
+  of its lifetime (stale minus start, at most 60 s) has passed, so the copy on the phone never goes stale. Anything that
+  differs in more than `time`, `start`, `stale` and `flow` is sent at once. Tasks, file transfers, alerts, casualty requests
+  and chat are never held back. The client says so with `lowdata=true` on the WebSocket URL, or `{type:'low-data', on}`
+  when the mode changes (`atlas.ts` `setLowData`). `{type:'stream:reset'}` empties the server's memory for that client; the
+  worker sends it after a channel change (`atlas-profile.ts` `updateChannels`), because switching a channel off clears the
+  non-archived features on the device and nothing re-sends the ones of channels that stay on. A reconnect starts from nothing
+  sent. The server remembers at most 20,000 entities per client. Replaying the captured stream through the rule gives
+  about 60% fewer messages in 2 minutes (more in steady state).
 - **Measured in the lab** (HTTP/2 + TLS, fixed manual location, WebSocket compression on): reports 30 s apart with a
   90 s stale time in low-data mode, 2 s apart (the profile's own setting) with 60 s when switched off, and back to
   30 s when switched on again, without reloading the app. A stationary user is 0.08 kbps over the WebSocket with

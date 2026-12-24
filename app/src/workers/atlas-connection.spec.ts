@@ -26,9 +26,10 @@ class FakeWebSocket {
 
 const { default: AtlasConnection } = await import('./atlas-connection.ts');
 
-function makeConnection(sharingPaused: boolean) {
+function makeConnection(sharingPaused: boolean, lowData = false) {
     const atlas = {
         sharingPaused,
+        lowData,
         sessionLabel: '',
         broadcastStandby: false,
         token: 'token',
@@ -268,5 +269,43 @@ describe('AtlasConnection mission changes', () => {
         conn.connect('alice');
         await FakeWebSocket.instances[0].emit('message', { data: JSON.stringify(change('public')) });
         expect(atlas.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'mission:change:tool' }));
+    });
+});
+
+describe('AtlasConnection: low-data mode (TAK-NZ/CloudTAK#354)', () => {
+    beforeEach(() => {
+        FakeWebSocket.instances = [];
+        vi.stubGlobal('WebSocket', FakeWebSocket);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+    it('connects with lowdata=true only in low-data mode', () => {
+        const off = makeConnection(false, false);
+        off.conn.connect('alice');
+        expect(FakeWebSocket.instances[0].url.searchParams.has('lowdata')).toBe(false);
+        const on = makeConnection(false, true);
+        on.conn.connect('alice');
+        expect(FakeWebSocket.instances[1].url.searchParams.get('lowdata')).toBe('true');
+    });
+    it('tells the server when low-data mode changes, if the socket is open', () => {
+        const { conn } = makeConnection(false);
+        conn.sendLowData(true);
+        conn.connect('alice');
+        const ws = FakeWebSocket.instances[0];
+        conn.sendLowData(true);
+        conn.sendLowData(false);
+        expect(ws.sent.map((m) => JSON.parse(m))).toEqual([{ type: 'low-data', on: true }, { type: 'low-data', on: false }]);
+        ws.readyState = 3;
+        conn.sendLowData(true);
+        expect(ws.sent).toHaveLength(2);
+    });
+    it('asks the server to send everything again after a channel change, in low-data mode only', () => {
+        const normal = makeConnection(false, false);
+        normal.conn.connect('alice');
+        normal.conn.resetStream();
+        expect(FakeWebSocket.instances[0].sent).toHaveLength(0);
+        const low = makeConnection(false, true);
+        low.conn.connect('alice');
+        low.conn.resetStream();
+        expect(FakeWebSocket.instances[1].sent.map((m) => JSON.parse(m))).toEqual([{ type: 'stream:reset' }]);
     });
 });

@@ -32,6 +32,14 @@ describe('Atlas: low-data mode (TAK-NZ/CloudTAK#354)', () => {
         expect(setupTimer).toHaveBeenCalledTimes(1);
     });
 
+    it('tells the server when the mode changes', () => {
+        const atlas = new Atlas();
+        const send = vi.spyOn(atlas.conn, 'sendLowData').mockImplementation(() => undefined);
+        atlas.setLowData(true);
+        atlas.setLowData(true);
+        atlas.setLowData(false);
+        expect(send.mock.calls).toEqual([[true], [false]]);
+    });
     it('takes the mode from a network change message', async () => {
         const atlas = new Atlas();
         vi.spyOn(atlas.conn, 'setOnline').mockImplementation(() => undefined);

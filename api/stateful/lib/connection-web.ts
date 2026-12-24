@@ -11,6 +11,7 @@ import LegacyChatControl from '../../common/chat/legacy.js';
 import { sourceOf, toSecondary } from './location-arbiter.js';
 import { rawDataToString } from '../../common/stringify.js';
 import { featureToCot } from '../../common/detail-extensions.js';
+import { StreamFilter } from './stream-filter.js';
 
 export class ConnectionWebSocket {
     ws: WebSocket;
@@ -18,6 +19,8 @@ export class ConnectionWebSocket {
     events: WebSocket_Event[];
     session?: string;
     client?: ConnectionClient;
+    /** TAK.NZ: set while the client is in low-data mode, see stream-filter.ts */
+    filter?: StreamFilter;
 
     constructor(
         ws: WebSocket,
@@ -105,6 +108,11 @@ export class ConnectionWebSocket {
                                 }));
                             }
                         }
+                    } else if (msg.type === 'low-data') {
+                        this.setLowData(msg.on === true);
+                    } else if (msg.type === 'stream:reset') {
+                        // The client dropped its copies (a channel was switched off), so every entity is sent again
+                        this.filter?.clear();
                     } else if (msg.type === 'broadcast:claim') {
                         if (client.config instanceof ProfileConnConfig && this.session) {
                             client.config.config.locationArbiter.claim(String(client.config.id), this.session);
@@ -153,6 +161,11 @@ export class ConnectionWebSocket {
         }
     }
 
+    /** TAK.NZ: low-data mode on or off. Switching it on starts from nothing sent, so every entity goes out once */
+    setLowData(on: boolean): void {
+        if (on) this.filter = new StreamFilter();
+        else delete this.filter;
+    }
     /** CloudTAK <= 14.0 sends to a Chatroom over the WebSocket, newer clients use the API */
     private async legacyChat(client: ConnectionClient, data: Record<string, unknown>): Promise<void> {
         if (!(client.config instanceof ProfileConnConfig)) {
