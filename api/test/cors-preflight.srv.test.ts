@@ -32,7 +32,7 @@ test('OPTIONS: api/upload chunk - the Upload-Offset header the apps send is allo
         },
     }, { verify: false, json: false });
     assert.equal(res.status, 204);
-    const allowed = (res.headers.get('access-control-allow-headers') || '').toLowerCase().split(',').map((h) => h.trim());
+    const allowed = (res.headers.get('access-control-allow-headers') || '').toLowerCase().split(',').map((h: string) => h.trim());
     for (const header of ['authorization', 'content-type', 'upload-offset', 'missionauthorization']) {
         assert.ok(allowed.includes(header), `${header} is not allowed: ${allowed.join(',')}`);
     }
