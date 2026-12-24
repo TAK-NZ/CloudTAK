@@ -436,6 +436,9 @@ export default class AtlasProfile {
         await this.postChannelStatus();
 
         await GroupManager.updateAll(channels);
+        // TAK.NZ: the features of a channel that was switched off are gone from this device, so in low-data mode the
+        // server must not hold back the repeats of those that are still on
+        this.atlas.conn.resetStream();
 
         return channels;
     }

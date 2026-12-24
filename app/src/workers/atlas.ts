@@ -111,6 +111,7 @@ export default class Atlas {
     setLowData(on: boolean): void {
         if (this.lowData === on) return;
         this.lowData = on;
+        this.conn.sendLowData(on);
         if (this.initialized && !this.suspended) this.profile.setupTimer();
     }
     /** Take over / Resume: ask the server to make this session the location broadcaster */

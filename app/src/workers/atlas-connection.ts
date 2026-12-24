@@ -155,6 +155,8 @@ export default class AtlasConnection {
         url.searchParams.set('format', 'geojson');
         url.searchParams.set('connection', connection);
         url.searchParams.set('token', this.atlas.token);
+        // TAK.NZ: the server holds back repeats of unchanged CoTs from a client in low-data mode (#354)
+        if (this.atlas.lowData) url.searchParams.set('lowdata', 'true');
         // TAK.NZ: what the user's other sessions call this one when it is the location broadcaster
         if (this.atlas.sessionLabel) url.searchParams.set('label', this.atlas.sessionLabel);
 
@@ -598,6 +600,22 @@ export default class AtlasConnection {
         // The claim takes effect on this session's next fix, so send one now rather
         // than after the next timer tick
         this.atlas.profile.sendStandbyFix();
+    }
+    /**
+     * TAK.NZ: tell the server that low-data mode went on or off. A socket that is not open learns it from the
+     * `lowdata` parameter when it connects
+     */
+    sendLowData(on: boolean): void {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+        this.ws.send(JSON.stringify({ type: 'low-data', on }));
+    }
+    /**
+     * TAK.NZ: this device dropped features it was shown (a channel was switched off), so the server must send every
+     * entity again instead of holding back its repeats. A no-op outside low-data mode
+     */
+    resetStream(): void {
+        if (!this.atlas.lowData || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+        this.ws.send(JSON.stringify({ type: 'stream:reset' }));
     }
     /** @returns false if the WebSocket was not open and nothing was sent */
     sendCOT(data: object, type = 'cot'): boolean {
