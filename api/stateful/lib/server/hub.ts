@@ -57,6 +57,7 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
                 connection: String(params.get('connection')),
                 token: String(params.get('token')),
                 format: String(params.get('format') || 'raw'),
+                lowData: params.get('lowdata') === 'true',
                 events,
                 label: Array.from(String(params.get('label') || '')).filter((c) => c >= ' ' && c !== '\u007f').join('').trim().slice(0, 40),
             };
@@ -153,6 +154,8 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
                 const created = client !== existing;
 
                 const connClient = new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events, client, auth.session);
+                // TAK.NZ: the client is already in low-data mode when it connects
+                if (parsedParams.lowData) connClient.setLowData(true);
                 if (auth.session && parsedParams.label) {
                     config.locationArbiter.label(parsedParams.connection, auth.session, parsedParams.label);
                 }

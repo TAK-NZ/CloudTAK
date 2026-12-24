@@ -17,6 +17,8 @@ import TAKServerControl from '../../common/control/takserver.js';
 import { apiChannels } from '../../common/control/tak-channels.js';
 import type { Channel } from '../../common/control/tak-channels.js';
 import { version } from '../../common/version.js';
+import { describeFeature } from './stream-filter.js';
+import type { StreamEntry } from './stream-filter.js';
 
 
 /**
@@ -396,6 +398,8 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
 
                     const clients = this.config.wsClients.get(String(conn.id)) || [];
                     const envelope = clients.length ? `"connection":${JSON.stringify(conn.id)},"data":${encoded.json}}` : '';
+                    // TAK.NZ: worked out once for all the clients that are in low-data mode
+                    let stream: StreamEntry | null | undefined;
 
                     for (const client of clients) {
                         if (!client.events.includes(WebSocket_Event.MAP)) continue;
@@ -411,6 +415,8 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
                                 // File Transfer request/ack - handled via Imports, never a map feature
                                 continue;
                             } else {
+                                // TAK.NZ: a client in low-data mode is not sent repeats of what it already holds
+                                if (client.filter && !client.filter.pass(stream ??= describeFeature(feat))) continue;
                                 client.ws.send(`{"type":"cot",${envelope}`);
                             }
                         } else {
