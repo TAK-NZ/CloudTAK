@@ -66,6 +66,9 @@ export default async function buildApi(config: Config): Promise<express.Applicat
             'User-Agent',
             'Authorization',
             'MissionAuthorization',
+            // The app sends it on every chunk of a queued upload. The apps load from https://localhost, so
+            // without it the browser refuses the chunk before it leaves the phone (TAK-NZ/CloudTAK#355)
+            'Upload-Offset',
             'x-requested-with',
         ],
         credentials: true,
