@@ -377,10 +377,10 @@ test('missionFeatures - matches TAKAPI.Mission.latestFeats and adds the detail',
     assert.ok(wasp(res.features[0]));
     assert.equal(props(res.features[1]).extensions, undefined);
 
-    // Without the detail, the features are what node-tak returns
+    // Without the detail, the features are what node-tak returns (which keeps every element, unfiltered)
     const { default: Mission } = await import('@tak-ps/node-tak/lib/api/mission');
     const stock = await Mission.prototype.latestFeats.call({ latestCots: async () => doc }, 'guid');
-    for (const feat of res.features) delete props(feat).extensions;
+    for (const feat of [...res.features, ...stock.features]) delete props(feat).extensions;
     assert.deepEqual(res.features, stock.features);
 });
 

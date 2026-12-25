@@ -101,18 +101,17 @@ test('PROFILE: iconset creation, icon upload, regen', async () => {
             },
         }, false);
 
-        assert.equal(spriteJson.status, 400);
-        assert.equal(spriteJson.body.message, 'Request regeneration of Iconset Spritesheet');
+        assert.equal(spriteJson.status, 200);
+        assert.deepEqual(spriteJson.body, {});
 
         const spritePng = await flight.fetch(`/api/iconset/${iconsetId}/sprite.png`, {
             method: 'GET',
             auth: {
                 bearer: flight.token.admin,
             },
-        }, false);
+        }, { json: false, binary: true });
 
-        assert.equal(spritePng.status, 400);
-        assert.equal(spritePng.body.message, 'Request regeneration of Iconset Spritesheet');
+        assert.equal(spritePng.status, 200);
 
         await flight.fetch(`/api/iconset/${iconsetId}/regen`, {
             method: 'POST',

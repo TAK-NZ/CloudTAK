@@ -66,6 +66,10 @@ test('GET: api/profile', async () => {
             disabled: false,
             system_admin: true,
             agency_admin: [],
+            tak_callsign_locked: false,
+            tak_group_locked: false,
+            tak_role_locked: false,
+            system_admin_locked: false,
         });
     } catch (err) {
         assert.ifError(err);
@@ -133,6 +137,10 @@ test('PATCH: api/profile', async () => {
             disabled: false,
             system_admin: true,
             agency_admin: [],
+            tak_callsign_locked: false,
+            tak_group_locked: false,
+            tak_role_locked: false,
+            system_admin_locked: false,
         });
     } catch (err) {
         assert.ifError(err);
@@ -278,6 +286,10 @@ test('GET: api/profile - New User / New Defaults', async () => {
             disabled: false,
             system_admin: false,
             agency_admin: [],
+            tak_callsign_locked: false,
+            tak_group_locked: false,
+            tak_role_locked: false,
+            system_admin_locked: false,
         });
     } catch (err) {
         assert.ifError(err);

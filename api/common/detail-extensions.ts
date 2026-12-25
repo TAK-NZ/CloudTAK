@@ -169,7 +169,7 @@ export async function featureToCot(feat: FromGeoJSONInput): Promise<CoT> {
 /**
  * The latest features of a Data Sync, with the listed detail elements kept
  *
- * The same as TAKAPI.Mission.latestFeats, which converts each CoT without options (node-tak 12.41.0) and so cannot keep them.
+ * The same as TAKAPI.Mission.latestFeats, except that it keeps only the listed elements, within their limits.
  */
 export async function missionFeatures(api: TAKAPI, name: string, opts?: MissionOptions): Promise<MissionFeats> {
     const features: MissionFeats['features'] = [];
