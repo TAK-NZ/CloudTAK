@@ -295,6 +295,7 @@ import { cutOverlayFeature } from './util/featureCut.ts';
 import { isIOSPlatform, isNativePlatform, addAppLifecycleListeners } from '../../utils/capacitor.ts';
 import { addSharedFilesListener, type SharedFile } from '@cloudtak/share-intake';
 import { TimeoutError } from '../../utils/async.ts';
+import { nextBootStep } from '../../utils/boot-retry.ts';
 import { copyFeatureToClipboard, readFeatureFromClipboard } from '../../stores/device/clipboard.ts';
 import MissionInviteModal from '../../plugins/missions/MissionInviteModal.vue';
 
@@ -498,7 +499,8 @@ onMounted(async () => {
     // could finish - a newer Map.vue instance owns the store at that point. That
     // is not an error and must not be retried.
     let started = false;
-    for (let attempt = 1; attempt <= 3; attempt++) {
+    // TAK.NZ: a start that times out is retried for several minutes with a message, not three times (utils/boot-retry.ts)
+    for (let attempt = 1; ; attempt++) {
         try {
             started = await mapStore.init(mapRef.value);
             bootError = undefined;
@@ -507,7 +509,8 @@ onMounted(async () => {
             bootError = err instanceof Error ? err : new Error(String(err));
             console.error(`Map boot attempt ${attempt} failed:`, err);
 
-            if (attempt === 3) break;
+            const step = nextBootStep(attempt, bootError);
+            if (!step.retry) break;
             if (unmounted) return;
 
             // Native never retries a stalled stage in place: destroy would
@@ -523,8 +526,9 @@ onMounted(async () => {
             } catch (err) {
                 console.error('Map teardown failed:', err);
             }
-            mapStore.loadingStage = 'Load failed - retrying…';
-            await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+            mapStore.loadingStage = step.stage;
+            await new Promise((resolve) => setTimeout(resolve, step.delayMs));
+            if (unmounted) return;
         }
     }
 

@@ -489,6 +489,12 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
     unless data saver is on (the default logo stays then). The login page still gets it with its own keys.
   - The daily `Config.sync` leaves the images out while data saver is on (`skipLarge`).
   Tests: `app/src/base/config.spec.ts`.
+- **Start on a slow link, step 3: keep trying** (`app/src/utils/boot-retry.ts`, `components/CloudTAK/Map.vue`; #391). The map
+  start was tried three times, then "Website Error: The request timed out" with an OK button stayed on top of the splash,
+  and nothing was tried again. A failure that is a timeout (`/timed out/i` in the message: the app's request timeout, the
+  config timeout, the status check) is now tried up to 12 times with a pause that doubles from 2 s to 30 s (about 8 minutes
+  in all) and the loading screen says "The connection is slow - trying again…". Any other failure keeps its 3 attempts and
+  "Load failed - retrying…". A storage stall on native still reloads once as before. Tests: `utils/boot-retry.spec.ts`.
 ### Data saver (low-data mode): position reports and the status chip
 `app/src/utils/low-data.ts`, `app/src/stores/device/network.ts`, `app/src/workers/atlas.ts` (`setLowData`),
 `app/src/workers/atlas-profile.ts`, `app/src/stores/map.ts`, `app/src/plugins/settings/MenuSettingsDataUse.vue`,
