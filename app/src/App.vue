@@ -102,6 +102,7 @@
 import CopyField from './components/CloudTAK/util/CopyField.vue';
 import { ref, computed, onErrorCaptured, onMounted, onUnmounted } from 'vue'
 import { isTransientDbError, isDatabaseSuspendedError, liveQuery } from './database.ts';
+import { shouldStayQuiet } from './utils/network-errors.ts';
 import { useRoute, useRouter } from 'vue-router';
 // Tabler's stylesheet is loaded from src/style.scss via the <head> of each
 // HTML entry point - only its JS behaviours are pulled in here.
@@ -270,6 +271,11 @@ onMounted(async () => {
     window.addEventListener('unhandledrejection', (e) => {
         const err = e.reason instanceof Error ? e.reason : new Error(String(e.reason));
         if (isTransientDbError(err) || isDatabaseSuspendedError(err)) {
+            return;
+        }
+        // TAK.NZ: a background request that times out on a slow or lost link is retried, it is not a dialog over the map
+        if (shouldStayQuiet(err, { lowData: mapStore.isLowData, online: navigator.onLine })) {
+            console.warn('A background request failed on a slow or lost link', err);
             return;
         }
         error.value = err;
