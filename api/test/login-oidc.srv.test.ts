@@ -276,7 +276,7 @@ async function begin(query: string): Promise<{ state: string; cookie: string; ve
  * @returns What the callback handed back to the client: the web login page
  * by redirect, or the mobile app by the link on the page it is shown
  */
-async function callback(state: string, cookie?: string, app = false): Promise<URLSearchParams> {
+async function callback(state: string, cookie?: string, app = false, scheme = 'nz.tak.app'): Promise<URLSearchParams> {
     const res = await flight.fetch(`/api/login/oidc/callback?code=auth-code&state=${encodeURIComponent(state)}`, {
         method: 'GET',
         redirect: 'manual',
@@ -297,9 +297,9 @@ async function callback(state: string, cookie?: string, app = false): Promise<UR
 
     const link = String(res.body).match(/<a href="([^"]+)">/);
     assert.ok(link);
-    assert.ok(link[1].startsWith('nz.tak.app://login?'));
+    assert.ok(link[1].startsWith(`${scheme}://login?`), `returns to ${scheme}, not ${link[1]}`);
 
-    return new URLSearchParams(link[1].slice('nz.tak.app://login?'.length).replace(/&amp;/g, '&'));
+    return new URLSearchParams(link[1].slice(`${scheme}://login?`.length).replace(/&amp;/g, '&'));
 }
 
 /**
@@ -778,6 +778,147 @@ test('GET: api/login/oidc/callback - app login failures return to the app, not t
     assert.equal(outcome.get('code'), null, 'No login code may be issued');
     assert.equal(outcome.get('sso_error'), 'Invalid OIDC State - Please try logging in again');
 });
+
+/**
+ * Which app a login returns to. Upstream's CloudTAK app registers io.cloudtak.app and sends no scheme, and so does a
+ * TAK.NZ build from before the app sent one: the server cannot tell them apart, so a request without a scheme gets the
+ * default - nz.tak.app until the operator changes it - and an app that sends its scheme gets that one
+ */
+async function withAppSchemes(settings: { scheme?: string; schemes?: string }, run: () => Promise<void>): Promise<void> {
+    const before = { scheme: process.env.MOBILE_APP_SCHEME, schemes: process.env.MOBILE_APP_SCHEMES };
+    const set = (name: string, value?: string) => {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+    };
+
+    set('MOBILE_APP_SCHEME', settings.scheme);
+    set('MOBILE_APP_SCHEMES', settings.schemes);
+    try {
+        await run();
+    } finally {
+        set('MOBILE_APP_SCHEME', before.scheme);
+        set('MOBILE_APP_SCHEMES', before.schemes);
+    }
+}
+
+test('GET: api/login/oidc - an app that sends its scheme is returned to that scheme', async () => {
+    await withAppSchemes({ schemes: 'nz.tak.app,io.cloudtak.app' }, async () => {
+        for (const scheme of ['io.cloudtak.app', 'nz.tak.app', 'IO.CloudTAK.app']) {
+            idp.sub = 'idp-scheme';
+            idp.username = 'schemeuser';
+            const { verifier, challenge } = client();
+            const { state, cookie } = await begin(`challenge=${challenge}&app=true&scheme=${scheme}`);
+            const outcome = await callback(state, cookie, true, scheme.toLowerCase());
+
+            const res = await flight.fetch('/api/login/oidc/exchange', {
+                method: 'POST',
+                body: { code: outcome.get('code'), verifier },
+            }, true);
+            assert.equal(res.body.email, 'schemeuser');
+        }
+    });
+});
+
+test('GET: api/login/oidc - an app that sends no scheme is returned to the default, whatever the allowed schemes', async () => {
+    await withAppSchemes({ schemes: 'nz.tak.app,io.cloudtak.app' }, async () => {
+        const { challenge } = client();
+        const { state, cookie } = await begin(`challenge=${challenge}&app=true`);
+        await callback(state, cookie, true, 'nz.tak.app');
+    });
+});
+
+test('GET: api/login/oidc - the default scheme can be changed without cutting off builds that name theirs', async () => {
+    await withAppSchemes({ scheme: 'io.cloudtak.app', schemes: 'nz.tak.app,io.cloudtak.app' }, async () => {
+        const { challenge } = client();
+
+        // No scheme: upstream's app, or a TAK.NZ build from before the app sent one
+        const upstream = await begin(`challenge=${challenge}&app=true`);
+        await callback(upstream.state, upstream.cookie, true, 'io.cloudtak.app');
+
+        // Our app says which it is
+        const ours = await begin(`challenge=${challenge}&app=true&scheme=nz.tak.app`);
+        await callback(ours.state, ours.cookie, true, 'nz.tak.app');
+
+        // Builds before v14.20.0 were only ever our own app
+        const legacy = await begin(`app_challenge=${challenge}`);
+        await callback(legacy.state, legacy.cookie, true, 'nz.tak.app');
+    });
+});
+
+test('GET: api/login/oidc - a scheme the server does not allow is refused', async () => {
+    await withAppSchemes({ schemes: 'nz.tak.app,io.cloudtak.app' }, async () => {
+        const { challenge } = client();
+        for (const scheme of ['com.example.other', 'javascript', 'https', 'nz.tak.app%3A%2F%2Fevil', '']) {
+            const res = await flight.fetch(`/api/login/oidc?challenge=${challenge}&app=true&scheme=${scheme}`, {
+                method: 'GET',
+                redirect: 'manual',
+            }, { verify: false, json: false });
+
+            assert.equal(res.status, 400, `scheme "${scheme}"`);
+            assert.equal(res.headers.get('set-cookie'), null);
+        }
+    });
+});
+
+test('GET: api/login/oidc - only the default scheme is allowed until the server lists more', async () => {
+    await withAppSchemes({}, async () => {
+        const { challenge } = client();
+        const res = await flight.fetch(`/api/login/oidc?challenge=${challenge}&app=true&scheme=io.cloudtak.app`, {
+            method: 'GET',
+            redirect: 'manual',
+        }, { verify: false, json: false });
+        assert.equal(res.status, 400);
+
+        const ok = await begin(`challenge=${challenge}&app=true&scheme=nz.tak.app`);
+        await callback(ok.state, ok.cookie, true, 'nz.tak.app');
+    });
+});
+
+test('GET: api/login/oidc - the web login ignores the scheme', async () => {
+    await withAppSchemes({ schemes: 'nz.tak.app,io.cloudtak.app' }, async () => {
+        const { challenge } = client();
+        const { state, cookie } = await begin(`challenge=${challenge}&scheme=com.example.other`);
+        const outcome = await callback(state, cookie);
+        assert.ok(outcome.get('code'));
+    });
+});
+
+test('GET: api/login/oidc/callback - a failed app login returns to the scheme it began with', async () => {
+    await withAppSchemes({ schemes: 'nz.tak.app,io.cloudtak.app' }, async () => {
+        const { challenge } = client();
+        const { state } = await begin(`challenge=${challenge}&app=true&scheme=io.cloudtak.app`);
+        const outcome = await callback(state, 'cloudtak-oidc=wrong', true, 'io.cloudtak.app');
+        assert.equal(outcome.get('code'), null);
+        assert.equal(outcome.get('sso_error'), 'Invalid OIDC State - Please try logging in again');
+    });
+});
+
+test('GET: api/login/oidc/callback - a login that started again keeps the scheme it began with', async () => {
+    await withAppSchemes({ schemes: 'nz.tak.app,io.cloudtak.app' }, async () => {
+        const { challenge } = client();
+        const restart = await restartOf(expiredState({ c: challenge, a: true, s: 'io.cloudtak.app' }));
+        assert.equal(restart.searchParams.get('app'), 'true');
+        assert.equal(restart.searchParams.get('scheme'), 'io.cloudtak.app');
+
+        const login = await begin(restart.searchParams.toString());
+        await callback(login.state, login.cookie, true, 'io.cloudtak.app');
+
+        // A login begun before the server knew about schemes has none, and the restart sends none
+        const old = await restartOf(expiredState({ c: challenge, a: true }));
+        assert.equal(old.searchParams.get('scheme'), null);
+    });
+});
+
+test('GET: api/login/oidc/callback - a login that sent no scheme stores none, so a state from before the server knew them still works', async () => {
+    await withAppSchemes({ schemes: 'nz.tak.app,io.cloudtak.app' }, async () => {
+        const { challenge } = client();
+        const { state, cookie } = await begin(`challenge=${challenge}&app=true`);
+        const signed = jwt.decode(state) as Record<string, unknown>;
+        assert.equal(signed.s, undefined);
+        await callback(state, cookie, true, 'nz.tak.app');
+    });
+});
+
 
 test('GET: api/logout - redirects to the provider end session endpoint', async () => {
     const res = await flight.fetch('/api/logout', {

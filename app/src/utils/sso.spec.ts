@@ -9,12 +9,15 @@ vi.mock('@capacitor/preferences', () => ({
         remove: async ({ key }: { key: string }) => { stored.delete(key); }
     }
 }));
+const browser = vi.hoisted(() => ({ open: vi.fn(async () => undefined), close: vi.fn(async () => undefined) }));
+vi.mock('@capacitor/browser', () => ({ Browser: browser }));
 vi.mock('../std.ts', () => ({
     server: { POST: vi.fn() },
     stdurl: (url: string) => new URL(url, 'https://example.com')
 }));
 
 import { createHash } from 'node:crypto';
+import { Capacitor } from '@capacitor/core';
 import { APP_SCHEME, appCallback, completeSSO, createChallenge, hasPendingSSO, onAppSSOCallback, ssoCallback, startSSO, supportsNativeSSO, versionAtLeast } from './sso.ts';
 
 describe('sso', () => {
@@ -82,6 +85,7 @@ describe('sso', () => {
             const url = assign.mock.calls[0][0] as URL;
             expect(url.pathname).toBe('/api/login/oidc');
             expect(url.searchParams.get('app')).toBe('true');
+            expect(url.searchParams.get('scheme')).toBe(APP_SCHEME);
             expect(url.searchParams.get('challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
         });
 
@@ -111,6 +115,34 @@ describe('sso', () => {
         expect(versionAtLeast('14.100.0', '14.20.0')).toBe(true);
         expect(versionAtLeast('15.0', '14.20.0')).toBe(true);
         expect(versionAtLeast('14.19.2', '14.20.0')).toBe(false);
+    });
+
+    describe('starting a login in the app', () => {
+        afterEach(() => {
+            vi.restoreAllMocks();
+            browser.open.mockClear();
+        });
+
+        // Upstream's CloudTAK app registers io.cloudtak.app and sends no scheme, so the server cannot tell it from this app
+        // unless this app says which it is - otherwise the login would return to whichever scheme the server falls back to
+        it('says which URL scheme the login returns to', async () => {
+            vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+            await startSSO();
+            const url = new URL((browser.open.mock.calls[0] as unknown as [{ url: string }])[0].url);
+            expect(url.pathname).toBe('/api/login/oidc');
+            expect(url.searchParams.get('app')).toBe('true');
+            expect(url.searchParams.get('scheme')).toBe('nz.tak.app');
+            expect(url.searchParams.get('challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+        });
+
+        it('sends no scheme for the web login, which returns to the login page', async () => {
+            const assign = vi.fn();
+            Object.defineProperty(window, 'location', { value: { assign, origin: 'https://example.com' }, configurable: true });
+            await startSSO();
+            const url = assign.mock.calls[0][0] as URL;
+            expect(url.searchParams.get('scheme')).toBeNull();
+            expect(url.searchParams.get('app')).toBeNull();
+        });
     });
 
     it('knows whether a login of this device may still come back', async () => {

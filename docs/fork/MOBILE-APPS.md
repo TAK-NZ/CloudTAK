@@ -424,9 +424,18 @@ scheme. (Since v14.20.0 the web login uses the same code and verifier, only the 
    Any app can claim a custom URL scheme, so the URL carries only a 2-minute code
    that is useless without the verifier, never a session.
 No IdP change is needed: the redirect URI is still the server's callback. The
-scheme comes from `MOBILE_APP_SCHEME` on the server (default `nz.tak.app`) and must
-match `APP_SCHEME` in `sso.ts`, the Android `custom_url_scheme` string and the iOS `CFBundleURLSchemes`
-(upstream's own builds use `io.cloudtak.app`; a sync must keep ours).
+scheme is `APP_SCHEME` in `sso.ts`, and it must match the Android `custom_url_scheme` string and the iOS
+`CFBundleURLSchemes` (upstream's own builds use `io.cloudtak.app`; a sync must keep ours).
+
+The app sends it as `scheme=nz.tak.app` when it begins the login, and the server returns to that scheme. The server
+only accepts the schemes in `cloudtak.mobileAppSchemes` of `cdk.json` (`MOBILE_APP_SCHEMES`: ours and upstream's).
+This is what lets upstream's CloudTAK app, which registers `io.cloudtak.app` and sends no scheme, use our server
+later without cutting off our own builds. An app that sends none is returned to `cloudtak.mobileAppScheme`
+(`MOBILE_APP_SCHEME`), which is `nz.tak.app` today, so every build that exists keeps working. The server cannot tell
+upstream's app from one of our builds from before ours sent the scheme (14.20.x up to the first build with this
+change), so changing that default to `io.cloudtak.app` is a flag day for those builds: do it only when none are in
+use. Builds before v14.20.0 send `app_challenge`, which always returns to `nz.tak.app`. Upstream's app still has no
+push from our server, because its notification tokens belong to upstream's Firebase project.
 Logout in the app opens `/api/logout` in the browser (to end the IdP session) and
 returns to `/login?signed_out=1`, which stops forced SSO from signing straight back in.
 Forced SSO also waits while a login that this device began is still open (`hasPendingSSO()`), so the app

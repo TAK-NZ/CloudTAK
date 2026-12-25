@@ -110,4 +110,29 @@ describe('ConfigValidator', () => {
       expect(() => validate({ roleRequireMfa: false, roleTrustedPrincipals: ['arn:aws:iam::123456789012:role/Ops'] })).not.toThrow();
     });
   });
+
+  describe('mobile app schemes', () => {
+    const validate = (cloudtak: Record<string, unknown>) => ConfigValidator.validateEnvironmentConfig(
+      { ...MOCK_CONFIGS.DEV_TEST, cloudtak: { ...MOCK_CONFIGS.DEV_TEST.cloudtak, ...cloudtak } } as any,
+      'dev-test'
+    );
+
+    it('are optional', () => {
+      expect(() => validate({})).not.toThrow();
+    });
+
+    it('accepts our scheme and upstream\'s, with ours as the default', () => {
+      expect(() => validate({ mobileAppScheme: 'nz.tak.app', mobileAppSchemes: ['nz.tak.app', 'io.cloudtak.app'] })).not.toThrow();
+    });
+
+    it('refuses a value that is not a URL scheme, which would be written into a link the browser opens', () => {
+      expect(() => validate({ mobileAppSchemes: ['nz.tak.app', 'javascript:alert(1)'] })).toThrow(/is not a URL scheme/);
+      expect(() => validate({ mobileAppScheme: 'NZ.tak.app' })).toThrow(/is not a URL scheme/);
+      expect(() => validate({ mobileAppSchemes: ['1app'] })).toThrow(/is not a URL scheme/);
+    });
+
+    it('refuses a default that apps may not ask for', () => {
+      expect(() => validate({ mobileAppScheme: 'io.cloudtak.app', mobileAppSchemes: ['nz.tak.app'] })).toThrow(/must be one of cloudtak.mobileAppSchemes/);
+    });
+  });
 });

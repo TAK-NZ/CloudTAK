@@ -19,6 +19,9 @@ export type OIDCState = {
     challenge: string;
     // The login began in the mobile app and returns to it by URL scheme
     app: boolean;
+    // TAK-NZ: the URL scheme the app asked the login to return to. Undefined when it did not ask, which is every build
+    // from before the app sent it, and the state of a login begun before the server knew it
+    scheme?: string;
     expires: number;
 };
 
@@ -86,7 +89,7 @@ export default class OIDCControl {
      * The state is visible in the address bar, so it only holds the challenge. The same value is sent to the
      * IdP as `code_challenge` (RFC 7636), and the verifier is sent back as `code_verifier` by the callback.
      */
-    state(challenge: string, app = false): { state: string; verifier: string; challenge: string } {
+    state(challenge: string, app = false, scheme?: string): { state: string; verifier: string; challenge: string } {
         const verifier = randomBytes(32).toString('base64url');
         const pkce = pkceChallenge(verifier);
 
@@ -95,6 +98,7 @@ export default class OIDCControl {
             n: pkce,
             c: challenge,
             ...(app ? { a: true } : {}),
+            ...(app && scheme ? { s: scheme } : {}),
         }, this.config.SigningSecret, { expiresIn: OIDC_STATE_MS / 1000 });
 
         return { state, verifier, challenge: pkce };
@@ -105,7 +109,7 @@ export default class OIDCControl {
      * login that took too long can still be returned to the client that began it
      */
     parse(state: string): OIDCState {
-        let claims: { t?: string; n?: string; c?: string; a?: boolean; exp?: number };
+        let claims: { t?: string; n?: string; c?: string; a?: boolean; s?: string; exp?: number };
         try {
             claims = jwt.verify(state, this.config.SigningSecret, { ignoreExpiration: true }) as typeof claims;
         } catch (err) {
@@ -120,6 +124,7 @@ export default class OIDCControl {
             nonce: claims.n,
             challenge: claims.c,
             app: claims.a === true,
+            scheme: typeof claims.s === 'string' ? claims.s : undefined,
             expires: claims.exp * 1000,
         };
     }
