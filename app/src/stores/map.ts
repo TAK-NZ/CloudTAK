@@ -27,6 +27,7 @@ import { sessionLabel } from '../utils/session-label.ts';
 import { positionIntervalMs, LOCATION_INTERVAL_HEADER } from '../utils/low-data.ts';
 import type { LowDataReason } from '../utils/low-data.ts';
 import { setLowDataState } from '../utils/low-data-state.ts';
+import { addSpritesInOrder } from '../utils/deferred-sprites.ts';
 import { initDeferredDownloads, setDeferredIconsets } from './modules/deferred-downloads.ts';
 import { initHeldUploads } from './modules/held-uploads.ts';
 import * as Comlink from 'comlink';
@@ -1646,6 +1647,9 @@ export const useMapStore = defineStore('cloudtak', {
                 }
             }
 
+            // TAK.NZ: with data saver on, the sheets of other hosts come after the start, one at a time, not before it
+            // (utils/deferred-sprites.ts). Ours, the first, stays: the features are drawn with it
+            const deferredSprites = this.isLowData ? sprites.splice(1) : [];
             let initCenter = '-100,40';
             let initZoom = 4;
             let initPitch = 0;
@@ -1896,6 +1900,7 @@ export const useMapStore = defineStore('cloudtak', {
             // TAK.NZ: the login logo is fetched now that the map is up, never as part of the start. With data saver on the
             // default logo stays (base/config.ts)
             if (!this.isLowData) void Config.list(['login::logo']).catch(() => undefined);
+            if (deferredSprites.length) void addSpritesInOrder(map, deferredSprites, superseded);
 
                 return true;
         },

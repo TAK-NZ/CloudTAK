@@ -489,6 +489,14 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
     unless data saver is on (the default logo stays then). The login page still gets it with its own keys.
   - The daily `Config.sync` leaves the images out while data saver is on (`skipLarge`).
   Tests: `app/src/base/config.spec.ts`.
+- **Start on a slow link, step 2: sprite sheets of other hosts after the start** (`app/src/utils/deferred-sprites.ts`,
+  `stores/map.ts`; #350, #391). The map style names nine sprite sheets: ours (2 MB) and eight of other basemap hosts (Open
+  Waters 1.8 MB, Amazon Location 2 MB in six sheets, LINZ 0.3 MB). MapLibre's `idle`, which the start waits for, does not fire
+  until all are loaded: with the phone's own background traffic blocked, an empty app was ready after 246 s at 250/100 kbps
+  and 745 s at 80/30 kbps, with the sheets (6 of 10 MB) as the longest requests. With data saver on, only ours is in the
+  style at creation; the others are added with `map.addSprite` after the start, one at a time, each after the map has gone idle
+  from the one before (120 s at most per sheet). Their images are skipped by the icon resolver (`NAMED_SPRITE_PREFIXES`), so
+  MapLibre simply draws them once they arrive. With data saver off nothing changes. Tests: `utils/deferred-sprites.spec.ts`.
 - **Start on a slow link, step 3: keep trying** (`app/src/utils/boot-retry.ts`, `components/CloudTAK/Map.vue`; #391). The map
   start was tried three times, then "Website Error: The request timed out" with an OK button stayed on top of the splash,
   and nothing was tried again. A failure that is a timeout (`/timed out/i` in the message: the app's request timeout, the
