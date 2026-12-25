@@ -36,12 +36,6 @@ vi.mock('../../utils/sso.ts', async (original) => ({
     hasPendingSSO
 }));
 
-// TAK-NZ: the app shows the login page behind the system browser, the web page is navigated away from
-const native = vi.hoisted(() => ({ value: false }));
-vi.mock('../../utils/capacitor.ts', async (original) => ({
-    ...await original<typeof import('../../utils/capacitor.ts')>(),
-    isNativePlatform: () => native.value
-}));
 vi.mock('../../utils/login-config.ts', () => ({
     loadLoginConfig: vi.fn(async () => {}),
     loginConfig: {
@@ -87,7 +81,6 @@ describe('LoginBox', () => {
         hasPendingSSO.mockResolvedValue(false);
         Object.assign(oidc, { enabled: true, enforced: false });
         native.value = false;
-        startSSO.mockReset();
         route.query = {};
         setActivePinia(createPinia());
     });
