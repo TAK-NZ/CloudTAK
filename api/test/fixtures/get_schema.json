@@ -2184,6 +2184,11 @@
         "query": true,
         "res": true
     },
+    "GET /video/proxy": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
     "GET /video/lease": {
         "body": false,
         "query": true,

@@ -287,13 +287,15 @@ async function navigateAfterLogin(redirect?: string): Promise<void> {
             }
         })();
 
-        if (resolved.matched.length > 0) {
+        if (resolved.matched.length > 0 && !appStore.reloadRequired) {
             router.replace(redirectPath);
         } else if (isSafeRedirect) {
             window.location.href = redirectPath;
         } else {
             router.replace("/");
         }
+    } else if (appStore.reloadRequired) {
+        window.location.href = '/';
     } else {
         router.replace("/");
     }
