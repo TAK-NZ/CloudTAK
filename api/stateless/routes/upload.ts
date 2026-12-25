@@ -57,6 +57,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             chunk: Type.Optional(Type.Integer({ description: 'Bytes per chunk the sender would like. The answer says what it is' })),
         }),
         res: UploadState,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -103,6 +104,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Where an upload is. Send the next chunk from `offset`',
         params: Type.Object({ upload: Type.String() }),
         res: UploadState,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const { meta } = await session(req, req.params.upload);
@@ -121,6 +123,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         params: Type.Object({ upload: Type.String() }),
         body: { 'application/octet-stream': true },
         res: UploadState,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const { meta } = await session(req, req.params.upload);
@@ -140,6 +143,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Run the last step again when every byte is in but the answer to the last chunk was an error or never arrived',
         params: Type.Object({ upload: Type.String() }),
         res: UploadState,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const { meta } = await session(req, req.params.upload);
@@ -155,6 +159,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Throw away what has been sent',
         params: Type.Object({ upload: Type.String() }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const { meta } = await session(req, req.params.upload);

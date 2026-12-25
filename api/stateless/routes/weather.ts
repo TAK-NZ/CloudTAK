@@ -132,6 +132,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             stepSeconds: Type.Optional(Type.Integer()),
             windowSeconds: Type.Optional(Type.Integer()),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);

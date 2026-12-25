@@ -201,6 +201,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             crs: Type.Array(CoordinateSystem),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await Auth.as_user(config, req);
@@ -337,6 +338,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             separator: Type.String(),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await Auth.as_user(config, req);

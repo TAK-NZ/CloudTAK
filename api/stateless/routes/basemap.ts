@@ -229,7 +229,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             fromProtocol(req.body.protocol).isValidURL(req.body.url);
 
             validateSpriteConfig(req.body.tilejson, {
-                admin: user.access === AuthUserAccess.ADMIN || !!user.impersonate,
+                admin: user.is_admin() || !!user.impersonate,
                 trustedHostnames: spriteHostCheck(config),
             });
 
@@ -371,7 +371,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.body.url) fromProtocol(req.body.protocol ?? existing.protocol).isValidURL(req.body.url);
 
             validateSpriteConfig(req.body.tilejson, {
-                admin: user.access === AuthUserAccess.ADMIN || !!user.impersonate,
+                admin: user.is_admin() || !!user.impersonate,
                 existing: existing.tilejson,
                 trustedHostnames: spriteHostCheck(config),
             });
@@ -549,11 +549,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.BASEMAP], token: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.BASEMAP, id: req.params.basemapid },
-                ],
-            });
+            await Auth.is_auth(config, req, { basemap: req.params.basemapid });
 
             const basemap = await config.models.Basemap.from(req.params.basemapid);
 
@@ -602,11 +598,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.BASEMAP], token: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.BASEMAP, id: req.params.basemapid },
-                ],
-            });
+            await Auth.is_auth(config, req, { basemap: req.params.basemapid });
 
             const basemap = await config.models.Basemap.from(req.params.basemapid);
 

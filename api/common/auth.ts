@@ -637,7 +637,7 @@ export async function tokenParser(
             if (deadline && deadline.getTime() <= Date.now()) {
                 await config.models.ProfileSession.deleteMany([profileSession.id]);
                 try {
-                    await (config as Config & { hub?: HubClient }).hub?.wsRevoke([profileSession.id]);
+                    await (config as Config & { hub?: HubClient }).hub?.wsRevoke({ sessions: [profileSession.id] });
                 } catch (err) {
                     console.error('Error: Failed to close WebSocket clients of an expired session:', err);
                 }
