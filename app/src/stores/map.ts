@@ -1893,6 +1893,9 @@ export const useMapStore = defineStore('cloudtak', {
             this.setConnectionOpen(await this.worker.conn.isOpen);
 
             this.loadingStage = '';
+            // TAK.NZ: the login logo is fetched now that the map is up, never as part of the start. With data saver on the
+            // default logo stays (base/config.ts)
+            if (!this.isLowData) void Config.list(['login::logo']).catch(() => undefined);
 
                 return true;
         },

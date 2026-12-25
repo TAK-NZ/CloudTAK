@@ -124,7 +124,7 @@ const headerLogo = computed(() => {
 
 onMounted(async () => {
     try {
-        const config = await Config.list([
+        const config = await Config.peek([
             'login::logo',
         ]);
 

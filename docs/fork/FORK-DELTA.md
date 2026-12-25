@@ -474,6 +474,21 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
   the socket is treated as closed and the existing reconnect path runs. The server already answers `pong`
   (`connection-web.ts`). The heartbeat pauses while the app is in the background and pings at once on resume. Any
   message counts as proof of life, so a busy stream never trips it. Tests: `app/src/test/atlas-connection-heartbeat.spec.ts`.
+- **Start on a slow link, step 1: the login logo** (`app/src/base/config.ts`, `stores/app.ts`, `stores/map.ts`, `Loading.vue`,
+  `NavHeader.vue`, `MapLoading.vue`; TAK-NZ/CloudTAK#351, #391). `login::logo` is a base64 PNG of about 176 KB, 130 KB on the wire
+  (base64 of a PNG does not compress). Three places asked for it at every start, each in a config request with a fixed 10 s
+  limit, so at 80 kbps (13 s alone) none could succeed, they were repeated (10 requests of 130 KB in the first minute), and
+  they sat in front of the requests the boot needs: `Map boot attempt 1, 2 and 3 failed`, then the splash stayed up for good
+  (an empty app on 80/30 kbps never started in 25 minutes). Now:
+  - `Config.refresh` does not ask again for a key that is already on its way (merges identical in-flight requests, and asks
+    only for the missing keys of an overlapping one).
+  - Images (`LARGE_CONFIG_KEYS`: `login::logo`, `oidc::logo`) are requested on their own with a 120 s limit. A failed image
+    request leaves the default logo and does not fail the other keys of the call.
+  - `Config.peek` reads the stored copy with no request. The splash, the header and the map loading screen use it, and
+    `appStore` no longer asks for the logo with the branding keys. The map store fetches the logo once, after the map is up,
+    unless data saver is on (the default logo stays then). The login page still gets it with its own keys.
+  - The daily `Config.sync` leaves the images out while data saver is on (`skipLarge`).
+  Tests: `app/src/base/config.spec.ts`.
 ### Data saver (low-data mode): position reports and the status chip
 `app/src/utils/low-data.ts`, `app/src/stores/device/network.ts`, `app/src/workers/atlas.ts` (`setLowData`),
 `app/src/workers/atlas-profile.ts`, `app/src/stores/map.ts`, `app/src/plugins/settings/MenuSettingsDataUse.vue`,

@@ -285,7 +285,7 @@ export default class AtlasSync {
             [SyncDataType.MissionTemplate, () => MissionTemplate.sync()],
             [SyncDataType.Profile, () => ProfileConfig.sync({ ...opts, refresh: true })],
             [SyncDataType.Server, () => ServerManager.sync(opts)],
-            [SyncDataType.Config, () => Config.sync()],
+            [SyncDataType.Config, () => Config.sync({ skipLarge: this.atlas.lowData })],
         ];
 
         const results = await Promise.allSettled(tasks.map(([, task]) => task()));
