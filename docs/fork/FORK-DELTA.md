@@ -467,6 +467,13 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
   re-encode falls back to the original. Per-iconset sprites (stored in the database) are not changed. The app
   caches the sheet in its local database and only downloads it on a first launch or after a sign-out wipes
   that database.
+- **WebSocket heartbeat** (`app/src/workers/atlas-connection.ts` `startHeartbeat`, TAK-NZ/CloudTAK#353; upstream issue
+  dfpc-coe/CloudTAK#2182). The app had no ping of its own, so a socket that was black-holed (a satellite or
+  tunnel dropout, with no close frame) was not noticed until the link returned. While the socket is open and the
+  app is in the foreground it now sends `{ "type": "ping" }` every 25 s; if nothing at all arrives within 15 s of a ping
+  the socket is treated as closed and the existing reconnect path runs. The server already answers `pong`
+  (`connection-web.ts`). The heartbeat pauses while the app is in the background and pings at once on resume. Any
+  message counts as proof of life, so a busy stream never trips it. Tests: `app/src/test/atlas-connection-heartbeat.spec.ts`.
 ### Data saver (low-data mode): position reports and the status chip
 `app/src/utils/low-data.ts`, `app/src/stores/device/network.ts`, `app/src/workers/atlas.ts` (`setLowData`),
 `app/src/workers/atlas-profile.ts`, `app/src/stores/map.ts`, `app/src/plugins/settings/MenuSettingsDataUse.vue`,
