@@ -396,9 +396,9 @@ matches: build steps in `build`, system packages and runtime in the final stage.
 fields, and admin profile provisioning. Also `tileOriginHostnames`, parsed from
 `CLOUDTAK_TILE_ORIGINS`.
 
-`api/nginx.conf.js` generates the Content-Security-Policy header, including
-`frame-ancestors` and the embedding allowlist, and injects the trusted tile CDN
-origins into `connect-src` / `img-src` at container start.
+`api/nginx.conf.js` generates the Content-Security-Policy header and injects the
+trusted tile CDN origins into `connect-src` / `img-src` at container start. It sets
+no `frame-ancestors`, so upstream's `X-Frame-Options: DENY` blocks all framing.
 
 The `large_client_header_buffers` increase was **removed** once OIDC moved
 in-app — it existed only for large ALB-injected OIDC cookies.
