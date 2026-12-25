@@ -33,7 +33,8 @@ export async function basemapTileJSON(
         upstreamToken: string;
     },
 ): Promise<Static<typeof TileJSON>> {
-    const pmtilesHost = new URL(config.PMTILES_URL || 'http://localhost:5001').hostname;
+    const pmtiles = new URL(config.PMTILES_URL || 'http://localhost:5001');
+    const pmtilesHost = pmtiles.hostname;
     const hosted = basemap.url.includes(pmtilesHost);
 
     let tileURL: string;
@@ -92,6 +93,10 @@ export async function basemapTileJSON(
         const url = new URL(applyTileArgs(basemap.tilejson, basemap.args));
 
         if (url.hostname === pmtilesHost) {
+            url.protocol = pmtiles.protocol;
+            url.port = pmtiles.port;
+            url.username = '';
+            url.password = '';
             url.searchParams.set('token', opts.upstreamToken);
         } else {
             if (!config.nosafeurl) {
