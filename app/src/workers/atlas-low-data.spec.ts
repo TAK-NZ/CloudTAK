@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../std.ts', () => ({ server: { GET: vi.fn() }, bearer: () => undefined, stdurl: (url: string) => url }));
+const setRequestLowData = vi.hoisted(() => vi.fn());
+vi.mock('../std.ts', () => ({ server: { GET: vi.fn() }, bearer: () => undefined, stdurl: (url: string) => url, setRequestLowData }));
 
 // atlas.ts creates its Atlas and announces it to the main thread when it is loaded
 window.postMessage = vi.fn() as never;
@@ -32,6 +33,15 @@ describe('Atlas: low-data mode (TAK-NZ/CloudTAK#354)', () => {
         expect(setupTimer).toHaveBeenCalledTimes(1);
     });
 
+    it('lets the requests of the worker wait longer in low-data mode', () => {
+        const atlas = new Atlas();
+        vi.spyOn(atlas.conn, 'sendLowData').mockImplementation(() => undefined);
+        setRequestLowData.mockClear();
+        atlas.setLowData(true);
+        atlas.setLowData(true);
+        atlas.setLowData(false);
+        expect(setRequestLowData.mock.calls).toEqual([[true], [false]]);
+    });
     it('tells the server when the mode changes', () => {
         const atlas = new Atlas();
         const send = vi.spyOn(atlas.conn, 'sendLowData').mockImplementation(() => undefined);

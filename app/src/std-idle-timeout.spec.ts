@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fetchWithTimeout, std } from './std.ts';
+import { fetchWithTimeout, std, setRequestLowData } from './std.ts';
 
 const IDLE = 20000;
 const MAX_SILENCE = 120000;
@@ -302,5 +302,49 @@ describe('std', () => {
         b.end();
 
         await expect(result).resolves.toEqual({ a: 1 });
+    });
+});
+
+describe('std: the default idle time follows data saver', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-03-01T00:00:00Z'));
+    });
+    afterEach(() => {
+        setRequestLowData(false);
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+    it('abandons a silent request after 20 s normally', async () => {
+        const { calls } = pendingFetch();
+        const failed = expect(std('/api/x', { token: 'token' })).rejects.toThrow(/timed out/i);
+        await tick(19000);
+        expect(calls[0].signal.aborted).toBe(false);
+        await tick(1500);
+        expect(calls[0].signal.aborted).toBe(true);
+        await failed;
+    });
+    it('waits 90 s with data saver on, and the next request after it went off is cut at 20 s again', async () => {
+        setRequestLowData(true);
+        const { calls } = pendingFetch();
+        const failed = expect(std('/api/x', { token: 'token' })).rejects.toThrow(/timed out/i);
+        await tick(60000);
+        expect(calls[0].signal.aborted).toBe(false);
+        await tick(31000);
+        expect(calls[0].signal.aborted).toBe(true);
+        await failed;
+        setRequestLowData(false);
+        const second = expect(std('/api/y', { token: 'token' })).rejects.toThrow(/timed out/i);
+        await tick(21000);
+        expect(calls[1].signal.aborted).toBe(true);
+        await second;
+    });
+    it('keeps a time the caller chose, whatever the mode', async () => {
+        setRequestLowData(true);
+        const { calls } = pendingFetch();
+        const failed = expect(std('/api/x', { token: 'token', timeout: 5000 })).rejects.toThrow(/timed out/i);
+        await tick(5500);
+        expect(calls[0].signal.aborted).toBe(true);
+        await failed;
     });
 });

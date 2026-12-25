@@ -14,6 +14,7 @@ import AtlasTiles from './atlas-tiles.ts';
 import { CloudTAKTransferHandler } from './handler.ts';
 import { db, probeDatabase, suspendDatabase, resumeDatabase } from '../database.ts';
 import { syncAfterGap } from './sync-policy.ts';
+import { setRequestLowData } from '../std.ts';
 
 // A storage process that is not answering never will - surface it in
 // seconds rather than burning the main thread's 30s init budget
@@ -112,6 +113,8 @@ export default class Atlas {
         if (this.lowData === on) return;
         this.lowData = on;
         this.conn.sendLowData(on);
+        // The requests of the worker wait longer too (std.ts); this thread has its own copy of the flag
+        setRequestLowData(on);
         if (this.initialized && !this.suspended) this.profile.setupTimer();
     }
     /** Take over / Resume: ask the server to make this session the location broadcaster */

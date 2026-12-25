@@ -470,7 +470,10 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
   A request is now abandoned when no byte has arrived for the timeout, counting the wait for the response and for each
   chunk of the body. A byte of any other request counts too, so a request waiting behind a download keeps waiting
   while the link moves data, but none goes more than two minutes without a byte of its own. The `timeout` option of
-  callers (`getServer(UPLOAD_REQUEST_TIMEOUT_MS)` too) now means idle time. Tests: `std-idle-timeout.spec.ts`.
+  callers (`getServer(UPLOAD_REQUEST_TIMEOUT_MS)` too) now means idle time.   The idle time is 20 s, and 90 s while data saver is on (`setRequestLowData`, set by the map store and by the worker):
+  measured at 80/30 kbps, the bytes that fill the link are the map tiles and the WebSocket, which do not go through the
+  wrapper, so a request waiting behind them sees no byte it can count and was still cut at 20 s. A caller's own
+  `timeout` is kept. Tests: `std-idle-timeout.spec.ts`.
   Retrying background syncs and the modal for background failures (the rest of #352) are not part of this.
 ### Data saver (low-data mode): position reports and the status chip
 `app/src/utils/low-data.ts`, `app/src/stores/device/network.ts`, `app/src/workers/atlas.ts` (`setLowData`),

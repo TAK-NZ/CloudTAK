@@ -27,6 +27,7 @@ import { sessionLabel } from '../utils/session-label.ts';
 import { positionIntervalMs, LOCATION_INTERVAL_HEADER } from '../utils/low-data.ts';
 import type { LowDataReason } from '../utils/low-data.ts';
 import { setLowDataState } from '../utils/low-data-state.ts';
+import { setRequestLowData } from '../std.ts';
 import { initDeferredDownloads, setDeferredIconsets } from './modules/deferred-downloads.ts';
 import { initHeldUploads } from './modules/held-uploads.ts';
 import * as Comlink from 'comlink';
@@ -410,6 +411,7 @@ export const useMapStore = defineStore('cloudtak', {
             if (this.isLowData === on) return;
             this.isLowData = on;
             setLowDataState(on);
+            setRequestLowData(on);
             if (isNativePlatform() && this.workerStarted && this.location === LocationState.Live) {
                 void this.startLocationWatch();
             }
@@ -1432,6 +1434,7 @@ export const useMapStore = defineStore('cloudtak', {
             this.isLowData = useDeviceStore().network.isLowData;
             this.lowDataReason = useDeviceStore().network.lowDataReason;
             setLowDataState(this.isLowData);
+            setRequestLowData(this.isLowData);
             // TAK.NZ: what Data saver holds back is fetched when the user asks or the link recovers (#354)
             this._stopDeferredDownloads?.();
             this._stopDeferredDownloads = initDeferredDownloads({

@@ -17,6 +17,21 @@ import { parseWorkerBootConfig } from './utils/worker-boot.ts';
  * for this long (see `fetchWithTimeout`).
  */
 const DEFAULT_REQUEST_TIMEOUT_MS = 20000;
+/**
+ * TAK.NZ: the idle timeout while data saver is on (TAK-NZ/CloudTAK#352). The bytes that fill a slow link are the map
+ * tiles and the WebSocket, which do not go through `fetchWithTimeout`, so a request waiting behind them sees no byte
+ * of its own and nothing it can count. Measured on a phone at 80/30 kbps: five sync requests were cut at 20 s, with the
+ * link full, and nothing asked for them again.
+ */
+const LOW_DATA_REQUEST_TIMEOUT_MS = 90000;
+let requestLowData = false;
+/** Told by the map store, and by the worker, when data saver goes on or off. Each thread keeps its own copy */
+export function setRequestLowData(on: boolean): void {
+    requestLowData = on;
+}
+function defaultRequestTimeout(): number {
+    return requestLowData ? LOW_DATA_REQUEST_TIMEOUT_MS : DEFAULT_REQUEST_TIMEOUT_MS;
+}
 
 /**
  * The longest one request may go without receiving a byte of its own, however
@@ -35,7 +50,7 @@ export function setSessionRefresher(fn: (() => Promise<string | undefined>) | un
     sessionRefresher = fn;
 }
 
-export async function getServer(timeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS) {
+export async function getServer(timeoutMs: number | (() => number) = defaultRequestTimeout) {
     const timedFetch = fetchWithTimeout(timeoutMs);
 
     const server = createClient<paths>({
@@ -79,7 +94,7 @@ export async function getTiles() {
     const data = await getTilesConfig();
     if (!data.url) throw new Error('Tile configuration did not include a tile server URL');
 
-    const timedFetch = fetchWithTimeout(DEFAULT_REQUEST_TIMEOUT_MS);
+    const timedFetch = fetchWithTimeout(defaultRequestTimeout);
 
     const tiles = createClient<tilePaths>({
         baseUrl: data.url,
@@ -315,13 +330,15 @@ function watchBody(response: Response, watchdog: Watchdog, timedOut: (err: unkno
  * the link is moving data, but no request goes more than `maxSilenceMs` without a
  * byte of its own. The caller's own AbortSignal is honoured as well.
  */
-export function fetchWithTimeout(timeoutMs: number, maxSilenceMs: number = MAX_REQUEST_SILENCE_MS): typeof fetch {
+export function fetchWithTimeout(timeoutMs: number | (() => number), maxSilenceMs: number = MAX_REQUEST_SILENCE_MS): typeof fetch {
     return async (input, init) => {
+        // A function is asked when the request starts, so a change of mode applies to the next request
+        const idleMs = typeof timeoutMs === 'function' ? timeoutMs() : timeoutMs;
         const controller = new AbortController();
         const upstream = init?.signal ?? (input instanceof Request ? input.signal : undefined);
         const signal = upstream ? anySignal([upstream, controller.signal]) : controller.signal;
         const url = input instanceof Request ? input.url : String(input);
-        const watchdog = new Watchdog(timeoutMs, Math.max(timeoutMs, maxSilenceMs), () => controller.abort());
+        const watchdog = new Watchdog(idleMs, Math.max(idleMs, maxSilenceMs), () => controller.abort());
         const timedOut = (err: unknown): Error => networkError(err, { timedOut: !upstream?.aborted, url });
 
         watchdog.arm();
@@ -518,7 +535,7 @@ export async function std(
     // native cold-starts where the network stack is not yet warm) rejects
     // instead of hanging forever and trapping the UI on the loading splash.
     // `timeout` is how long the request may go without a byte arriving.
-    const res = await fetchWithTimeout(opts.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS)(url, { ...(opts as RequestInit), signal: opts.signal });
+    const res = await fetchWithTimeout(opts.timeout ?? defaultRequestTimeout)(url, { ...(opts as RequestInit), signal: opts.signal });
 
     if ((res.status < 200 || res.status >= 400) && ![401].includes(res.status)) {
         const bdy = await (await normalizeErrorResponse(res)).json() as Record<string, unknown> | APIError;
