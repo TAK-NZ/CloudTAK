@@ -15,6 +15,8 @@ import type {
     RegistrationResponseJSON as WebAuthnRegistrationResponseJSON,
     AuthenticationResponseJSON as WebAuthnAuthenticationResponseJSON,
 } from '@simplewebauthn/server';
+import { ProfilePasskeyControl } from '../../common/control/personal.js';
+import ProfileControl from '../../common/control/profile.js';
 
 function rpFromConfig(config: ConfigStateless, req?: { headers: { origin?: string } }): { rpID: string; origin: string | string[] } {
     const url = new URL(config.API_URL);
@@ -36,6 +38,9 @@ function rpFromConfig(config: ConfigStateless, req?: { headers: { origin?: strin
 }
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileControl = new ProfileControl(config);
+    const passkeyControl = new ProfilePasskeyControl(config);
+
     const rpName = 'CloudTAK';
 
     const RegistrationResponseJSON = Type.Object({
@@ -91,6 +96,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 last_used: Type.Union([Type.String(), Type.Null()]),
             })),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await assertPasskeysEnabled();
@@ -146,10 +152,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             attestation: Type.Optional(Type.String()),
             extensions: Type.Optional(Type.Unknown()),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await assertPasskeysEnabled();
             const user = await Auth.as_user(config, req);
+            if (user.is_api_token()) throw new Err(403, null, 'An API Token cannot register a Passkey');
             const { rpID } = rpFromConfig(config);
 
             const existingPasskeys = await config.models.ProfilePasskey.forUser(user.email);
@@ -191,10 +199,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             credential_id: Type.String(),
             created: Type.String(),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await assertPasskeysEnabled();
             const user = await Auth.as_user(config, req);
+            if (user.is_api_token()) throw new Err(403, null, 'An API Token cannot register a Passkey');
             const { rpID, origin } = rpFromConfig(config, req);
 
             const expectedChallenge = await config.models.ProfilePasskey.consumeChallenge(`reg:${user.email}`);
@@ -344,7 +354,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 verification.authenticationInfo.newCounter,
             );
 
-            const profile = await config.models.Profile.from(passkey.username);
+            const profile = await profileControl.fromUnchecked(passkey.username);
 
             if (profile.disabled) throw new Err(403, null, 'User is disabled - Contact your administrator');
 
@@ -374,15 +384,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             status: Type.Integer(),
             message: Type.String(),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await assertPasskeysEnabled();
             const user = await Auth.as_user(config, req);
 
-            const passkey = await config.models.ProfilePasskey.from(req.params.id);
-            if (passkey.username !== user.email) {
-                throw new Err(403, null, 'Cannot delete another user\'s passkey');
-            }
+            await passkeyControl.from(user, req.params.id);
 
             await config.models.ProfilePasskey.delete(req.params.id);
 

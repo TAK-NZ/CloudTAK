@@ -412,6 +412,27 @@ test('DELETE: api/marti/missions/:guid/log/:log - layer token without mission-lo
     }
 });
 
+test('Mission log & layer identifiers cannot carry a path', async () => {
+    try {
+        const log = await flight.fetch(`/api/marti/missions/${GUID}/log/..%2F..%2F${GUID}`, {
+            method: 'DELETE',
+            auth: { bearer: flight.token.admin },
+        }, false);
+
+        assert.equal(log.status, 400);
+
+        const layer = await flight.fetch(`/api/marti/missions/${GUID}/layer/..%2Frole`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'Renamed' },
+        }, false);
+
+        assert.equal(layer.status, 400);
+    } finally {
+        flight.tak.reset();
+    }
+});
+
 test('DELETE: api/marti/missions/:guid/upload/:hash - layer token without mission-file:delete', async () => {
     try {
         const res = await flight.fetch(`/api/marti/missions/${GUID}/upload/abc123`, {
@@ -722,6 +743,42 @@ test('DELETE: api/marti/missions/:guid/invite - layer token without mission-user
 
         assert.equal(res.status, 403);
         assert.equal(res.body.message, 'Layer token does not have the mission-user:delete permission');
+    } finally {
+        flight.tak.reset();
+    }
+});
+
+test('Mission Scopes - log & layer IDs stay inside their own TAK Server endpoint', async () => {
+    const layer = await flight.config!.models.Layer.generate({
+        name: 'Log & Layer Editor',
+        task: 1,
+        version: '1.0.0',
+        connection: 1,
+        permissions: ['mission:read', 'mission-log:delete', 'mission-layer:update'],
+    });
+
+    const calls: Array<Call> = [];
+    mockMissions(calls);
+
+    try {
+        await flight.fetch(`/api/marti/missions/${GUID}/log/..%2F..%2Fvictim-mission`, {
+            method: 'DELETE',
+            auth: { bearer: layerToken(layer.id) },
+        }, false);
+
+        await flight.fetch(`/api/marti/missions/${GUID}/layer/..%2F..%2F..%2Fvictim-mission%2Frole%3FclientUid%3DEVIL%26role%3DMISSION_OWNER%26x%3D`, {
+            method: 'PATCH',
+            auth: { bearer: layerToken(layer.id) },
+            body: { name: 'new name' },
+        }, false);
+
+        const writes = calls.filter((call) => call.method !== 'GET');
+
+        assert.deepEqual(writes.map((call) => `${call.method} ${call.url.pathname}`), [
+            'DELETE /Marti/api/missions/logs/entries/..%2F..%2Fvictim-mission',
+            `PUT /Marti/api/missions/guid/${GUID}/layers/..%2F..%2F..%2Fvictim-mission%2Frole%3FclientUid%3DEVIL%26role%3DMISSION_OWNER%26x%3D/name`,
+        ]);
+        assert.equal(writes[1].url.searchParams.get('clientUid'), null);
     } finally {
         flight.tak.reset();
     }
