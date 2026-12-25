@@ -463,6 +463,15 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
   re-encode falls back to the original. Per-iconset sprites (stored in the database) are not changed. The app
   caches the sheet in its local database and only downloads it on a first launch or after a sign-out wipes
   that database.
+- **Idle timeout** (`app/src/std.ts` `fetchWithTimeout`, TAK-NZ/CloudTAK#352; upstream issue dfpc-coe/CloudTAK#2181).
+  The fixed 20 s timer started before `fetch()` and stopped when the headers arrived, so on a slow link a request
+  queued behind a large download was cut before its first byte (five Data Sync requests and `/api/config/tiles` were
+  cut at exactly 20 s and started again, while the link stayed full: #391), and a body that stalled was never timed.
+  A request is now abandoned when no byte has arrived for the timeout, counting the wait for the response and for each
+  chunk of the body. A byte of any other request counts too, so a request waiting behind a download keeps waiting
+  while the link moves data, but none goes more than two minutes without a byte of its own. The `timeout` option of
+  callers (`getServer(UPLOAD_REQUEST_TIMEOUT_MS)` too) now means idle time. Tests: `std-idle-timeout.spec.ts`.
+  Retrying background syncs and the modal for background failures (the rest of #352) are not part of this.
 ### Data saver (low-data mode): position reports and the status chip
 `app/src/utils/low-data.ts`, `app/src/stores/device/network.ts`, `app/src/workers/atlas.ts` (`setLowData`),
 `app/src/workers/atlas-profile.ts`, `app/src/stores/map.ts`, `app/src/plugins/settings/MenuSettingsDataUse.vue`,
