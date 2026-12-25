@@ -127,7 +127,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             // SSO logins overwrite system_admin from the Authentik group, so a change
             // made here would silently revert. Re-sending the current value is harmless.
             if (profileBody.system_admin !== undefined && isSystemAdminIdpManaged(req.params.username)) {
-                const current = await config.models.Profile.from(req.params.username);
+                const current = await profileControl.fromUnchecked(req.params.username);
                 if (current.system_admin !== profileBody.system_admin) {
                     throw new Err(400, null, `System Administrator is managed by the identity provider group ${process.env.OIDC_SYSTEM_ADMIN_GROUP || 'CloudTAKSystemAdmin'} and cannot be changed in CloudTAK`);
                 }

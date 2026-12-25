@@ -19,6 +19,8 @@ import { certRenewalConfigured, renewConnectionCert } from '../lib/connection-ce
 import { TAKAPI, APIAuthCertificate } from '@tak-ps/node-tak';
 import { uniqueViolation } from '../lib/pg-error.js';
 import ProfileControl from '../../common/control/profile.js';
+import ConnectionControl from '../../common/control/connection.js';
+import LayerControl from '../lib/control/layer.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const profileControl = new ProfileControl(config);
@@ -566,12 +568,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             await Auth.as_resource(config, req, { layer: req.params.layerid });
 
-            const layer = await config.models.Layer.from(req.params.layerid);
+            const layer = await new LayerControl(config).fromUnchecked(req.params.layerid);
             if (!layer.connection) {
                 return res.json({ healthy: true, cert_renewed: false });
             }
 
-            const connection = await config.models.Connection.from(layer.connection);
+            const connection = await ConnectionControl.fromUnchecked(config, layer.connection);
 
             if (!certRenewalConfigured() || !needsCertRenewal(connection.auth.cert)) {
                 return res.json({ healthy: true, cert_renewed: false });

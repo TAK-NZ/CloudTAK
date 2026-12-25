@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type Config from '../common/config.js';
+import type ConfigStateless from '../stateless/config.js';
 import { Basemap_Type } from '../common/enums.js';
 import { getElevation } from '../stateless/lib/terrain.js';
 
@@ -39,14 +39,14 @@ async function tileServer(respond: () => { status: number; body: unknown }): Pro
     };
 }
 
-function configFor(tilesUrl: string, terrain: { setting: number | null; basemap?: { id: number; type: Basemap_Type; maxzoom?: number | null } }): Config {
+function configFor(tilesUrl: string, terrain: { setting: number | null; basemap?: { id: number; type: Basemap_Type; maxzoom?: number | null } }): ConfigStateless {
     return {
         BASEMAP_TILES_URL: tilesUrl,
         models: {
             Setting: { typed: async () => ({ value: terrain.setting }) },
             Basemap: { from: async () => terrain.basemap },
         },
-    } as unknown as Config;
+    } as unknown as ConfigStateless;
 }
 
 const sample = (elevation: number | null) => ({ status: 200, body: { samples: [{ distance: 0, coordinate: [174.7633, -36.8485], elevation }] } });

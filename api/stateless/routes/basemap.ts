@@ -21,11 +21,11 @@ import BasemapControl from '../lib/control/basemap.js';
 import IconsetControl from '../../common/control/iconset.js';
 import * as Default from '../lib/constants.js';
 import { validateSpriteConfig } from '../lib/basemap-sprite.js';
-import { isSafeUrl } from '@tak-ps/node-safeurl';
+import { isSafeUrl, fetch as safeFetch } from '@tak-ps/node-safeurl';
 
 /** Hostnames the sprite URL may use, or null to skip the check under test */
 function spriteHostCheck(config: ConfigStateless): Set<string> | null {
-    return process.env.StackName === 'test' ? null : config.tileOriginHostnames;
+    return config.nosafeurl ? null : config.tileOriginHostnames;
 }
 
 export default async function router(schema: Schema, config: ConfigStateless) {
@@ -549,9 +549,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.BASEMAP], token: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req, { basemap: req.params.basemapid });
+            const auth = await Auth.is_auth(config, req, { basemap: req.params.basemapid });
 
-            const basemap = await config.models.Basemap.from(req.params.basemapid);
+            const basemap = await basemapControl.from(auth, req.params.basemapid);
 
             if (!basemap.tilejson) throw new Err(404, null, 'This basemap has no sprite configured');
 
@@ -569,12 +569,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const size = req.params.size || '';
             const spriteUrl = `${spriteBase}${size}.json`;
 
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(spriteUrl);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
 
-            const upstream = await fetch(spriteUrl);
+            const upstream = await safeFetch(spriteUrl, { safeUrl: !config.nosafeurl, maxBytes: Default.ExternalResponseBytes });
             if (!upstream.ok) throw new Err(502, null, `Upstream sprite JSON returned ${upstream.status}`);
 
             const json = await upstream.json();
@@ -598,9 +598,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.BASEMAP], token: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req, { basemap: req.params.basemapid });
+            const auth = await Auth.is_auth(config, req, { basemap: req.params.basemapid });
 
-            const basemap = await config.models.Basemap.from(req.params.basemapid);
+            const basemap = await basemapControl.from(auth, req.params.basemapid);
 
             if (!basemap.tilejson) throw new Err(404, null, 'This basemap has no sprite configured');
 
@@ -617,12 +617,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const size = req.params.size || '';
             const spriteUrl = `${spriteBase}${size}.png`;
 
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(spriteUrl);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
 
-            const upstream = await fetch(spriteUrl);
+            const upstream = await safeFetch(spriteUrl, { safeUrl: !config.nosafeurl, maxBytes: Default.ExternalResponseBytes });
             if (!upstream.ok) throw new Err(502, null, `Upstream sprite PNG returned ${upstream.status}`);
 
             const buffer = Buffer.from(await upstream.arrayBuffer());

@@ -124,8 +124,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-            const basemap = await config.models.Basemap.from(req.params.basemapid);
-            basemapControl.assertAccess(user, basemap);
+            const basemap = await basemapControl.from(user, req.params.basemapid);
 
             const offline = await load(basemap.id);
             if (!offline.enabled && !user.is_admin()) {
@@ -158,7 +157,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             await Auth.as_user(config, req, { admin: true });
-            const basemap = await config.models.Basemap.from(req.params.basemapid);
+            const basemap = await basemapControl.fromUnchecked(req.params.basemapid);
 
             // The client answers a tile no pack holds with a flat tile, and only knows the mapbox encoding for it
             if (basemap.type === Basemap_Type.TERRAIN && basemap.encoding !== BasemapTerrain_Encoding.MAPBOX) {
@@ -294,8 +293,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-            const basemap = await config.models.Basemap.from(req.params.basemapid);
-            basemapControl.assertAccess(user, basemap);
+            const basemap = await basemapControl.from(user, req.params.basemapid);
 
             const offline = await load(basemap.id);
             if (!offline.enabled || !offline.packs.some((pack) => pack.tileset === req.params.tileset)) {

@@ -47216,12 +47216,14 @@ export interface paths {
                             chatRoom?: string;
                             baseLayer?: string;
                             bbox?: string;
+                            boundingPolygon?: string;
                             path?: string;
                             classification?: string;
                             tool: string;
                             keywords: string[];
                             creatorUid?: string;
                             createTime: string;
+                            lastEdited?: string;
                             externalData: unknown[];
                             feeds: unknown[];
                             mapLayers: unknown[];
@@ -47542,12 +47544,14 @@ export interface paths {
                             chatRoom?: string;
                             baseLayer?: string;
                             bbox?: string;
+                            boundingPolygon?: string;
                             path?: string;
                             classification?: string;
                             tool: string;
                             keywords: string[];
                             creatorUid?: string;
                             createTime: string;
+                            lastEdited?: string;
                             externalData: unknown[];
                             feeds: unknown[];
                             mapLayers: unknown[];
@@ -49477,19 +49481,27 @@ export interface paths {
                     tool?: string;
                     /** @description No Description */
                     paged?: boolean;
-                    /** @description Zero-indexed page number (default 0) */
+                    /** @description Zero-indexed page number (default 0) - the unpaged endpoint only applies it alongside `limit` */
                     page?: number;
-                    /** @description Missions per page (default 10) */
-                    pagesize?: number;
                     /** @description Sort direction (default true) */
                     ascending?: boolean;
                     /** @description Filter by mission name */
                     nameFilter?: string;
-                    /** @description Filter by mission uid */
+                    /** @description Missions per page (default 10) - paged endpoint only */
+                    pagesize?: number;
+                    /** @description Filter by mission uid - paged endpoint only */
                     uidFilter?: string;
-                    /** @description Filter by one or more mission keywords */
+                    /** @description Missions per page - unpaged endpoint only, TAK Server >= 5.9 */
+                    limit?: number;
+                    /** @description Missions with at least one of these keywords - unpaged endpoint only, TAK Server >= 5.9 */
+                    keyword?: string[] | string;
+                    /** @description Missions in at least one of these groups, limited to groups of the caller - unpaged endpoint only, TAK Server >= 5.9 */
+                    group?: string[] | string;
+                    /** @description Include missions in groups assigned to the caller that are not currently active - unpaged endpoint only, TAK Server >= 5.9 */
+                    allGroups?: boolean;
+                    /** @description Use `keyword` */
                     keywordFilter?: string[] | string;
-                    /** @description Filter by one or more mission groups */
+                    /** @description Use `group` */
                     groupFilter?: string[] | string;
                     /** @description Property to sort by */
                     sort: string;
@@ -49517,12 +49529,14 @@ export interface paths {
                                 chatRoom?: string;
                                 baseLayer?: string;
                                 bbox?: string;
+                                boundingPolygon?: string;
                                 path?: string;
                                 classification?: string;
                                 tool: string;
                                 keywords: string[];
                                 creatorUid?: string;
                                 createTime: string;
+                                lastEdited?: string;
                                 externalData: unknown[];
                                 feeds: unknown[];
                                 mapLayers: unknown[];
@@ -49760,12 +49774,14 @@ export interface paths {
                             chatRoom?: string;
                             baseLayer?: string;
                             bbox?: string;
+                            boundingPolygon?: string;
                             path?: string;
                             classification?: string;
                             tool: string;
                             keywords: string[];
                             creatorUid?: string;
                             createTime: string;
+                            lastEdited?: string;
                             externalData: unknown[];
                             feeds: unknown[];
                             mapLayers: unknown[];

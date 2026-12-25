@@ -112,12 +112,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     let basemap;
                     let terrain;
                     try {
-                        basemap = await config.models.Basemap.from(Number(key));
+                        basemap = await basemapControl.fromUnchecked(Number(key));
                     } catch (err) {
                         throw new Err(400, err instanceof Error ? err : new Error(String(err)), `Basemap (${key}) does not exist`);
                     }
                     try {
-                        terrain = await config.models.Basemap.from(terrainId);
+                        terrain = await basemapControl.fromUnchecked(terrainId);
                     } catch (err) {
                         throw new Err(400, err instanceof Error ? err : new Error(String(err)), `Terrain Basemap (${terrainId}) does not exist`);
                     }

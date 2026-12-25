@@ -4,6 +4,7 @@ import { isOidcEnabled, isLocalOnlyAccount } from '../../common/auth.js';
 import type { Profile } from '../../common/schema.js';
 import type ConfigStateless from '../config.js';
 import Provider from './provider.js';
+import ProfileControl from '../../common/control/profile.js';
 
 /**
  * - `renewed`: the profile holds a certificate that TAK Server accepts
@@ -100,7 +101,7 @@ async function renew(
 
     try {
         // Another task of the service may have renewed it since this request read the profile
-        const current = await config.models.Profile.from(profile.username);
+        const current = await new ProfileControl(config).fromUnchecked(profile.username);
         if (current.auth && current.auth.cert !== profile.auth?.cert) {
             await provider.valid(current);
             return { status: 'renewed', profile: current };
