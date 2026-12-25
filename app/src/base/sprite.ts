@@ -1,6 +1,7 @@
 import { db, type DBSprite } from '../database.ts';
 import { stdurl, getRuntimeToken } from '../std.ts';
 import { exclusive } from '../utils/async.ts';
+import { bundledSpriteImage, isBundledSprite } from '../utils/bundled-sprite.ts';
 
 const inflight = new Map<string, Promise<DBSprite>>();
 
@@ -42,19 +43,27 @@ export default class Sprite {
         const token = await getRuntimeToken();
         const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
 
-        const [jsonRes, pngRes] = await Promise.all([
-            fetch(stdurl(`/api/iconset/${id}/sprite.json`), { headers }),
-            fetch(stdurl(`/api/iconset/${id}/sprite.png`), { headers })
-        ]);
+        const jsonReq = fetch(stdurl(`/api/iconset/${id}/sprite.json`), { headers });
+
+        // TAK.NZ: the native apps carry the default sheet. The server is asked for its hash, a HEAD, and the copy is used only
+        // when the two are the same (utils/bundled-sprite.ts); any other answer and the sheet is downloaded as before
+        let image: ArrayBuffer | undefined;
+        if (isBundledSprite(id)) {
+            const head = await fetch(stdurl(`/api/iconset/${id}/sprite.png`), { method: 'HEAD', headers }).catch(() => undefined);
+            if (head?.ok) image = await bundledSpriteImage(id, head.headers.get('ETag'));
+        }
+        const pngReq = image ? undefined : fetch(stdurl(`/api/iconset/${id}/sprite.png`), { headers });
+
+        const [jsonRes, pngRes] = await Promise.all([jsonReq, pngReq]);
 
         if (!jsonRes.ok) throw new Error(`Failed to load sprite '${id}' json (${jsonRes.status})`);
-        if (!pngRes.ok) throw new Error(`Failed to load sprite '${id}' png (${pngRes.status})`);
+        if (pngRes && !pngRes.ok) throw new Error(`Failed to load sprite '${id}' png (${pngRes.status})`);
 
         const row: DBSprite = {
             id,
             updated: Date.now(),
             json: await jsonRes.json() as Record<string, unknown>,
-            image: await pngRes.arrayBuffer()
+            image: image ?? await pngRes!.arrayBuffer()
         };
 
         await db.sprite.put(row);
