@@ -92,7 +92,8 @@ onMounted(async () => {
     }, 20000);
 
     try {
-        const config = await Config.list(['login::logo']);
+        // Stored copy only: the logo is a 130 KB request that would hold up the start on a slow link
+        const config = await Config.peek(['login::logo']);
 
         if (config['login::logo']) {
             logo.value = config['login::logo'];

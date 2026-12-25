@@ -463,9 +463,9 @@ test('5. smuggling attempts are rejected before the upstream', async () => {
         assertError(res, 400);
     }
 
-    // Repeated token (the first one is the valid session)
+    // Repeated token (the first one is the valid session): not read as a token, so not authenticated
     const res = await flight.fetch(`/api/weather/tile/4/3/5.png?layer=precip&token=${flight.token.user}&token=${flight.token.user}`, {}, { json: false, binary: true });
-    assert.equal(res.status, 400);
+    assert.equal(res.status, 401);
 
     assert.equal(hits.length, 0);
 });

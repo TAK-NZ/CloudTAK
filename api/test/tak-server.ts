@@ -325,6 +325,10 @@ export default class MockTAKServer {
                 response.write('TAK Server 5.4-RELEASE-1');
                 response.end();
                 return true;
+            } else if (request.method === 'DELETE' && request.url.startsWith('/Marti/api/certadmin/cert/')) {
+                // Certificate.revoke() when a Connection is deleted
+                response.end();
+                return true;
             } else if (request.method === 'GET' && request.url.startsWith('/Marti/api/certadmin/cert/')) {
                 // Certificate.validate() via Admin cert - the certificate is known & not revoked
                 response.setHeader('Content-Type', 'application/json');

@@ -396,9 +396,9 @@ matches: build steps in `build`, system packages and runtime in the final stage.
 fields, and admin profile provisioning. Also `tileOriginHostnames`, parsed from
 `CLOUDTAK_TILE_ORIGINS`.
 
-`api/nginx.conf.js` generates the Content-Security-Policy header, including
-`frame-ancestors` and the embedding allowlist, and injects the trusted tile CDN
-origins into `connect-src` / `img-src` at container start.
+`api/nginx.conf.js` generates the Content-Security-Policy header and injects the
+trusted tile CDN origins into `connect-src` / `img-src` at container start. It sets
+no `frame-ancestors`, so upstream's `X-Frame-Options: DENY` blocks all framing.
 
 The `large_client_header_buffers` increase was **removed** once OIDC moved
 in-app — it existed only for large ALB-injected OIDC cookies.
@@ -486,6 +486,39 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
   reconnect. Now only the failed parts are run again after 30 s, 60 s, 2, 4 and 5 minutes (five times at most); a part that
   fails with anything else is not retried, and a new full sync or `destroy()` cancels what is waiting. Tests:
   `utils/network-errors.spec.ts`, `utils/sync-retry.spec.ts`, `workers/atlas-sync-retry.spec.ts`.
+- **Start on a slow link, step 1: the login logo** (`app/src/base/config.ts`, `stores/app.ts`, `stores/map.ts`, `Loading.vue`,
+  `NavHeader.vue`, `MapLoading.vue`; TAK-NZ/CloudTAK#351, #391). `login::logo` is a base64 PNG of about 176 KB, 130 KB on the wire
+  (base64 of a PNG does not compress). Three places asked for it at every start, each in a config request with a fixed 10 s
+  limit, so at 80 kbps (13 s alone) none could succeed, they were repeated (10 requests of 130 KB in the first minute), and
+  they sat in front of the requests the boot needs: `Map boot attempt 1, 2 and 3 failed`, then the splash stayed up for good
+  (an empty app on 80/30 kbps never started in 25 minutes). Now:
+  - `Config.refresh` does not ask again for a key that is already on its way (merges identical in-flight requests, and asks
+    only for the missing keys of an overlapping one).
+  - Images (`LARGE_CONFIG_KEYS`: `login::logo`, `oidc::logo`) are requested on their own with a 120 s limit. A failed image
+    request leaves the default logo and does not fail the other keys of the call.
+  - `Config.peek` reads the stored copy with no request. The splash, the header and the map loading screen use it, and
+    `appStore` no longer asks for the logo with the branding keys. The map store fetches the logo once, after the map is up,
+    unless data saver is on (the default logo stays then). The login page still gets it with its own keys.
+  - The daily `Config.sync` leaves the images out while data saver is on (`skipLarge`).
+  Tests: `app/src/base/config.spec.ts`.
+- **Start on a slow link, step 2: sprite sheets of other hosts after the start** (`app/src/utils/deferred-sprites.ts`,
+  `stores/map.ts`; #350, #391). The map style names nine sprite sheets: ours (2 MB) and eight of other basemap hosts (Open
+  Waters 1.8 MB, Amazon Location 2 MB in six sheets, LINZ 0.3 MB). MapLibre's `idle`, which the start waits for, does not fire
+  until all are loaded: with the phone's own background traffic blocked, an empty app was ready after 246 s at 250/100 kbps
+  and 745 s at 80/30 kbps, with the sheets (6 of 10 MB) as the longest requests. With data saver on, only ours is in the
+  style at creation. `idle` then no longer waits for them, so the app is usable long before the sheets are in (measured on
+  #391). The features are drawn with our sheet, and one that is drawn before it is in gets the
+  placeholder pin (`IconManager.resolveImage`), so the overlays (basemap and features) wait for our sheet
+  (`Sprite.get('default')`, the same download the map's own request joins, 30 minutes at most), and only then are the others
+  added with `map.addSprite`, one at a time, each after the map has gone idle from the one before (120 s at most per
+  sheet). Their images are skipped by the icon resolver (`NAMED_SPRITE_PREFIXES`), so MapLibre draws them once they
+  arrive. With data saver off nothing changes. Tests: `utils/deferred-sprites.spec.ts`.
+- **Start on a slow link, step 3: keep trying** (`app/src/utils/boot-retry.ts`, `components/CloudTAK/Map.vue`; #391). The map
+  start was tried three times, then "Website Error: The request timed out" with an OK button stayed on top of the splash,
+  and nothing was tried again. A failure that is a timeout (`/timed out/i` in the message: the app's request timeout, the
+  config timeout, the status check) is now tried up to 12 times with a pause that doubles from 2 s to 30 s (about 8 minutes
+  in all) and the loading screen says "The connection is slow - trying again…". Any other failure keeps its 3 attempts and
+  "Load failed - retrying…". A storage stall on native still reloads once as before. Tests: `utils/boot-retry.spec.ts`.
 ### Data saver (low-data mode): position reports and the status chip
 `app/src/utils/low-data.ts`, `app/src/stores/device/network.ts`, `app/src/workers/atlas.ts` (`setLowData`),
 `app/src/workers/atlas-profile.ts`, `app/src/stores/map.ts`, `app/src/plugins/settings/MenuSettingsDataUse.vue`,
@@ -1415,10 +1448,6 @@ Upstream (v13.102) moved overlay rules into `ProfileOverlayControl`. A duplicate
 overlay POST now patches the existing overlay in place; TAK-NZ additionally
 **unhides** it unless the caller passes `visible` (`upsert()`, non-mission
 overlays), and `delete()` also deletes the overlay's associated iconset.
-`icon_rotation` boolean parsing in `ProfileControl.defaultUnits()` was inverted
-(`=== 'false'` where it should have been `=== 'true'`); upstream's test for the
-unset default still expects `true`, so that test fails - a known, pre-existing gap.
-
 Pinned-overlay stacking (Map Features on top, basemap on bottom) is now upstream's
 own (`OverlayManager.compareStack` / `isPinned` / `loadedAnchorOverlayFrom`); the
 TAK-NZ `byPosInternalLast`, `OverlayCard` component split and touch long-press

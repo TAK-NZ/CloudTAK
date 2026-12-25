@@ -196,6 +196,10 @@ test('PATCH: api/user/admin@example.com', async () => {
             system_admin: true,
             oidc_sub: null,
             agency_admin: [],
+            tak_callsign_locked: false,
+            tak_group_locked: false,
+            tak_role_locked: false,
+            system_admin_locked: false,
         });
     } catch (err) {
         assert.ifError(err);
@@ -269,6 +273,10 @@ test('GET: api/user/admin@example.com', async () => {
             system_admin: true,
             oidc_sub: null,
             agency_admin: [],
+            tak_callsign_locked: false,
+            tak_group_locked: false,
+            tak_role_locked: false,
+            system_admin_locked: false,
         });
     } catch (err) {
         assert.ifError(err);

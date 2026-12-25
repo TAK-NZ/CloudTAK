@@ -1,8 +1,8 @@
 name: App and API checks
 # Runs on pull requests that change the app or the API. Until now the app lint, the type check and the unit tests never ran before a merge,
 # and the app unit tests did not run in any workflow. After a merge, Demo Deployment still lints and builds the app and the API in the
-# image build; this catches the same problems on the pull request, and runs the app unit tests.
-# It does not run the API tests. They need a PostGIS database, and 15 of them fail the same way on main.
+# image build; this catches the same problems on the pull request, and runs the app and API unit tests.
+# The API tests run against a throwaway PostGIS database.
 # The workflow will not run for draft pull requests. It runs when a draft is marked ready for review.
 # It is not a required check yet. It can also be triggered manually.
 on:
@@ -50,7 +50,21 @@ jobs:
   api:
     runs-on: ubuntu-latest
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    timeout-minutes: 20
+    timeout-minutes: 30
+    services:
+      postgis:
+        image: postgis/postgis:17-3.5
+        env:
+          # No password: the database only exists for this job
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: tak_ps_etl_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d tak_ps_etl_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -69,3 +83,7 @@ jobs:
       - name: Type check
         working-directory: ./api
         run: npx tsc --noEmit
+
+      - name: Unit tests
+        working-directory: ./api
+        run: npm test
