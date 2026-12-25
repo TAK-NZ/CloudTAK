@@ -494,9 +494,13 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
   Waters 1.8 MB, Amazon Location 2 MB in six sheets, LINZ 0.3 MB). MapLibre's `idle`, which the start waits for, does not fire
   until all are loaded: with the phone's own background traffic blocked, an empty app was ready after 246 s at 250/100 kbps
   and 745 s at 80/30 kbps, with the sheets (6 of 10 MB) as the longest requests. With data saver on, only ours is in the
-  style at creation; the others are added with `map.addSprite` after the start, one at a time, each after the map has gone idle
-  from the one before (120 s at most per sheet). Their images are skipped by the icon resolver (`NAMED_SPRITE_PREFIXES`), so
-  MapLibre simply draws them once they arrive. With data saver off nothing changes. Tests: `utils/deferred-sprites.spec.ts`.
+  style at creation. `idle` then no longer waits for them, so the app is usable long before the sheets are in (measured on
+  #391). The features are drawn with our sheet, and one that is drawn before it is in gets the
+  placeholder pin (`IconManager.resolveImage`), so the overlays (basemap and features) wait for our sheet
+  (`Sprite.get('default')`, the same download the map's own request joins, 30 minutes at most), and only then are the others
+  added with `map.addSprite`, one at a time, each after the map has gone idle from the one before (120 s at most per
+  sheet). Their images are skipped by the icon resolver (`NAMED_SPRITE_PREFIXES`), so MapLibre draws them once they
+  arrive. With data saver off nothing changes. Tests: `utils/deferred-sprites.spec.ts`.
 - **Start on a slow link, step 3: keep trying** (`app/src/utils/boot-retry.ts`, `components/CloudTAK/Map.vue`; #391). The map
   start was tried three times, then "Website Error: The request timed out" with an OK button stayed on top of the splash,
   and nothing was tried again. A failure that is a timeout (`/timed out/i` in the message: the app's request timeout, the

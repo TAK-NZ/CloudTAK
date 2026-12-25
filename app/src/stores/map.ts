@@ -28,6 +28,7 @@ import { positionIntervalMs, LOCATION_INTERVAL_HEADER } from '../utils/low-data.
 import type { LowDataReason } from '../utils/low-data.ts';
 import { setLowDataState } from '../utils/low-data-state.ts';
 import { addSpritesInOrder } from '../utils/deferred-sprites.ts';
+import Sprite from '../base/sprite.ts';
 import { initDeferredDownloads, setDeferredIconsets } from './modules/deferred-downloads.ts';
 import { initHeldUploads } from './modules/held-uploads.ts';
 import * as Comlink from 'comlink';
@@ -92,6 +93,8 @@ const sweepWarned = new Set<string>();
 // delete) collapses into one updateCOT
 let cotRenderQueued = false;
 
+// TAK.NZ: the longest the overlays wait for the default sprite sheet (2 MB) with data saver on, 80 kbps takes minutes
+const DEFAULT_SPRITE_WAIT_MS = 30 * 60 * 1000;
 const WORKER_READY_TIMEOUT_MS = 20000;
 const WORKER_INIT_TIMEOUT_MS = 30000;
 const WORKER_LIFECYCLE_TIMEOUT_MS = 5000;
@@ -1800,6 +1803,19 @@ export const useMapStore = defineStore('cloudtak', {
                 // because once() is one-shot.
                 if (superseded()) return;
 
+                // TAK.NZ: with data saver on `idle` no longer waits for the sprite sheets, but the features are drawn with
+                // ours: without it they get the placeholder pin, which then stays. The overlays wait for the sheet, and
+                // the sheets of other hosts start after them so they do not share the link with it (utils/deferred-sprites.ts)
+                if (deferredSprites.length) {
+                    this.loadingStage = 'Loading icons…';
+                    try {
+                        await withTimeout(Sprite.get('default'), DEFAULT_SPRITE_WAIT_MS, 'Default sprite sheet');
+                    } catch (err) {
+                        console.warn('The default sprite sheet is not in yet, drawing the overlays without it', err);
+                    }
+                    if (superseded()) return;
+                }
+
                 const displayProjection = await ProfileConfig.get('display_projection');
 
                 if (displayProjection && displayProjection.value === 'globe') {
@@ -1821,6 +1837,7 @@ export const useMapStore = defineStore('cloudtak', {
                 this.locateSelf();
 
                 this.startRefreshTimer();
+                if (deferredSprites.length) void addSpritesInOrder(map, deferredSprites, superseded);
             });
 
             // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -1900,7 +1917,6 @@ export const useMapStore = defineStore('cloudtak', {
             // TAK.NZ: the login logo is fetched now that the map is up, never as part of the start. With data saver on the
             // default logo stays (base/config.ts)
             if (!this.isLowData) void Config.list(['login::logo']).catch(() => undefined);
-            if (deferredSprites.length) void addSpritesInOrder(map, deferredSprites, superseded);
 
                 return true;
         },
