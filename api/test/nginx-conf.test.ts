@@ -357,3 +357,13 @@ test('nginx.conf: compresses JSON and other text responses, not tiles or archive
         assert.ok(!types.includes(type), `${type} is not compressed`);
     }
 });
+
+test('nginx.conf: access log never records a token query parameter', async () => {
+    const { stdout } = await exec(process.execPath, [SCRIPT], {
+        env: { ...process.env, API_URL: 'https://map.example.com' },
+    });
+
+    assert.ok(stdout.includes('"~*^(?<log_path>[^?]*)\\?(.*&)?token=" "$log_path?[REDACTED]";'));
+    assert.ok(stdout.includes('"$request_method $log_uri $server_protocol"'));
+    assert.ok(!stdout.includes('"$request"'));
+});
