@@ -105,8 +105,12 @@ function signToken(config: ConfigStateless, profile: InferSelectModel<typeof Pro
  * Lifetimes for a token pair minted now, in seconds. A web session cannot outlive its absolute deadline, so
  * neither its token nor its refresh window runs past it
  */
-function lifetimes(hours: { token: number; refresh: number }, deadline: Date | null): { token: number; refresh: number } {
-    const left = deadline ? Math.max(0, (deadline.getTime() - Date.now()) / 1000) : Infinity;
+function lifetimes(
+    hours: { token: number; refresh: number },
+    deadline: Date | null,
+    now = Date.now(),
+): { token: number; refresh: number } {
+    const left = deadline ? Math.max(0, (deadline.getTime() - now) / 1000) : Infinity;
     return {
         token: Math.min(hours.token * 3600, left),
         refresh: Math.min(hours.refresh * 3600, left),
@@ -126,7 +130,9 @@ export async function issueSession(
     const userAgent = req.headers['user-agent'] || '';
     const ua = UAParser(userAgent);
     const web = isWebSession(userAgent) ? await webSessionHours(config) : 0;
-    const seconds = lifetimes(hours, web ? new Date(Date.now() + web * 3600 * 1000) : null);
+    // One clock reading for both, or a new web session comes out a second short
+    const now = Date.now();
+    const seconds = lifetimes(hours, web ? new Date(now + web * 3600 * 1000) : null, now);
 
     const session = await config.models.ProfileSession.generate({
         username: profile.username,
