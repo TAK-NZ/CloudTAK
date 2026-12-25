@@ -15,6 +15,14 @@ const GUID = '9ba05e1d-970f-49e1-a153-7216fecf5279';
 type Captured = { method: string; url: string };
 
 function mockRole(captured: Captured[], status = 200): void {
+    // The last owner guard reads the subscriber roles before changing them
+    flight.tak.mockMarti.push(async (request: IncomingMessage, response: ServerResponse) => {
+        if (request.method !== 'GET' || !request.url?.startsWith(`/Marti/api/missions/guid/${GUID}/subscriptions/roles`)) return false;
+        response.setHeader('Content-Type', 'application/json');
+        response.end(JSON.stringify({ version: '3', type: 'MissionSubscription', data: [], nodeId: 'test' }));
+        return true;
+    });
+
     flight.tak.mockMarti.push(async (request: IncomingMessage, response: ServerResponse) => {
         if (!request.method || !request.url) return false;
         if (!request.url.startsWith(`/Marti/api/missions/guid/${GUID}/role`)) return false;

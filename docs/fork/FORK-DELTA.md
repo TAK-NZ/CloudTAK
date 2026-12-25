@@ -396,9 +396,9 @@ matches: build steps in `build`, system packages and runtime in the final stage.
 fields, and admin profile provisioning. Also `tileOriginHostnames`, parsed from
 `CLOUDTAK_TILE_ORIGINS`.
 
-`api/nginx.conf.js` generates the Content-Security-Policy header, including
-`frame-ancestors` and the embedding allowlist, and injects the trusted tile CDN
-origins into `connect-src` / `img-src` at container start.
+`api/nginx.conf.js` generates the Content-Security-Policy header and injects the
+trusted tile CDN origins into `connect-src` / `img-src` at container start. It sets
+no `frame-ancestors`, so upstream's `X-Frame-Options: DENY` blocks all framing.
 
 The `large_client_header_buffers` increase was **removed** once OIDC moved
 in-app — it existed only for large ALB-injected OIDC cookies.
@@ -1436,10 +1436,6 @@ Upstream (v13.102) moved overlay rules into `ProfileOverlayControl`. A duplicate
 overlay POST now patches the existing overlay in place; TAK-NZ additionally
 **unhides** it unless the caller passes `visible` (`upsert()`, non-mission
 overlays), and `delete()` also deletes the overlay's associated iconset.
-`icon_rotation` boolean parsing in `ProfileControl.defaultUnits()` was inverted
-(`=== 'false'` where it should have been `=== 'true'`); upstream's test for the
-unset default still expects `true`, so that test fails - a known, pre-existing gap.
-
 Pinned-overlay stacking (Map Features on top, basemap on bottom) is now upstream's
 own (`OverlayManager.compareStack` / `isPinned` / `loadedAnchorOverlayFrom`); the
 TAK-NZ `byPosInternalLast`, `OverlayCard` component split and touch long-press

@@ -367,7 +367,7 @@ export default class ProfileControl extends CommonProfileControl {
                 options: Object.values(Profile_Text),
             },
             icon_rotation: {
-                value: final.icon_rotation === 'true' ? true : false,
+                value: final.icon_rotation === 'false' ? false : true,
                 options: [true, false],
             },
             radiation_dose: {

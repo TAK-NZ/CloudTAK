@@ -41,8 +41,8 @@ In your CloudTAK GitHub repository, go to **Settings → Environments** and crea
      - ☑️ Status checks: Select "Test CDK code" after first workflow run
 
 Pull requests also run **App and API checks** (`app-api-checks.yml`) when they change `app/` or `api/`: lint, type check and the app unit
-tests, and lint and type check for the API. It is not a required check yet. The API tests are not part of it: they need a PostGIS database and
-15 of them fail the same way on `main`. Both workflows skip draft pull requests and run when a draft is marked ready for review.
+tests, and lint, type check and the unit tests for the API (against a PostGIS service container). It is not a required check yet. Both
+workflows skip draft pull requests and run when a draft is marked ready for review.
 
 ## 5. Breaking Change Detection for CloudTAK
 

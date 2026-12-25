@@ -60,12 +60,6 @@ for (const origin of tileOrigins) {
     csp['connect-src'].push(origin);
 }
 
-// TEMPORARY: allows CloudTAK to be embedded in the ADSS viewers. Remove this
-// block when embedding is no longer needed. Note upstream has no
-// 'frame-ancestors' directive, so this is added after the NGINX_CSP_* loop
-// above - it is intentionally not settable via that mechanism.
-csp['frame-ancestors'] = [`'self'`, 'https://d2iy9yezumpf3t.cloudfront.net', 'https://adss.internal/'];
-
 let cspstr = '';
 if (url.hostname === 'localhost') {
     // CSP is disabled when running on localhost
