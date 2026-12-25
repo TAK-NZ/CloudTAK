@@ -73,8 +73,12 @@ while everything Authentik-specific is isolated in `authentik-provider.ts`.
   { "oidc_enabled": true, "oidc_forced": true, "authentik_url": "https://account.example.com" }
   ```
 - **`GET /api/login/oidc?challenge=…`** — begins the flow. `challenge` is the base64url SHA-256 of the client's
-  verifier and is required; `app=true` returns to the mobile app by its URL scheme instead of to `/login`. Builds
-  before v14.20.0 send `app_challenge` (and a `redirect` that is ignored) instead, which is still accepted. On
+  verifier and is required; `app=true` returns to the mobile app by its URL scheme instead of to `/login`, and
+  `scheme` names that scheme (`nz.tak.app` for our app, `io.cloudtak.app` for upstream's). It must be one of
+  `MOBILE_APP_SCHEMES`, or the request is refused with a 400. An app that sends no `scheme` is returned to
+  `MOBILE_APP_SCHEME`, because the server cannot tell upstream's app from a TAK.NZ build from before ours sent it.
+  Builds before v14.20.0 send `app_challenge` (and a `redirect` that is ignored) instead, which is still accepted
+  and always returns to `nz.tak.app`. On
   failure the client is returned to with `sso_error=<message>`, a message written for the user: what a failed
   request is made of (host names, addresses) is not in it.
 - **`POST /api/login/oidc/exchange`** — `{ code, verifier }`. Returns the session when the code is ours, is not
@@ -134,7 +138,8 @@ account, the Authentik API) or runs in builds that predate the settings:
 | `OIDC_FORCED` | `GET /server/oidc` only (installed app builds before v14.20.0) |
 | `OIDC_CLIENT_ID` | the client ID again, for the token exchange of the certificate enrolment |
 | `OIDC_CLIENT_SECRET` | the client secret, from Secrets Manager |
-| `MOBILE_APP_SCHEME` | URL scheme the app is returned to, default `nz.tak.app` (the app ID, see MOBILE-APPS.md) |
+| `MOBILE_APP_SCHEME` | URL scheme an app is returned to when it does not send `scheme`, default `nz.tak.app` (the app ID, see MOBILE-APPS.md) |
+| `MOBILE_APP_SCHEMES` | comma-separated URL schemes an app may ask for with `scheme`. `MOBILE_APP_SCHEME` is always allowed. Without this only that one is |
 | `LOCAL_ONLY_ACCOUNTS` | comma-separated usernames (the same identifiers CloudTAK stores as `Profile.username`, so lowercase) exempt from forced SSO |
 
 Authentik-specific: cert enrollment, role/attribute sync, machine users |
@@ -154,8 +159,12 @@ while everything Authentik-specific is isolated in `authentik-provider.ts`.
   { "oidc_enabled": true, "oidc_forced": true, "authentik_url": "https://account.example.com" }
   ```
 - **`GET /api/login/oidc?challenge=…`** — begins the flow. `challenge` is the base64url SHA-256 of the client's
-  verifier and is required; `app=true` returns to the mobile app by its URL scheme instead of to `/login`. Builds
-  before v14.20.0 send `app_challenge` (and a `redirect` that is ignored) instead, which is still accepted. On
+  verifier and is required; `app=true` returns to the mobile app by its URL scheme instead of to `/login`, and
+  `scheme` names that scheme (`nz.tak.app` for our app, `io.cloudtak.app` for upstream's). It must be one of
+  `MOBILE_APP_SCHEMES`, or the request is refused with a 400. An app that sends no `scheme` is returned to
+  `MOBILE_APP_SCHEME`, because the server cannot tell upstream's app from a TAK.NZ build from before ours sent it.
+  Builds before v14.20.0 send `app_challenge` (and a `redirect` that is ignored) instead, which is still accepted
+  and always returns to `nz.tak.app`. On
   failure the client is returned to with `sso_error=<message>`, a message written for the user: what a failed
   request is made of (host names, addresses) is not in it.
 - **`POST /api/login/oidc/exchange`** — `{ code, verifier }`. Returns the session when the code is ours, is not
@@ -257,9 +266,15 @@ Enable per environment in `cdk.json`:
   "syncAuthentikAttributesOnLogin": true,
   "oidcSystemAdminGroup": "CloudTAKSystemAdmin",
   "oidcAgencyAdminGroupPrefix": "CloudTAKAgency",
-  "localOnlyAccounts": ["ckadmin"]
+  "localOnlyAccounts": ["ckadmin"],
+  "mobileAppScheme": "nz.tak.app",
+  "mobileAppSchemes": ["nz.tak.app", "io.cloudtak.app"]
 }
 ```
+`mobileAppSchemes` are the URL schemes an installed app may ask a login to return to (our app and upstream's CloudTAK
+app), and `mobileAppScheme` is the one used for an app that does not say. Both go to the container as
+`MOBILE_APP_SCHEME` and `MOBILE_APP_SCHEMES`. Our app sends its scheme, so the default only decides for apps that send
+none, and changing it later does not affect our app. See [MOBILE-APPS.md](fork/MOBILE-APPS.md#sso-inside-the-app).
 
 `ckadmin` is the break-glass account: its password is a sealed secret that nothing injects, it is read through a
 role that needs MFA, and in production every read and every sign-in raises an alarm. See

@@ -94,12 +94,18 @@ export async function startSSO(redirect?: string): Promise<void> {
     const url = stdurl('/api/login/oidc');
     url.searchParams.set('challenge', challenge);
 
+    // TAK-NZ: tell the server which app this is, so that the login returns to it and not to the scheme the server falls
+    // back to for an app that does not say (upstream's CloudTAK app, which registers `io.cloudtak.app`)
     if (isNativePlatform()) {
         url.searchParams.set('app', 'true');
+        url.searchParams.set('scheme', APP_SCHEME);
         await Browser.open({ url: url.toString() });
     } else {
         // The desktop shell sends a navigation off the app to the system browser
-        if (isTauriPlatform()) url.searchParams.set('app', 'true');
+        if (isTauriPlatform()) {
+            url.searchParams.set('app', 'true');
+            url.searchParams.set('scheme', APP_SCHEME);
+        }
         window.location.assign(url);
     }
 }

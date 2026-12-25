@@ -12,6 +12,9 @@ import {
     cookieValue,
     errorMessage,
     rolesFromGroups,
+    allowedAppSchemes,
+    defaultAppScheme,
+    requestedAppScheme,
     type OIDCConfig,
     type OIDCDiscovery,
 } from '../stateless/lib/oidc.js';
@@ -293,4 +296,31 @@ test('rolesFromGroups reads the System Administrator and agency administrator gr
         rolesFromGroups(['CloudTAKSystemAdmin', 'CloudTAKAgency2', 'CloudTAKAgency2', 'CloudTAKAgency7', 'CloudTAKAgencyX', 'Other']),
         { system_admin: true, agency_admin: [2, 7] },
     );
+});
+
+test('the schemes an app login may return to are the default and the valid ones the operator listed', () => {
+    const before = { scheme: process.env.MOBILE_APP_SCHEME, schemes: process.env.MOBILE_APP_SCHEMES };
+
+    try {
+        delete process.env.MOBILE_APP_SCHEME;
+        delete process.env.MOBILE_APP_SCHEMES;
+        assert.equal(defaultAppScheme(), 'nz.tak.app');
+        assert.deepEqual(allowedAppSchemes(), ['nz.tak.app']);
+        assert.equal(requestedAppScheme(undefined), undefined);
+
+        // Junk in the list is dropped, not trusted: the scheme ends up in a link the browser follows
+        process.env.MOBILE_APP_SCHEMES = ' IO.cloudtak.app, javascript:alert(1) ,,1abc,nz.tak.app, "x"';
+        assert.deepEqual(allowedAppSchemes(), ['nz.tak.app', 'io.cloudtak.app']);
+        assert.equal(requestedAppScheme('IO.cloudtak.app'), 'io.cloudtak.app');
+        assert.throws(() => requestedAppScheme('javascript:alert(1)'), (err: unknown) => err instanceof Err && err.status === 400);
+        assert.throws(() => requestedAppScheme(''), (err: unknown) => err instanceof Err && err.status === 400);
+
+        // The default is always allowed, and changing it does not remove the other one
+        process.env.MOBILE_APP_SCHEME = 'io.cloudtak.app';
+        assert.equal(defaultAppScheme(), 'io.cloudtak.app');
+        assert.deepEqual(allowedAppSchemes(), ['io.cloudtak.app', 'nz.tak.app']);
+    } finally {
+        if (before.scheme === undefined) delete process.env.MOBILE_APP_SCHEME; else process.env.MOBILE_APP_SCHEME = before.scheme;
+        if (before.schemes === undefined) delete process.env.MOBILE_APP_SCHEMES; else process.env.MOBILE_APP_SCHEMES = before.schemes;
+    }
 });

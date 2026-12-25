@@ -19,6 +19,8 @@ import {
     cookieValue,
     errorMessage,
     returnToClient,
+    requestedAppScheme,
+    LEGACY_APP_SCHEME,
 } from '../lib/oidc.js';
 import {
     LoginResponse,
@@ -191,6 +193,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             app: Type.Optional(Type.Boolean({
                 description: 'Return to the mobile app by its URL scheme instead of to the web login page',
             })),
+            scheme: Type.Optional(Type.String({
+                description: 'The URL scheme the app is registered for and the login returns to when `app` is set, such as `io.cloudtak.app`. Must be one the server allows. An app that sends none is returned to the server\'s default scheme',
+            })),
             app_challenge: Type.Optional(Type.String({
                 description: 'Deprecated: native builds before v14.20.0 send this instead of `challenge` & `app`',
             })),
@@ -208,11 +213,24 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             return Err.respond(new Err(400, null, 'challenge must be a base64url SHA-256 digest'), res);
         }
 
+        // TAK-NZ: which app began the login, so that it is returned to that app. Builds before v14.20.0 are always our own
+        // app. A request with no scheme is returned to the server's default one. The scheme means nothing to the web login
+        let scheme: string | undefined;
+        try {
+            if (req.query.app_challenge !== undefined) {
+                scheme = LEGACY_APP_SCHEME;
+            } else if (app) {
+                scheme = requestedAppScheme(req.query.scheme);
+            }
+        } catch (err) {
+            return Err.respond(err, res);
+        }
+
         try {
             const oidc = await oidcControl.settings();
             const disc = await discovery(oidc.discovery);
 
-            const { state, verifier, challenge: pkce } = oidcControl.state(challenge, app);
+            const { state, verifier, challenge: pkce } = oidcControl.state(challenge, app, scheme);
 
             // Lax still sends this on the IdP's top-level redirect back to the callback, but not on a cross-site
             // subrequest. It holds the PKCE verifier, so it is also what the callback redeems the code with.
@@ -227,7 +245,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             res.redirect(authorizationUrl(disc, oidc, state, pkce));
         } catch (err) {
             console.error('OIDC login error:', err);
-            returnToClient(res, app, { sso_error: errorMessage(err) });
+            returnToClient(res, app, { sso_error: errorMessage(err) }, scheme);
         }
     });
 
@@ -245,6 +263,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         // Set once the state proves where the login began, so that every outcome (including failures) returns there
         let app = false;
+        let appScheme: string | undefined;
 
         try {
             // Single use: whatever the outcome, this login attempt is over
@@ -256,6 +275,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const state = oidcControl.parse(req.query.state);
             app = state.app;
+            appScheme = state.scheme;
 
             if (req.query.error) {
                 throw new Err(401, null, req.query.error_description || req.query.error);
@@ -274,6 +294,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 const restart = new URLSearchParams({ challenge: state.challenge });
                 if (state.app) restart.set('app', 'true');
+                if (state.scheme) restart.set('scheme', state.scheme);
 
                 return res.redirect(`/api/login/oidc?${restart}`);
             }
@@ -454,10 +475,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             await recordLogin(config, username);
 
-            returnToClient(res, app, { code: oidcControl.code(username, state.challenge) });
+            returnToClient(res, app, { code: oidcControl.code(username, state.challenge) }, state.scheme);
         } catch (err) {
             console.error('OIDC callback error:', err);
-            returnToClient(res, app, { sso_error: errorMessage(err) });
+            returnToClient(res, app, { sso_error: errorMessage(err) }, appScheme);
         }
     });
 

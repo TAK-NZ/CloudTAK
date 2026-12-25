@@ -225,9 +225,55 @@ export function errorMessage(err: unknown): string {
     return err instanceof Err ? err.safe : 'SSO Login Failed';
 }
 
-/** TAK-NZ: the scheme the native build registers, `nz.tak.app` unless MOBILE_APP_SCHEME says otherwise */
-function appScheme(): string {
-    return process.env.MOBILE_APP_SCHEME || 'nz.tak.app';
+/** TAK-NZ: the scheme of our own app, which builds before v14.20.0 (`app_challenge`) always return to */
+export const LEGACY_APP_SCHEME = 'nz.tak.app';
+
+/** A URL scheme as RFC 3986 writes it, in the lower case the server compares it in */
+const APP_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*$/;
+
+/**
+ * TAK-NZ: the scheme a login returns to when the app that began it did not say which it is, `nz.tak.app` unless
+ * MOBILE_APP_SCHEME says otherwise. An app that sends no `scheme` is upstream's CloudTAK app or one of our builds from
+ * before the app sent it, and the server cannot tell the two apart, so this is the one that wins
+ */
+export function defaultAppScheme(): string {
+    return (process.env.MOBILE_APP_SCHEME || LEGACY_APP_SCHEME).trim().toLowerCase();
+}
+
+/**
+ * TAK-NZ: the schemes an app may ask a login to return to: the default and those in MOBILE_APP_SCHEMES (comma
+ * separated). The scheme is put into a page that opens it, so only schemes an operator named are accepted
+ */
+export function allowedAppSchemes(): string[] {
+    const listed = (process.env.MOBILE_APP_SCHEMES || '')
+        .split(',')
+        .map((scheme) => scheme.trim().toLowerCase())
+        .filter((scheme) => APP_SCHEME_PATTERN.test(scheme));
+
+    return [...new Set([defaultAppScheme(), ...listed])];
+}
+
+/**
+ * The scheme an app login returns to, from what the app asked for
+ *
+ * @param requested - The `scheme` the app sent, if it did
+ * @returns the lower case scheme, or undefined when the app did not ask for one and the default applies
+ * @throws a 400 for a scheme that is not allowed
+ */
+export function requestedAppScheme(requested?: string): string | undefined {
+    if (requested === undefined) return undefined;
+
+    const scheme = requested.trim().toLowerCase();
+    if (!allowedAppSchemes().includes(scheme)) {
+        throw new Err(400, null, 'scheme is not one this server returns app logins to');
+    }
+
+    return scheme;
+}
+
+/** The scheme to return to: the one the login was begun with, as long as it is still allowed, otherwise the default */
+function appScheme(requested?: string): string {
+    return requested && allowedAppSchemes().includes(requested) ? requested : defaultAppScheme();
 }
 
 function escapeHtml(value: string): string {
@@ -263,13 +309,13 @@ function appRedirectPage(url: string): string {
 
 /**
  * Hand the outcome of a login back to the client that began it: the mobile
- * app by its URL scheme, or the web login page
+ * app by its URL scheme (the one it began the login with, if it sent one), or the web login page
  */
-export function returnToClient(res: Response, app: boolean, outcome: { code: string } | { sso_error: string }): void {
+export function returnToClient(res: Response, app: boolean, outcome: { code: string } | { sso_error: string }, scheme?: string): void {
     const query = new URLSearchParams(outcome);
 
     if (app) {
-        res.type('html').send(appRedirectPage(`${appScheme()}://login?${query}`));
+        res.type('html').send(appRedirectPage(`${appScheme(scheme)}://login?${query}`));
     } else {
         res.redirect(`/login?${query}`);
     }

@@ -39375,6 +39375,8 @@ export interface paths {
                     challenge?: string;
                     /** @description Return to the mobile app by its URL scheme instead of to the web login page */
                     app?: boolean;
+                    /** @description The URL scheme the app is registered for and the login returns to when `app` is set, such as `io.cloudtak.app`. Must be one the server allows. An app that sends none is returned to the server's default scheme */
+                    scheme?: string;
                     /** @description Deprecated: native builds before v14.20.0 send this instead of `challenge` & `app` */
                     app_challenge?: string;
                     /** @description Deprecated and ignored: the client keeps where to continue to itself */

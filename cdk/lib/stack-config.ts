@@ -61,6 +61,17 @@ export interface ContextEnvironmentConfig {
     authentikChannelGroupPrefix?: string;
     localOnlyAccounts?: string[];
     /**
+     * The URL scheme an SSO login returns to when the app that began it did not say which app it is (`MOBILE_APP_SCHEME`).
+     * Our own app sends its scheme, so this only decides for apps that send none: upstream's CloudTAK app and TAK.NZ builds
+     * from before ours did. Must be one of `mobileAppSchemes`. Needs `oidcEnabled`.
+     */
+    mobileAppScheme?: string;
+    /**
+     * The URL schemes an app may ask an SSO login to return to (`MOBILE_APP_SCHEMES`): ours (`nz.tak.app`) and upstream's
+     * CloudTAK app (`io.cloudtak.app`). A scheme that is not listed is refused. Needs `oidcEnabled`.
+     */
+    mobileAppSchemes?: string[];
+    /**
      * CloudTAK web plugins to bake into the image (WEB_PLUGINS Docker build arg).
      * Comma and/or whitespace separated https GitHub URLs. Optional; empty or unset means no plugins.
      */

@@ -127,8 +127,12 @@ as a reason to start over, not as an error: it discards the code and redirects t
 Upstream returns "The login took too long" instead. A state with another signature or kind, or an `error` from
 the IdP, still fails as before.
 **Old app builds.** `GET /login/oidc` also takes `app_challenge` (and ignores `redirect`): builds before v14.20.0
-send it, and a build only changes when it is republished. The scheme is `nz.tak.app` (`MOBILE_APP_SCHEME`,
-`APP_SCHEME` in `sso.ts`, `custom_url_scheme`, `CFBundleURLSchemes`), not upstream's `io.cloudtak.app`.
+send it, and a build only changes when it is republished. The scheme is `nz.tak.app` (`APP_SCHEME` in `sso.ts`,
+`custom_url_scheme`, `CFBundleURLSchemes`), not upstream's `io.cloudtak.app`. The app sends it as `scheme`, which
+upstream's does not, so that the server can return to either app: `GET /login/oidc` takes an optional `scheme` that
+must be in `MOBILE_APP_SCHEMES` (CDK `cloudtak.mobileAppSchemes`) and is kept in the signed state (claim `s`). With no
+`scheme` the login returns to `MOBILE_APP_SCHEME` (CDK `cloudtak.mobileAppScheme`, `nz.tak.app`), and `app_challenge`
+always returns to `nz.tak.app`. Touches `sso.ts`, `routes/login.ts`, `lib/oidc.ts` and `lib/control/oidc.ts`.
 **Logging in and out.**
 - `LoginBox.vue` is upstream's v14.20.0 file with ours on top: forced SSO goes straight to the IdP (not when the page
   was reached with `local=true`, `sso_error` or `signed_out`, or while `hasPendingSSO()`), a rejected password shows

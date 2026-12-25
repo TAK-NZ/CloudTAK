@@ -563,7 +563,9 @@ export class CloudTakApi extends Construct {
           'OIDC_SYSTEM_ADMIN_GROUP': envConfig.cloudtak.oidcSystemAdminGroup || 'CloudTAKSystemAdmin',
           'OIDC_AGENCY_ADMIN_GROUP_PREFIX': envConfig.cloudtak.oidcAgencyAdminGroupPrefix || 'CloudTAKAgency',
           'AUTHENTIK_CHANNEL_GROUP_PREFIX': envConfig.cloudtak.authentikChannelGroupPrefix || 'tak_',
-          'LOCAL_ONLY_ACCOUNTS': (envConfig.cloudtak.localOnlyAccounts || []).join(',')
+          'LOCAL_ONLY_ACCOUNTS': (envConfig.cloudtak.localOnlyAccounts || []).join(','),
+          ...(envConfig.cloudtak.mobileAppScheme && { 'MOBILE_APP_SCHEME': envConfig.cloudtak.mobileAppScheme }),
+          ...(envConfig.cloudtak.mobileAppSchemes && envConfig.cloudtak.mobileAppSchemes.length > 0 && { 'MOBILE_APP_SCHEMES': envConfig.cloudtak.mobileAppSchemes.join(',') })
         }),
         // Env-driven SCIM: the API checks SCIM_TOKEN instead of the database scim::* settings
         ...(scimToken && { 'SCIM_ENABLED': 'true' })

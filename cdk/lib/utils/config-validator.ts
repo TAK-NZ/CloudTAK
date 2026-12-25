@@ -19,7 +19,27 @@ export class ConfigValidator {
       throw new Error('ecs configuration is required');
     }
     parseWebPlugins(envConfig.cloudtak.webPlugins);
+    ConfigValidator.validateMobileAppSchemes(envConfig);
     ConfigValidator.validateBreakGlass(envConfig);
+  }
+
+  /**
+   * The URL schemes of the mobile apps are optional, but one that is present must be a URL scheme, and the scheme the
+   * server returns to by default must be one an app may ask for.
+   */
+  static validateMobileAppSchemes(envConfig: ContextEnvironmentConfig): void {
+    const { mobileAppScheme, mobileAppSchemes } = envConfig.cloudtak;
+    const pattern = /^[a-z][a-z0-9+.-]*$/;
+
+    for (const scheme of [mobileAppScheme, ...(mobileAppSchemes ?? [])]) {
+      if (scheme !== undefined && !pattern.test(scheme)) {
+        throw new Error(`cloudtak.mobileAppScheme(s): "${scheme}" is not a URL scheme (lower case letters, digits, "+", "-" and ".", starting with a letter)`);
+      }
+    }
+
+    if (mobileAppScheme && mobileAppSchemes?.length && !mobileAppSchemes.includes(mobileAppScheme)) {
+      throw new Error(`cloudtak.mobileAppScheme: "${mobileAppScheme}" must be one of cloudtak.mobileAppSchemes`);
+    }
   }
 
   /** The break-glass settings are optional, but a value that is present must be usable. */

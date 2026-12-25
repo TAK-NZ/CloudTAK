@@ -76,4 +76,29 @@ describe('oidc settings', () => {
       expect(env).not.toHaveProperty('CLOUDTAK_Config_oidc_client');
     });
   });
+
+  describe('mobile app URL schemes', () => {
+    function env(template: Template, name: string): Array<unknown> {
+      return containers(template).flatMap((container) => (container.Environment || []).filter((entry) => entry.Name === name).map((entry) => entry.Value));
+    }
+
+    it('gives the container the scheme an app without one is returned to, and the schemes an app may ask for', () => {
+      const template = synth({ oidcEnabled: true, mobileAppScheme: 'nz.tak.app', mobileAppSchemes: ['nz.tak.app', 'io.cloudtak.app'] });
+      expect(env(template, 'MOBILE_APP_SCHEME').length).toBeGreaterThan(0);
+      expect(new Set(env(template, 'MOBILE_APP_SCHEME'))).toEqual(new Set(['nz.tak.app']));
+      expect(new Set(env(template, 'MOBILE_APP_SCHEMES'))).toEqual(new Set(['nz.tak.app,io.cloudtak.app']));
+    });
+
+    it('is set by cdk.json, so that the schemes are a deployed setting and not only a default in the code', () => {
+      const template = synth({ oidcEnabled: true });
+      expect(new Set(env(template, 'MOBILE_APP_SCHEME'))).toEqual(new Set(['nz.tak.app']));
+      expect(new Set(env(template, 'MOBILE_APP_SCHEMES'))).toEqual(new Set(['nz.tak.app,io.cloudtak.app']));
+    });
+
+    it('sets nothing when the config names none, which leaves the code default of nz.tak.app only', () => {
+      const template = synth({ oidcEnabled: true, mobileAppScheme: undefined, mobileAppSchemes: undefined });
+      expect(env(template, 'MOBILE_APP_SCHEME')).toEqual([]);
+      expect(env(template, 'MOBILE_APP_SCHEMES')).toEqual([]);
+    });
+  });
 });
