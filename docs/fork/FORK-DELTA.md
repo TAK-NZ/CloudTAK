@@ -474,6 +474,18 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
   the socket is treated as closed and the existing reconnect path runs. The server already answers `pong`
   (`connection-web.ts`). The heartbeat pauses while the app is in the background and pings at once on resume. Any
   message counts as proof of life, so a busy stream never trips it. Tests: `app/src/test/atlas-connection-heartbeat.spec.ts`.
+- **No dialog for a background timeout** (`app/src/utils/network-errors.ts`, `App.vue`; TAK-NZ/CloudTAK#352, #391).
+  `App.vue` showed every unhandled promise rejection as a "Website Error" dialog. On a slow link a background request now
+  and then times out (the overlay list, the config, "Could not follow the basemap"), and the dialog sat over a map that was
+  working. With data saver on, or the device offline, an unhandled rejection whose message is network trouble (timed out,
+  unable to reach the server, offline, failed to fetch) is logged and no dialog is shown. With data saver off and online
+  nothing changes, and anything that is not network trouble is shown as before. A request the person asked for is still
+  reported by the code that asked.
+- **Quiet retry of a timed-out sync** (`app/src/utils/sync-retry.ts`, `workers/atlas-sync.ts`; #352, #391). A part of a full
+  sync (overlays, contacts, groups, config, ...) that lost a request to network trouble was not tried again until the next
+  reconnect. Now only the failed parts are run again after 30 s, 60 s, 2, 4 and 5 minutes (five times at most); a part that
+  fails with anything else is not retried, and a new full sync or `destroy()` cancels what is waiting. Tests:
+  `utils/network-errors.spec.ts`, `utils/sync-retry.spec.ts`, `workers/atlas-sync-retry.spec.ts`.
 ### Data saver (low-data mode): position reports and the status chip
 `app/src/utils/low-data.ts`, `app/src/stores/device/network.ts`, `app/src/workers/atlas.ts` (`setLowData`),
 `app/src/workers/atlas-profile.ts`, `app/src/stores/map.ts`, `app/src/plugins/settings/MenuSettingsDataUse.vue`,

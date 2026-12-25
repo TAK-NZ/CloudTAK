@@ -44,6 +44,8 @@ import MissionTemplate from '../base/mission-template.ts';
 import ProfileConfig from '../base/profile.ts';
 import ServerManager from '../base/server.ts';
 import Config from '../base/config.ts';
+import SyncRetry from '../utils/sync-retry.ts';
+import { isNetworkTrouble } from '../utils/network-errors.ts';
 import Subscription from '../base/subscription.ts';
 import { refreshSubscribedMission } from './mission-refresh.ts';
 import type { BaseInterface_SyncOptions } from '../base/interface.ts';
@@ -93,6 +95,8 @@ export default class AtlasSync {
     started: boolean;
 
     isSyncing: boolean;
+    /** TAK.NZ: the parts of a sync that lost a request to network trouble, tried again quietly (#352) */
+    private retry = new SyncRetry();
     lastSync: number | null;
     lastErrors: string[];
 
@@ -229,6 +233,7 @@ export default class AtlasSync {
     }
 
     destroy(): void {
+        this.retry.cancel();
         if (this.timer !== undefined) {
             clearTimeout(this.timer);
             this.timer = undefined;
@@ -267,6 +272,8 @@ export default class AtlasSync {
     }
 
     private async runFullSync(opts: BaseInterface_SyncOptions): Promise<void> {
+        // A new sync starts from scratch, what was waiting for a retry is part of it
+        this.retry.cancel();
         this.isSyncing = true;
         this.lastErrors = [];
 
@@ -298,6 +305,11 @@ export default class AtlasSync {
                 this.lastErrors.push(message);
             }
         }
+
+        // Only what lost a request to the link is run again, later, and without a word to the person
+        this.retry.schedule(tasks
+            .filter((_, i) => results[i].status === 'rejected' && isNetworkTrouble((results[i] as PromiseRejectedResult).reason))
+            .map(([name, run]) => ({ name: String(name), run })));
 
         this.isSyncing = false;
         this.lastSync = Date.now();
