@@ -13,6 +13,9 @@ import { setTimeout } from 'node:timers/promises';
 import Auth, { tokenParser, AuthUser, AuthResource, AuthResourceAccess } from '../../../common/auth.js';
 import { WebSocket_Event } from '../../../common/enums.js';
 import type ConfigStateful from '../../config.js';
+import ProfileControl from '../../../common/control/profile.js';
+import { ConnectionTokenControl } from '../../../common/control/nested.js';
+import { tokenHash, type WebSocketOwner } from '../../../common/hub/index.js';
 
 export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSocketServer {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -64,6 +67,12 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
 
             const auth = await tokenParser(config, parsedParams.token, config.SigningSecret);
 
+            const owner: WebSocketOwner = { token: tokenHash(auth.token) };
+            if (auth instanceof AuthUser) {
+                owner.username = auth.email;
+                owner.session = auth.session;
+            }
+
             if (!config.wsClients.has(parsedParams.connection)) config.wsClients.set(parsedParams.connection, []);
 
             if (!config.conns) throw new Error('Server not configured with Connection Pool');
@@ -80,7 +89,7 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
                     }
 
                     if (!auth.internal) {
-                        await config.models.ConnectionToken.from(auth.token);
+                        await new ConnectionTokenControl(config).fromUnchecked(auth.token);
                     }
                 }
 
@@ -88,8 +97,21 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
 
                 let webClients = config.wsClients.get(parsedParams.connection);
                 if (!webClients) webClients = [];
-                webClients.push(new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events));
+                const connClient = new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events, undefined, undefined, owner);
+                webClients.push(connClient);
                 config.wsClients.set(parsedParams.connection, webClients);
+
+                ws.on('close', () => {
+                    const conns = config.wsClients.get(parsedParams.connection);
+                    if (!conns) return;
+
+                    const i = conns.indexOf(connClient);
+                    if (i < 0) return;
+                    conns.splice(i, 1);
+
+                    if (conns.length === 0) config.wsClients.delete(parsedParams.connection);
+                });
+
                 ws.send(JSON.stringify({ type: 'connected' }));
             } else if (parsedParams.connection === 'admin') {
                 if (!(auth instanceof AuthUser) || !auth.is_admin()) {
@@ -112,7 +134,7 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
                     client = config.conns.get(0) as ConnectionClient;
                 }
 
-                const connClient = new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events, client, auth.session);
+                const connClient = new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events, client, auth.session, owner);
 
                 let webClients = config.wsClients.get('admin');
                 if (!webClients) webClients = [];
@@ -145,7 +167,7 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
             } else if (auth instanceof AuthUser && parsedParams.connection === auth.email) {
                 config.conns.keep(parsedParams.connection);
 
-                const profile = await config.models.Profile.from(parsedParams.connection);
+                const profile = await new ProfileControl(config).fromUnchecked(parsedParams.connection);
                 if (!profile.auth || !profile.auth.cert || !profile.auth.key) throw new Error('No Cert Found on profile');
 
                 // The pool replaces a tracked connection whose certificate was regenerated
@@ -153,7 +175,7 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
                 const client: ConnectionClient = await config.conns.add(new ProfileConnConfig(config, parsedParams.connection, profile.auth));
                 const created = client !== existing;
 
-                const connClient = new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events, client, auth.session);
+                const connClient = new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events, client, auth.session, owner);
                 // TAK.NZ: the client is already in low-data mode when it connects
                 if (parsedParams.lowData) connClient.setLowData(true);
                 if (auth.session && parsedParams.label) {

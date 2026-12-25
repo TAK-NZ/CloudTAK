@@ -1,5 +1,6 @@
-import Config from '../../common/config.js';
+import type ConfigStateless from '../config.js';
 import { Basemap_Type } from '../../common/enums.js';
+import BasemapControl from './control/basemap.js';
 
 /** Highest zoom level used for a lookup, one tile pixel is a few metres across at this level */
 const MAX_LOOKUP_ZOOM = 15;
@@ -30,7 +31,7 @@ const LINE_OFFSET = 0.000001;
  * its tiles, or the tile server can't produce a value.
  */
 export async function getElevation(
-    config: Config,
+    config: ConfigStateless,
     token: string,
     longitude: number,
     latitude: number,
@@ -40,7 +41,7 @@ export async function getElevation(
         const terrainId = terrainSetting.value;
         if (!terrainId) return null;
 
-        const basemap = await config.models.Basemap.from(Number(terrainId));
+        const basemap = await new BasemapControl(config).fromUnchecked(Number(terrainId));
         if (basemap.type !== Basemap_Type.TERRAIN) return null;
 
         const res = await fetch(`${config.BASEMAP_TILES_URL}/${basemap.id}/elevation`, {

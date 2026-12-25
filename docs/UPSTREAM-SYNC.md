@@ -170,6 +170,26 @@ conflicting forever. `login.ts` and `map.ts` are the two best candidates.
 And keep filing feature requests against dfpc-coe/CloudTAK — every accepted
 change is a permanent deletion from what we carry.
 
+## Fork-only API code must follow upstream's route conventions
+
+A file only the fork has merges without a conflict, so a change in upstream's conventions breaks it
+without any merge warning. Check these after every sync:
+
+- **Every route declares `security`.** Upstream removed the global `bearerAuth` requirement in v14.21.1.
+  A route without its own `security: Auth.security(...)` makes the API refuse to start
+  ("must declare security when securityHandlers are set"). Use `[]` for a public route.
+- **Models are loaded through a control.** `config.models.X.from()` in `stateless/`, `stateful/` or
+  `common/` (outside `control/` and `models/`) fails `test/model-control.test.ts`.
+  Use `from(user, id)` when there is a requester and `fromUnchecked(id)` when there is not.
+- **Resource tokens are bound with ids.** `Auth.is_auth(config, req, { basemap: id })` and
+  `Auth.is_connection(config, req, connectionid, bind)`. The `{ resources: [...] }` form is gone.
+- **Roles are asked, not named.** `AuthUserAccess` cannot be imported in `common/`, `stateless/` or
+  `stateful/` (oxlint). Use `user.is_admin()` or `AuthUserAccessType`.
+- **User supplied URLs go through `@tak-ps/node-safeurl`'s `fetch`** with `safeUrl: !config.nosafeurl`.
+  A separate `isSafeUrl()` check followed by the global `fetch` is open to DNS rebinding, and
+  `StackName === 'test'` no longer switches the checks off.
+- **`hub.wsRevoke()` takes `{ sessions, tokens, usernames }`**, not a list of session ids.
+
 ## Files involved
 
 | Path | Role |

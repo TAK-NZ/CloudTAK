@@ -18,8 +18,13 @@ import AuthentikProvider, { machineUsernameFor, machineUsernameFromCertSubject }
 import { certRenewalConfigured, renewConnectionCert } from '../lib/connection-cert.js';
 import { TAKAPI, APIAuthCertificate } from '@tak-ps/node-tak';
 import { uniqueViolation } from '../lib/pg-error.js';
+import ProfileControl from '../../common/control/profile.js';
+import ConnectionControl from '../../common/control/connection.js';
+import LayerControl from '../lib/control/layer.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileControl = new ProfileControl(config);
+
     await schema.get('/connection', {
         name: 'List Connections',
         group: 'Connection',
@@ -43,6 +48,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
             items: Type.Array(ConnectionResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const profile = await Auth.as_profile(config, req);
@@ -101,14 +107,15 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             auth: ConnectionAuth,
         }),
         res: ConnectionResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-            const profile = await config.models.Profile.from(user.email);
+            const profile = await profileControl.from(user, user.email);
 
-            if (!req.body.agency && user.access !== 'admin') {
+            if (!req.body.agency && !user.is_admin()) {
                 throw new Err(400, null, 'Only System Admins can create a server without an Agency Configured');
-            } else if (req.body.agency && user.access !== 'admin') {
+            } else if (req.body.agency && !user.is_admin()) {
                 if (!profile.agency_admin || !profile.agency_admin.includes(req.body.agency)) {
                     throw new Err(400, null, 'Cannot create a connection for an Agency you are not an admin of');
                 }
@@ -166,11 +173,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         group: 'Connection',
         description: 'Refresh all enabled connections',
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            if (user.access !== 'admin') {
+            if (!user.is_admin()) {
                 throw new Err(403, null, 'Only System Admins can refresh all connections');
             }
 
@@ -214,9 +222,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             if (req.body.agency !== undefined && req.body.agency !== connection.agency) {
                 await Auth.as_user(config, req, { admin: true });
@@ -265,8 +271,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             if (!config.server.auth.cert || !config.server.auth.key) {
                 throw new Err(400, null, 'Server certificate is not configured');
             }
@@ -300,9 +304,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             res.json({
                 status: (await config.hub.connectionStatus([connection.id]))[String(connection.id)],
@@ -331,9 +333,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            await Auth.is_connection(config, req, req.params.connectionid);
 
             const profile = await Auth.as_profile(config, req);
 
@@ -394,9 +394,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             const profile = await Auth.as_profile(config, req);
 
@@ -450,9 +448,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION], token: true }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             if (connection.readonly === false) {
                 throw new Err(400, null, 'Connection is not ReadOnly and cannot return auth');
@@ -505,9 +501,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             if (!connection.enabled) throw new Err(400, null, 'Connection is not currently enabled');
 
@@ -539,11 +533,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             renewed: Type.Boolean(),
             message: Type.String(),
         }),
+        security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             const result = await renewConnectionCert(config, connection, { force: req.query.force });
             // Rebuild the live connection so it picks up the new certificate.
@@ -573,16 +566,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.LAYER], user: false, token: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_resource(config, req, {
-                resources: [{ access: AuthResourceAccess.LAYER, id: req.params.layerid }],
-            });
+            await Auth.as_resource(config, req, { layer: req.params.layerid });
 
-            const layer = await config.models.Layer.from(req.params.layerid);
+            const layer = await new LayerControl(config).fromUnchecked(req.params.layerid);
             if (!layer.connection) {
                 return res.json({ healthy: true, cert_renewed: false });
             }
 
-            const connection = await config.models.Connection.from(layer.connection);
+            const connection = await ConnectionControl.fromUnchecked(config, layer.connection);
 
             if (!certRenewalConfigured() || !needsCertRenewal(connection.auth.cert)) {
                 return res.json({ healthy: true, cert_renewed: false });
@@ -614,9 +605,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             connectionid: Type.Integer({ minimum: 1 }),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             if (await config.models.Layer.count({
                 where: sql`connection = ${req.params.connectionid}`,
@@ -695,7 +687,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const cotak = config.user?.get('cotak');
             if (cotak && cotak.configured) {
                 const user = await Auth.as_user(config, req);
-                const profile = await config.models.Profile.from(user.email);
+                const profile = await profileControl.from(user, user.email);
 
                 if (profile.id) {
                     // I don't know how to figure out if the connection was created with a machine user and hence registered

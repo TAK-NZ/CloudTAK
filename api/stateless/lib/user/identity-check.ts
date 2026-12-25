@@ -3,6 +3,7 @@ import { isOidcEnabled, isLocalOnlyAccount } from '../../../common/auth.js';
 import type { Profile } from '../../../common/schema.js';
 import type ConfigStateless from '../../config.js';
 import AuthentikProvider from '../authentik-provider.js';
+import ProfileControl from '../../../common/control/profile.js';
 import { rolesFromGroups } from '../oidc.js';
 
 /**
@@ -71,5 +72,5 @@ export async function checkIdentity(
         system_admin: roles.system_admin,
         agency_admin: roles.agency_admin,
     });
-    return { inactive: false, profile: await config.models.Profile.from(profile.username) };
+    return { inactive: false, profile: await new ProfileControl(config).fromUnchecked(profile.username) };
 }

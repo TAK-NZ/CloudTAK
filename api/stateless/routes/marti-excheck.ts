@@ -81,6 +81,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(ChecklistDetails),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const items = await (await exchecker(req)).active();
@@ -104,6 +105,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             uid: Type.String(),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const client = await exchecker(req);
@@ -129,6 +131,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Get a checklist with its columns and the latest version of each task',
         params: Type.Object({ checklist: Uid }),
         res: Checklist,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             res.json(await (await exchecker(req)).checklist(req.params.checklist));
@@ -146,6 +149,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         `,
         params: Type.Object({ checklist: Uid }),
         res: ChecklistProgress,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const checklist = await (await exchecker(req)).checklist(req.params.checklist);
@@ -161,6 +165,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'The channels that can see a checklist',
         params: Type.Object({ checklist: Uid }),
         res: Type.Object({ channels: Type.Array(Type.String()) }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             res.json({ channels: await (await exchecker(req)).channels(req.params.checklist) });
@@ -178,6 +183,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             channels: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { minItems: 1, maxItems: 50, uniqueItems: true }),
         }),
         res: Type.Object({ channels: Type.Array(Type.String()) }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const client = await exchecker(req);
@@ -198,6 +204,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             name: Type.String(),
             checklists: Type.Array(Type.String()),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             res.json(await (await exchecker(req)).dataSync(req.params.name));
@@ -212,6 +219,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Stop a checklist. The TAK Server deletes the checklist, its tasks and its subscriptions and keeps no archive. A Data Sync it was linked to keeps its entry',
         params: Type.Object({ checklist: Uid }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await (await exchecker(req)).stop(req.params.checklist);
@@ -231,6 +239,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         params: Type.Object({ checklist: Uid, task: Uid }),
         body: ChecklistTask,
         res: Created,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const task = taskFor(req.params.task, req.body);
@@ -246,6 +255,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Get the latest version of a task',
         params: Type.Object({ checklist: Uid, task: Uid }),
         res: ChecklistTask,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             res.json(await (await exchecker(req)).task(req.params.checklist, req.params.task));
@@ -260,6 +270,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Remove a task from a checklist',
         params: Type.Object({ checklist: Uid, task: Uid }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await (await exchecker(req)).deleteTask(req.params.checklist, req.params.task);
@@ -281,6 +292,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             password: Type.Optional(Type.String({ description: 'Password of the Data Sync, when it has one' })),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await (await exchecker(req)).link(req.params.checklist, req.params.mission, req.body.password);
@@ -296,6 +308,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Remove the link between a checklist and a Data Sync',
         params: Type.Object({ checklist: Uid, mission: Type.String({ minLength: 1, maxLength: 255 }) }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await (await exchecker(req)).unlink(req.params.checklist, req.params.mission);
@@ -315,6 +328,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(TemplateListItem),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const found = await (await exchecker(req)).templates();
@@ -345,6 +359,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             uid: Type.String(),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const client = await exchecker(req);
@@ -390,6 +405,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             uid: Type.String(),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const client = await exchecker(req);
@@ -410,6 +426,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Get a template with its columns and tasks',
         params: Type.Object({ template: Uid }),
         res: Checklist,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             res.json(await (await exchecker(req)).template(req.params.template));
@@ -426,6 +443,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             channels: Type.Optional(Type.Array(Type.String())),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             // The TAK Server refuses a template the user cannot open, which keeps the channels from anyone else
@@ -442,6 +460,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Delete a template. Checklists started from it keep their own copy',
         params: Type.Object({ template: Uid }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await (await exchecker(req)).deleteTemplate(req.params.template);
@@ -470,6 +489,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             })),
         }),
         res: Checklist,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const client = await exchecker(req);
@@ -507,6 +527,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         params: Type.Object({ template: Uid, task: Uid }),
         body: ChecklistTask,
         res: Created,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const task = taskFor(req.params.task, req.body);
@@ -522,6 +543,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Remove a task from a template',
         params: Type.Object({ template: Uid, task: Uid }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await (await exchecker(req)).deleteTemplateTask(req.params.template, req.params.task);

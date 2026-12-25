@@ -75,8 +75,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const list = await config.models.Profile.listUsers({
                 filter: req.query.filter,
                 disabled: req.query.disabled,
@@ -129,7 +127,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             // SSO logins overwrite system_admin from the Authentik group, so a change
             // made here would silently revert. Re-sending the current value is harmless.
             if (profileBody.system_admin !== undefined && isSystemAdminIdpManaged(req.params.username)) {
-                const current = await config.models.Profile.from(req.params.username);
+                const current = await profileControl.fromUnchecked(req.params.username);
                 if (current.system_admin !== profileBody.system_admin) {
                     throw new Err(400, null, `System Administrator is managed by the identity provider group ${process.env.OIDC_SYSTEM_ADMIN_GROUP || 'CloudTAKSystemAdmin'} and cannot be changed in CloudTAK`);
                 }
@@ -170,10 +168,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await userControl.disable(username, profileBody.disabled);
             }
 
-            const { auth, oidc_sub } = await config.models.Profile.from(username);
+            const { auth, oidc_sub } = await profileControl.from(user, username);
 
             res.json({
-                ...await profileControl.from(username),
+                ...await profileControl.augmented_from(user, username),
                 oidc_sub,
                 certificate: Provider.certificate(auth?.cert),
             });
@@ -194,11 +192,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             const username = canonicalUsername(req.params.username);
-            await Auth.as_user(config, req);
+            const user = await Auth.as_user(config, req);
+            const profile = await profileControl.augmented_from(user, username);
 
-            const profile = await profileControl.from(username);
-
-            const { auth, oidc_sub } = await config.models.Profile.from(username);
+            const { auth, oidc_sub } = await profileControl.from(user, username);
             const cert = auth?.cert;
             const certificate = Provider.certificate(cert);
 
@@ -257,7 +254,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(400, null, 'A System Administrator cannot erase their own account');
             }
 
-            await config.models.Profile.from(username);
+            await profileControl.from(user, username);
 
             await userControl.erase(username);
 
@@ -279,14 +276,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         query: LoginSessionListQuery,
         res: LoginSessionListResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const username = canonicalUsername(req.params.username);
             const user = await Auth.as_user(config, req);
 
-            if (!user.is_admin() && username !== user.email) {
-                throw new Err(403, null, 'Only a System Administrator can list login sessions for another user');
-            }
+            userControl.ensureSessionAccess(user, username, 'list');
 
             res.json(await sessions.list(username, req.query));
         } catch (err) {
@@ -309,6 +305,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             ], { description: 'Firebase Cloud Messaging registration token of the device, which receives push notifications until the session ends' }),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const username = canonicalUsername(req.params.username);
@@ -342,14 +339,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             session: Type.String(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const username = canonicalUsername(req.params.username);
             const user = await Auth.as_user(config, req);
 
-            if (!user.is_admin() && username !== user.email) {
-                throw new Err(403, null, 'Only a System Administrator can terminate login sessions for another user');
-            }
+            userControl.ensureSessionAccess(user, username, 'terminate');
 
             await sessions.terminate(username, req.params.session);
 

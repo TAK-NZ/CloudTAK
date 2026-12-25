@@ -85,6 +85,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             enabled: Type.Boolean(),
             modes: Type.Array(Type.String()),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -109,6 +110,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Calculate travel-time contours from an initial planning point through the configured SAR service',
         body: TravelTimeBody,
         res: TravelTimeResult,
+        security: Auth.security(),
     }, async (req, res) => {
         const started = Date.now();
         let username = '';
@@ -157,6 +159,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Calculate terrain-aware range rings from an initial planning point through the configured SAR service',
         body: TarrBody,
         res: TarrResult,
+        security: Auth.security(),
     }, async (req, res) => {
         const started = Date.now();
         let username = '';

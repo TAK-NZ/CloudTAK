@@ -12,12 +12,14 @@ import { sourceOf, toSecondary } from './location-arbiter.js';
 import { rawDataToString } from '../../common/stringify.js';
 import { featureToCot } from '../../common/detail-extensions.js';
 import { StreamFilter } from './stream-filter.js';
+import type { WebSocketOwner } from '../../common/hub/index.js';
 
 export class ConnectionWebSocket {
     ws: WebSocket;
     format: string;
     events: WebSocket_Event[];
     session?: string;
+    owner: WebSocketOwner;
     client?: ConnectionClient;
     /** TAK.NZ: set while the client is in low-data mode, see stream-filter.ts */
     filter?: StreamFilter;
@@ -28,11 +30,13 @@ export class ConnectionWebSocket {
         events: WebSocket_Event[] = [WebSocket_Event.MAP],
         client?: ConnectionClient,
         session?: string,
+        owner: WebSocketOwner = {},
     ) {
         this.ws = ws;
         this.format = format;
         this.events = events.length ? [...new Set(events)] : [WebSocket_Event.MAP];
         this.session = session;
+        this.owner = { session, ...owner };
 
         if (client) {
             this.client = client;
