@@ -4,6 +4,7 @@ import Schema from '@openaddresses/batch-schema';
 import Auth, { ResourceCreationScope } from '../../common/auth.js';
 import { canScope, scopeOwner } from '../../common/access.js';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import Err from '@openaddresses/batch-error';
 import type ConfigStateless from '../config.js';
@@ -33,6 +34,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         // TAK.NZ: losslessly re-compressed, 5.2 MB down to about 2.0 MB for slow links
         image: await optimizeSpriteImage(await fs.readFile(new URL('../../icons/generator.png', import.meta.url))),
     };
+    // TAK.NZ: the sheet is the same bytes for every instance of this version, so its hash says whether a copy bundled in an
+    // app is the one this server would send (TAK-NZ/CloudTAK#350, app/src/base/sprite.ts). A strong ETag, readable by the
+    // apps (cors `exposedHeaders`), and a HEAD answers it without the 2 MB
+    const DefaultSpriteTag = `"${createHash('sha256').update(DefaultSprite.image).digest('hex')}"`;
 
     for await (const iconset of config.models.Iconset.iter()) {
         if (iconset.spritesheet_json && iconset.spritesheet_data) continue;
@@ -604,6 +609,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             res.type('png');
 
             if (req.params.iconset === 'default') {
+                res.set('ETag', DefaultSpriteTag);
+                res.set('Cache-Control', 'private, no-cache');
                 res.send(DefaultSprite.image);
             } else {
                 const iconset = await iconsetControl.from(user, req.params.iconset);

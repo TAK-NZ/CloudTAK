@@ -9,6 +9,7 @@
         "precoverage": "mkdir -p dist/test/fixtures/ && mkdir -p dist/test/data/ && cp test/fixtures/* dist/test/fixtures/ && cp test/data/* dist/test/data/ && npm run build",
         "coverage": "StackName='test' c8 --reporter=lcov --reporter html node --test --test-concurrency=8 --test-force-exit --test-timeout=60000 dist/test/*.test.js",
         "build": "tsc && (cp .env* dist/ || true) && cp ./icons dist/icons -r && cp ./branding dist/branding -r && cp ./config dist/config -r && cp package.json dist/ && cp migrations/ dist/ -r && cp migrations-fork/ dist/ -r",
+        "sprite:bundle": "tsx scripts/default-sprite-bundle.ts",
         "typegen": "openapi-typescript http://localhost:5001/api/swagger --output derived-types.d.ts",
         "lint": "oxlint --type-aware index.ts common/ stateful/ stateless/ test/",
         "emptydb": "psql -v ON_ERROR_STOP=1 -c 'DROP DATABASE IF EXISTS tak_ps_etl WITH (FORCE)' -c 'CREATE DATABASE tak_ps_etl'",

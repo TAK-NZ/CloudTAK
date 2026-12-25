@@ -58,6 +58,8 @@ export default async function buildApi(config: Config): Promise<express.Applicat
         },
         exposedHeaders: [
             'Content-Disposition',
+            // The apps read the hash of the default sprite sheet from it (TAK-NZ/CloudTAK#350)
+            'ETag',
         ],
         allowedHeaders: [
             'Content-Type',

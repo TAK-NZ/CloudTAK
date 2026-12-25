@@ -32,4 +32,29 @@ test('GET: api/iconset/default/sprite.png - served as an optimized PNG that stil
     }
 });
 
+test('GET/HEAD: api/iconset/default/sprite.png - a strong ETag that is the sha256 of the bytes, readable by the apps', async () => {
+    const { createHash } = await import('node:crypto');
+    const get = await flight.fetch('/api/iconset/default/sprite.png', {
+        method: 'GET',
+        headers: { Origin: 'https://localhost' },
+        auth: { bearer: flight.token.admin },
+    }, { verify: false, json: false, binary: true });
+    assert.equal(get.status, 200);
+    const etag = get.headers.get('etag');
+    assert.equal(etag, `"${createHash('sha256').update(Buffer.from(get.body as ArrayBuffer)).digest('hex')}"`);
+    assert.match(String(get.headers.get('access-control-expose-headers')).toLowerCase(), /etag/);
+    const head = await flight.fetch('/api/iconset/default/sprite.png', {
+        method: 'HEAD',
+        auth: { bearer: flight.token.admin },
+    }, { verify: false, json: false });
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get('etag'), etag);
+    // The same hash answers a conditional request without the 2 MB
+    const again = await flight.fetch('/api/iconset/default/sprite.png', {
+        method: 'GET',
+        headers: { 'If-None-Match': String(etag) },
+        auth: { bearer: flight.token.admin },
+    }, { verify: false, json: false });
+    assert.equal(again.status, 304);
+});
 flight.landing();

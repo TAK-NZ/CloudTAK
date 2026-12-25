@@ -507,6 +507,19 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
   config timeout, the status check) is now tried up to 12 times with a pause that doubles from 2 s to 30 s (about 8 minutes
   in all) and the loading screen says "The connection is slow - trying again…". Any other failure keeps its 3 attempts and
   "Load failed - retrying…". A storage stall on native still reloads once as before. Tests: `utils/boot-retry.spec.ts`.
+- **The default sprite sheet inside the native apps** (`api/scripts/default-sprite-bundle.ts`, `app/public/sprite/`,
+  `app/src/utils/bundled-sprite.ts`, `app/src/base/sprite.ts`; TAK-NZ/CloudTAK#350, #391). The start of an empty app waits for
+  the 2 MB default sheet: it is the last thing it waits for once the sheets of other hosts are out of the way (83 s at 250/100
+  kbps, 347 s at 80/30). The `default` sheet is not instance data: the API builds it from `api/icons/generator.png` with the lossless
+  re-compression (`sprite-optimize.ts`), so it is the same bytes for every instance of the same version. `npm run sprite:bundle` in
+  `api/` writes it to `app/public/sprite/default.png` with a manifest (sha256 and size of the PNG, sha256 of the two sources); the JSON
+  is not bundled, the app always asks for it (20 KB compressed). The API sends the PNG with a strong ETag, the sha256 of the bytes,
+  and lists `ETag` in the CORS `exposedHeaders` (without it the apps cannot read it, they load from https://localhost). In the native
+  app `Sprite.refresh('default')` sends a HEAD for the PNG, and uses its bundled copy only when the server's ETag is the manifest's hash
+  and the copy hashes to it; any other answer (another version or sheet, a weak or missing ETag, a refused HEAD, a damaged copy, the web
+  app) downloads the sheet as before. `app/src/test/default-sprite-bundle.spec.ts` fails when `generator.png` or `generator.json` change
+  without `npm run sprite:bundle` having been run again. A user-made iconset is never bundled. Tests: `bundled-sprite.spec.ts`,
+  `base/sprite.spec.ts`, `api/test/sprite-default.srv.test.ts`.
 ### Data saver (low-data mode): position reports and the status chip
 `app/src/utils/low-data.ts`, `app/src/stores/device/network.ts`, `app/src/workers/atlas.ts` (`setLowData`),
 `app/src/workers/atlas-profile.ts`, `app/src/stores/map.ts`, `app/src/plugins/settings/MenuSettingsDataUse.vue`,
