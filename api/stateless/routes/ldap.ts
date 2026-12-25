@@ -23,6 +23,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(Channel),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             let profile = await Auth.as_profile(config, req);
@@ -85,6 +86,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             integrationId: Type.Optional(Type.Integer()),
             auth: ConnectionAuth,
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             let profile = await Auth.as_profile(config, req);
@@ -204,6 +206,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             integrationId: Type.Optional(Type.Integer()),
             auth: ConnectionAuth,
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             let profile = await Auth.as_profile(config, req);

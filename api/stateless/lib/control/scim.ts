@@ -416,7 +416,7 @@ export default class ScimControl {
         }
 
         if (input.active === false) {
-            await this.revokeSessions(profile.username);
+            await this.userControl.revokeAccess(profile.username);
         }
 
         return profile;
@@ -943,9 +943,5 @@ export default class ScimControl {
         }
 
         return input;
-    }
-
-    async revokeSessions(username: string): Promise<void> {
-        await this.userControl.revokeSessions(username);
     }
 }
