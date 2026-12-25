@@ -386,6 +386,51 @@ test('GET: api/video/active - SRT feed resolves to hosted lease', async () => {
     }
 });
 
+test('GET: api/video/active - lease source is not returned', async () => {
+    if (!flight.config) throw new Error('Flight config not initialized');
+
+    await flight.config.models.VideoLease.commit(leaseId, {
+        proxy: 'rtsp://camuser:campass@10.1.2.3:554/live',
+    });
+
+    const mediaClient = agent.get('http://media-server:9997');
+
+    mediaClient.intercept({
+        path: `/path/${leasePath}`,
+        method: 'GET',
+    }).reply(200, {
+        name: leasePath,
+        confName: leasePath,
+        source: null,
+        ready: true,
+        readyTime: null,
+        tracks: [],
+        bytesReceived: 0,
+        bytesSent: 0,
+        readers: [],
+    });
+
+    try {
+        const url = `srt://media-server:8890/%3Fstreamid=read:${leasePath}`;
+        const res = await flight.fetch(`/api/video/active?url=${encodeURIComponent(url)}`, {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.user,
+            },
+        }, true);
+
+        assert.equal(res.status, 200, 'Status 200');
+        assert.equal(res.body.metadata.source_hls, false);
+        assert.equal(res.body.metadata.proxy, undefined);
+        assert.ok(!JSON.stringify(res.body).includes('campass'), 'Source credentials not returned');
+        assert.ok(!JSON.stringify(res.body).includes('10.1.2.3'), 'Source address not returned');
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        await flight.config.models.VideoLease.commit(leaseId, { proxy: null });
+    }
+});
+
 test('DELETE: api/video/lease/:lease - lease saved as a Profile Video', async () => {
     if (!flight.config) throw new Error('Flight config not initialized');
 
@@ -600,6 +645,9 @@ test('Video Lease publish credentials are withheld from receive-only channel mem
             body: { name: 'Secure Shared', duration: 3600, secure: true, share: true, channel: 'SAR' },
         }, true);
         assert.ok(shared.body.stream_pass);
+        assert.match(shared.body.stream_pass, /^[0-9a-f]{24}$/);
+        assert.match(shared.body.read_pass, /^[0-9a-f]{24}$/);
+        assert.notEqual(shared.body.stream_pass, shared.body.read_pass);
 
         const read = await flight.fetch(`/api/video/lease/${shared.body.id}`, {
             method: 'GET',
