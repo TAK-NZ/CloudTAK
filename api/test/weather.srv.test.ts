@@ -1135,7 +1135,8 @@ test('19. the access log never contains the session token', async () => {
         assert.ok(!line.includes('garbage-session-value'), 'token value in access log');
         assert.ok(!line.includes(KEY), 'api key in access log');
     }
-    assert.ok(tiles.some(l => l.includes('token=***')));
+    // The platform access log (common/log.ts redactURL) writes the marker
+    assert.ok(tiles.some(l => l.includes('token=[REDACTED]')));
 });
 
 const LAYER_NAMES = ['precip', 'precip-global', 'clouds', 'radars'];
