@@ -11,7 +11,7 @@ import ServerManager from '../base/server.ts';
 import router from '../router.ts';
 import { isBundledPlatform, isNativePlatform, openExternalUrl } from '../utils/capacitor.ts';
 import { publishPlatform, syncStatusBarHeight, watchStatusBarHeight, watchKeyboardHeight } from '../utils/system-insets.ts';
-import { GeolocationPermission } from './device.ts';
+import { GeolocationPermission, useDeviceStore } from './device.ts';
 import { server, setSessionRefresher } from '../std.ts';
 import type { Login_CreateRes } from '../types.ts';
 
@@ -54,9 +54,10 @@ let stopKeyboardWatch: (() => void) | undefined;
 // register watchers that nothing would ever remove
 let nativeInsetsGeneration = 0;
 
+// TAK.NZ: not 'login::logo', a 130 KB image the boot must not wait for or ask for several times (see base/config.ts). The
+// map store fetches it once the map is up, and the login page asks for it with the rest of its keys
 const BRANDING_CONFIG_KEYS = [
     'login::name',
-    'login::logo',
     'login::brand::enabled',
     'login::brand::logo',
     'login::background::enabled',
@@ -543,7 +544,7 @@ export const useAppStore = defineStore('cloudtak-app', {
             });
 
             void Config.list([...BRANDING_CONFIG_KEYS])
-                .then(() => Config.sync())
+                .then(() => Config.sync({ skipLarge: useDeviceStore().network.isLowData }))
                 .catch((err) => {
                     console.warn('Failed to load login branding', err);
                 });

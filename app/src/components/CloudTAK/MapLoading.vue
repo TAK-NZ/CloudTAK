@@ -104,7 +104,7 @@ onMounted(async () => {
     });
 
     try {
-        const config = await Config.list(['login::logo']);
+        const config = await Config.peek(['login::logo']);
 
         if (config['login::logo']) {
             logo.value = config['login::logo'];

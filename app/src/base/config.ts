@@ -11,8 +11,17 @@ export type FullConfig = paths['/api/config']['get']['responses']['200']['conten
 // cache read falls through to the network; a stalled cache write is dropped.
 const CACHE_TIMEOUT_MS = 2000;
 const FETCH_TIMEOUT_MS = 10000;
+/**
+ * TAK.NZ: values that are images. `login::logo` is a base64 PNG of about 176 KB, 130 KB on the wire (base64 of a PNG does
+ * not compress), so at 80 kbps it takes 13 s alone and the 10 s limit of a normal config request could never be met: the
+ * boot of an empty app on that link failed three times and gave up (TAK-NZ/CloudTAK#391). They are asked for on their own,
+ * with a limit that fits, and never as part of a request the boot waits for.
+ */
+export const LARGE_CONFIG_KEYS: readonly string[] = ['login::logo', 'oidc::logo'];
+const LARGE_FETCH_TIMEOUT_MS = 120000;
 
 const SYNC_CACHE_KEY = 'config';
+const inflight = new Map<string, Promise<Partial<FullConfig>>>();
 const SYNC_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export default class Config<K extends keyof FullConfig = keyof FullConfig> {
@@ -117,7 +126,7 @@ export default class Config<K extends keyof FullConfig = keyof FullConfig> {
      * 24 hours old. Failures are swallowed so a stale cache never surfaces
      * an error - the timestamp is not advanced, so the next full sync retries.
      */
-    static async sync(): Promise<void> {
+    static async sync(opts: { skipLarge?: boolean } = {}): Promise<void> {
         try {
             const last = await withTimeout(db.cache.get(SYNC_CACHE_KEY), CACHE_TIMEOUT_MS, 'Config sync cache read');
             if (last && Date.now() - last.updated < SYNC_MAX_AGE_MS) return;
@@ -126,7 +135,9 @@ export default class Config<K extends keyof FullConfig = keyof FullConfig> {
             // like `token` that share the table
             const keys = (await withTimeout(db.config.toCollection().primaryKeys(), CACHE_TIMEOUT_MS, 'Config sync key read'))
                 .map((key) => String(key))
-                .filter((key) => key.includes('::')) as (keyof FullConfig)[];
+                .filter((key) => key.includes('::'))
+                // TAK.NZ: with data saver on the images are not fetched again every day
+                .filter((key) => !(opts.skipLarge && LARGE_CONFIG_KEYS.includes(key))) as (keyof FullConfig)[];
 
             await this.refresh(keys);
 
@@ -139,12 +150,49 @@ export default class Config<K extends keyof FullConfig = keyof FullConfig> {
         }
     }
 
+    /**
+     * Ask the server for the keys and cache what comes back. A key that is already being fetched is not asked for again:
+     * the boot has several places that want the same keys at the same moment, and on a slow link each extra request is
+     * a download that holds up the others. Images go in their own request (see LARGE_CONFIG_KEYS)
+     */
     static async refresh(keys: (keyof FullConfig)[]): Promise<Partial<FullConfig>> {
         if (keys.length === 0) return {};
-
+        const small = keys.filter((key) => !LARGE_CONFIG_KEYS.includes(String(key)));
+        const large = keys.filter((key) => LARGE_CONFIG_KEYS.includes(String(key)));
+        const waits: Array<{ request: Promise<Partial<FullConfig>>; large: boolean }> = [];
+        for (const [group, timeoutMs, isLarge] of [[small, FETCH_TIMEOUT_MS, false], [large, LARGE_FETCH_TIMEOUT_MS, true]] as const) {
+            const fresh = group.filter((key) => !inflight.has(String(key)));
+            if (fresh.length) {
+                const request = this.fetchKeys(fresh, timeoutMs).finally(() => {
+                    for (const key of fresh) inflight.delete(String(key));
+                });
+                // Nobody else may be waiting on it when the caller that started it has gone away
+                request.catch(() => undefined);
+                for (const key of fresh) inflight.set(String(key), request);
+            }
+            for (const key of group) {
+                const request = inflight.get(String(key));
+                if (request && !waits.some((w) => w.request === request)) waits.push({ request, large: isLarge });
+            }
+        }
+        const settled = await Promise.allSettled(waits.map((w) => w.request));
+        const result: Partial<FullConfig> = {};
+        settled.forEach((outcome, i) => {
+            if (outcome.status === 'rejected') {
+                // A logo that could not be fetched leaves the default one, it must not fail the keys the boot needs
+                if (!waits[i].large) throw outcome.reason;
+                console.warn('Config image request failed', outcome.reason);
+                return;
+            }
+            for (const key of keys) {
+                if (key in outcome.value) (result as Record<string, unknown>)[key] = outcome.value[key];
+            }
+        });
+        return result;
+    }
+    private static async fetchKeys(keys: (keyof FullConfig)[], timeoutMs: number): Promise<Partial<FullConfig>> {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
         let res;
         try {
             res = await server.GET('/api/config', {
@@ -155,16 +203,12 @@ export default class Config<K extends keyof FullConfig = keyof FullConfig> {
             if (controller.signal.aborted) {
                 throw new Error('Configuration request timed out', { cause: err });
             }
-
             throw err;
         } finally {
             clearTimeout(timer);
         }
-
         if (res.error) throw new Error(res.error.message);
-
         const data = res.data as Partial<FullConfig>;
-
         const ops: DBConfig[] = [];
         for (const key of Object.keys(data)) {
             ops.push({
@@ -172,12 +216,22 @@ export default class Config<K extends keyof FullConfig = keyof FullConfig> {
                 value: data[key as keyof FullConfig]
             });
         }
-
         await this.persist(ops);
-
         return data;
     }
-
+    /** What is stored on this device, with no request. A key that is not stored is left out */
+    static async peek(keys: (keyof FullConfig)[]): Promise<Partial<FullConfig>> {
+        const result: Partial<FullConfig> = {};
+        try {
+            const rows = await withTimeout(db.config.bulkGet(keys as string[]), CACHE_TIMEOUT_MS, 'Config cache read');
+            rows.forEach((row) => {
+                if (row) (result as Record<string, unknown>)[row.key] = row.value;
+            });
+        } catch (err) {
+            console.warn('Config cache read failed', err);
+        }
+        return result;
+    }
     // Best-effort cache write — must not hang or fail the request that
     // produced the values.
     private static async persist(ops: DBConfig[]): Promise<void> {
