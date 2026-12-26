@@ -2618,6 +2618,11 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   decides what the map shows. With no map tab the video plays on and a bar says to open the map. The wall has no
   Align markers. On a sync keep `VideoWall/Tile.vue`, `answerVideoWall()` in `CloudTAK/Map.vue`, the `find`
   argument of `useVideoMarkers()` and the `images` prop of `VideoMarkers.vue`.
+- **The camera's icon on the map** is the one of the stream's source type, as in the video window header, rather than
+  upstream's plain blue dot. `lib/video-source-badge.ts` draws it from the outlines of `VideoLeaseSourceType.vue`,
+  and `lib/video-map.ts` takes the source type as a fourth argument. On a sync with the video-on-map work
+  (dfpc-coe/CloudTAK#2221) keep the `sensor` symbol layer in place of the circle, and the argument passed from
+  `FloatingVideo.vue`.
 
 ---
 
