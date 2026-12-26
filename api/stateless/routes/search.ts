@@ -9,7 +9,7 @@ import { RouteManager } from '../lib/interface-route.js';
 import { SearchManagerConfig, FetchReverse, FetchSuggest, FetchForward } from '../lib/search/types.js';
 import { Feature } from '@tak-ps/node-cot';
 import type ConfigStateless from '../config.js';
-import { getElevation } from '../lib/terrain.js';
+import { getElevation, getElevationProfile } from '../lib/terrain.js';
 import { timezoneAt, sunTimesAt } from '../lib/sun.js';
 import { getTides, TideResponse } from '../lib/tides.js';
 import { isInland, INLAND_KM } from '../lib/coast.js';
@@ -256,6 +256,41 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 : null;
 
             res.json({ elevation });
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
+    const Position = Type.Tuple([
+        Type.Number({ minimum: -180, maximum: 180 }),
+        Type.Number({ minimum: -90, maximum: 90 }),
+    ]);
+
+    await schema.post('/search/terrain/profile', {
+        name: 'Terrain Profile',
+        group: 'Search',
+        description: 'Get the terrain elevation in meters along a straight line',
+        body: Type.Object({
+            from: Position,
+            to: Position,
+            samples: Type.Integer({ minimum: 2, maximum: 1200 }),
+        }),
+        res: Type.Object({
+            profile: Type.Union([
+                Type.Null(),
+                Type.Array(Type.Object({
+                    distance: Type.Number({ description: 'Meters from the start of the line' }),
+                    elevation: Type.Union([Type.Null(), Type.Number()]),
+                })),
+            ], { description: 'Null where there is no terrain to read' }),
+        }),
+        security: Auth.security(),
+    }, async (req, res) => {
+        try {
+            const user = await Auth.as_user(config, req);
+            const { from, to, samples } = req.body;
+
+            res.json({ profile: await getElevationProfile(config, user.token, from, to, samples) });
         } catch (err) {
             Err.respond(err, res);
         }

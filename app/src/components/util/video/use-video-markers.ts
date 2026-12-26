@@ -5,6 +5,8 @@
 import { ref, shallowRef, computed, onUnmounted } from 'vue';
 import { camera, drag, correctFootprint, pictureWidth, NO_CORRECTION, type Correction, type PicturePoint } from './camera.ts';
 import type { Footprint, LngLat, Telemetry } from './klv.ts';
+import Grounding, { type GroundStatus, type ProfileSample } from './ground.ts';
+import { server } from '../../../std.ts';
 import { SEARCH_REACH, type SightedPoint, type ViewedPoint } from './marker-layout.ts';
 import { useMapStore } from '../../../stores/map.ts';
 import OverlayManager from '../../../base/overlay.ts';
@@ -22,6 +24,13 @@ function isHidden(point: SightedPoint, source: string): boolean {
     if (FeatureVisibility.isFeatureHidden(point.id)) return true;
     const parts = point.path.split('/').filter(Boolean);
     return parts.some((_, i) => FeatureVisibility.isPathHidden(source, `/${parts.slice(0, i + 1).join('/')}/`));
+}
+
+/** Terrain elevations along a line, from the server's terrain basemap */
+async function terrainProfile(from: LngLat, to: LngLat, samples: number): Promise<ProfileSample[] | null> {
+    const { data, error } = await server.POST('/api/search/terrain/profile', { body: { from, to, samples } });
+    if (error) throw new Error(error.message);
+    return data.profile;
 }
 
 export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
@@ -52,6 +61,20 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     /** What the correction was when aligning started */
     const before = shallowRef<Correction>(NO_CORRECTION);
 
+    /** How checking the frame centre against the terrain went */
+    const ground = ref<GroundStatus>('ok');
+    /** The markers went because the telemetry did */
+    const lost = ref(false);
+
+    /** The telemetry behind `live`, before the terrain had its say */
+    let sent: Telemetry | undefined;
+    const grounding = new Grounding(terrainProfile, () => {
+        ground.value = grounding.status;
+        if (!sent) return;
+        live.value = grounding.apply(sent);
+        void refresh();
+    });
+
     let stale: ReturnType<typeof setTimeout> | undefined;
     let refresher: ReturnType<typeof setInterval> | undefined;
     let pending = new Set<ReturnType<typeof setTimeout>>();
@@ -67,7 +90,8 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     function place(by: Correction): ViewedPoint[] {
         const telemetry = held.value ?? live.value;
         const project = telemetry && camera(telemetry, aspectRatio.value, by);
-        if (!project) return [];
+        // A line of sight which meets no ground says nothing about where anything on it is
+        if (!project || ground.value === 'level') return [];
         return sighted.value.flatMap(({ id, callsign, point }) => {
             const at = project(point);
             return at ? [{ id, callsign, ...at }] : [];
@@ -125,7 +149,11 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     }
 
     function apply(next: Telemetry): void {
-        live.value = next;
+        sent = next;
+        // Only a viewer who is using the positions is worth asking the terrain for
+        live.value = shown.value ? grounding.apply(next) : next;
+        ground.value = shown.value ? grounding.status : 'ok';
+        lost.value = false;
         available.value = true;
         void refresh();
     }
@@ -152,11 +180,13 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     function setShown(value: boolean): void {
         if (!value) cancel();
         shown.value = value;
+        lost.value = false;
         clearInterval(refresher);
         sighted.value = [];
         if (!value) return;
         refresher = setInterval(() => void refresh(), REFRESH_MS);
         if (!measuring) measureDelay();
+        if (sent && live.value) apply(sent);
         void refresh();
     }
 
@@ -243,6 +273,11 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
         void refresh();
     }
 
+    /** The telemetry for drawing the video on the map, its centre on the terrain if it is being shown there */
+    function grounded(telemetry: Telemetry, onMap: boolean): Telemetry {
+        return shown.value || onMap ? grounding.apply(telemetry) : telemetry;
+    }
+
     /** A footprint moved by the viewer's alignment, so the video on the map moves with the markers */
     function corrected(footprint: Footprint, telemetry: Telemetry): Footprint {
         return correctFootprint(footprint, telemetry, correction.value, aspect());
@@ -253,6 +288,8 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
         clearTimeout(stale);
         for (const timer of pending) clearTimeout(timer);
         pending = new Set();
+        lost.value = shown.value && available.value;
+        sent = undefined;
         live.value = undefined;
         available.value = false;
     }
@@ -263,7 +300,7 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     });
 
     return {
-        available, shown, points, ghosts, aligning, alignedAt, now, picking, picked, pickProblem,
+        available, shown, points, ghosts, aligning, alignedAt, now, picking, picked, pickProblem, ground, lost, grounded,
         onTelemetry, setShown, clear, align, move, done, cancel, reset, corrected,
         pick, pickVideo, pickMap, endPick, lookingAt
     };

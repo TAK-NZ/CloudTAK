@@ -112,6 +112,42 @@ export function camera(telemetry: Telemetry, aspect = 16 / 9, correction = NO_CO
     };
 }
 
+/**
+ * The line of sight of a feed: where it points over the ground, how far below the
+ * camera it reaches the frame centre, and the ground height that implies
+ */
+export type Sight = {
+    sensor: LngLat;
+    centre: LngLat;
+    altitude?: number;
+    /** Metres of ground from the camera to the frame centre, and how far below the camera that is */
+    distance: number;
+    drop: number;
+};
+
+export function sight(telemetry: Telemetry): Sight | undefined {
+    const view = aim(telemetry, 16 / 9);
+    if (!view || !telemetry.centre) return;
+    return {
+        sensor: view.sensor,
+        centre: telemetry.centre,
+        altitude: telemetry.altitude,
+        distance: view.distance,
+        drop: view.drop
+    };
+}
+
+/** The position `east` and `north` metres from `origin` */
+export function step(origin: LngLat, east: number, north: number): LngLat {
+    const [perLon, perLat] = offset(origin, [origin[0] + 0.001, origin[1] + 0.001]).map((metres) => metres * 1000);
+    return [((origin[0] + east / perLon + 540) % 360) - 180, origin[1] + north / perLat];
+}
+
+/** East and north metres from the camera to the frame centre */
+export function toCentre(line: Sight): [number, number] {
+    return offset(line.sensor, line.centre);
+}
+
 /** How many metres of ground the picture spans from side to side at the frame centre */
 export function pictureWidth(telemetry: Telemetry): number | undefined {
     const view = aim(telemetry, 16 / 9);

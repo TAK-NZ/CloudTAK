@@ -188,7 +188,8 @@
                     </template>
                 </VideoPlayer>
                 <VideoAlignBar
-                    v-if='markers.shown.value && (markers.aligning.value || markers.alignedAt.value !== undefined)'
+                    v-if='markers.shown.value && (markers.aligning.value || markers.alignedAt.value !== undefined || warning)'
+                    :warning='warning'
                     :aligning='markers.aligning.value'
                     :has-target='hasTarget'
                     :picking='markers.picking.value'
@@ -296,6 +297,13 @@ const markers = useVideoMarkers(() => player.value?.videoElement());
 /** A marker is in the picture, so there is something to line up */
 const hasTarget = computed(() => markers.points.value.some((p) => Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1));
 
+const warning = computed(() => {
+    if (markers.lost.value) return 'No telemetry. Markers hidden.';
+    if (markers.ground.value === 'level') return 'Camera too level to place markers.';
+    if (markers.ground.value === 'unchecked') return 'No terrain to check. Markers may be far off.';
+    return undefined;
+});
+
 /** On a phone the window covers the map, so it shrinks while the map is to be tapped */
 const peeking = computed(() => markers.picking.value === 'map' && appStore.isMobileDetected);
 
@@ -370,9 +378,10 @@ function onTelemetry(telemetry: Telemetry): void {
 
     const element = player.value?.videoElement();
     const aspect = element?.videoWidth ? element.videoWidth / element.videoHeight : undefined;
-    const found = footprint(telemetry, aspect);
+    const placed = markers.grounded(telemetry, onMap.value);
+    const found = footprint(placed, aspect);
     if (!found) return;
-    const next = markers.corrected(found, telemetry);
+    const next = markers.corrected(found, placed);
 
     // Stay under the markers
     map = current;

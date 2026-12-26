@@ -3,6 +3,8 @@ import { defineComponent } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 
 const inView = vi.hoisted(() => vi.fn());
+const terrain = vi.hoisted(() => vi.fn());
+vi.mock('../std.ts', () => ({ server: { POST: terrain } }));
 vi.mock('../stores/map.ts', () => ({ useMapStore: () => ({ worker: { db: { inView } } }) }));
 vi.mock('../base/overlay.ts', () => ({ default: { loaded: [{ id: -1, mode: 'internal', visible: true }] } }));
 vi.mock('../stores/modules/feature-visibility.ts', () => ({
@@ -48,6 +50,9 @@ async function showing() {
 beforeEach(() => {
     vi.useRealTimers();
     inView.mockReset();
+    terrain.mockReset();
+    // Level ground at sea level, which the telemetry agrees with
+    terrain.mockResolvedValue({ data: { profile: Array.from({ length: 100 }, (_, i) => ({ distance: i * 25, elevation: 0 })) } });
     inView.mockResolvedValue([
         { id: 'post', callsign: 'Post', path: '/', point: [174, -41] },
         { id: 'hidden', callsign: 'Hidden', path: '/', point: [174, -41] },
@@ -203,6 +208,67 @@ describe('useVideoMarkers', () => {
 
         expect(markers.picking.value).toBeUndefined();
         expect(markers.picked.value).toBeUndefined();
+        wrapper.unmount();
+    });
+
+    it('asks for no terrain until the markers are wanted', async () => {
+        const { markers, wrapper } = start();
+
+        markers.onTelemetry(TELEMETRY);
+        await flushPromises();
+        expect(terrain).not.toHaveBeenCalled();
+        expect(markers.grounded(TELEMETRY, false)).toBe(TELEMETRY);
+
+        markers.setShown(true);
+        await flushPromises();
+
+        expect(terrain).toHaveBeenCalledWith('/api/search/terrain/profile', expect.objectContaining({
+            body: expect.objectContaining({ from: TELEMETRY.sensor })
+        }));
+        wrapper.unmount();
+    });
+
+    it('places markers from the terrain where the telemetry has the ground height wrong', async () => {
+        terrain.mockResolvedValue({ data: { profile: Array.from({ length: 200 }, (_, i) => ({ distance: i * 25, elevation: 200 })) } });
+        const { markers, wrapper } = await showing();
+
+        // The post is on the frame centre as sent. With the camera really looking short of it, it is higher up
+        expect(markers.ground.value).toBe('ok');
+        expect(markers.points.value[0].y).toBeLessThan(-0.5);
+        wrapper.unmount();
+    });
+
+    it('says when there is no terrain to check against', async () => {
+        terrain.mockResolvedValue({ data: { profile: null } });
+        const { markers, wrapper } = await showing();
+
+        expect(markers.ground.value).toBe('unchecked');
+        expect(markers.points.value).toHaveLength(1);
+        wrapper.unmount();
+    });
+
+    it('places nothing when the camera meets no ground', async () => {
+        terrain.mockResolvedValue({ data: { profile: [{ distance: 0, elevation: -9000 }, { distance: 100, elevation: -9000 }] } });
+        const { markers, wrapper } = await showing();
+
+        expect(markers.ground.value).toBe('level');
+        expect(markers.points.value).toEqual([]);
+        wrapper.unmount();
+    });
+
+    it('says the markers went because the telemetry did', async () => {
+        vi.useFakeTimers();
+        const { markers, wrapper } = start();
+        markers.onTelemetry(TELEMETRY);
+        markers.setShown(true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(markers.lost.value).toBe(false);
+
+        await vi.advanceTimersByTimeAsync(11000);
+        expect(markers.lost.value).toBe(true);
+
+        markers.onTelemetry(TELEMETRY);
+        expect(markers.lost.value).toBe(false);
         wrapper.unmount();
     });
 });

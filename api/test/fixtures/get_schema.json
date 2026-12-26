@@ -2369,6 +2369,11 @@
         "query": true,
         "res": true
     },
+    "POST /search/terrain/profile": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
     "GET /search/reverse/:longitude/:latitude/tides": {
         "body": false,
         "query": true,

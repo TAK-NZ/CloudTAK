@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type ConfigStateless from '../stateless/config.js';
 import { Basemap_Type } from '../common/enums.js';
-import { getElevation } from '../stateless/lib/terrain.js';
+import { getElevation, getElevationProfile } from '../stateless/lib/terrain.js';
 
 type Seen = { url?: string; authorization?: string; body?: {
     geometry: { type: string; coordinates: Array<Array<number>> };
@@ -142,4 +142,46 @@ test('getElevation: null when the tile server cannot be reached', async () => {
 
     const config = configFor(url, { setting: 7, basemap: { id: 7, type: Basemap_Type.TERRAIN } });
     assert.equal(await getElevation(config, 't', 1, 1), null);
+});
+
+const line = [[174.76, -36.85], [174.86, -36.85]] as const;
+const terrain = { setting: 7, basemap: { id: 7, type: Basemap_Type.TERRAIN, maxzoom: 14 } };
+
+test('getElevationProfile: asks for samples along the line and answers in meters', async () => {
+    const server = await tileServer(() => ({ status: 200, body: { samples: [
+        { distance: 0, coordinate: line[0], elevation: 10 },
+        { distance: 1.5, coordinate: line[1], elevation: null },
+    ] } }));
+    try {
+        const profile = await getElevationProfile(configFor(server.url, terrain), 'user-token', [...line[0]], [...line[1]], 50);
+        assert.deepEqual(profile, [{ distance: 0, elevation: 10 }, { distance: 1500, elevation: null }]);
+        assert.equal(server.seen.url, '/tiles/basemap/7/elevation');
+        assert.equal(server.seen.authorization, 'Bearer user-token');
+        assert.deepEqual(server.seen.body?.geometry.coordinates, line);
+        assert.equal(server.seen.body?.samples, 50);
+        assert.equal(server.seen.body?.zoom, 12, 'a long line stays within a few tiles');
+    } finally {
+        server.close();
+    }
+});
+
+test('getElevationProfile: null without a terrain basemap, across the antimeridian, or with nothing to read', async () => {
+    const server = await tileServer(() => ({ status: 200, body: { samples: [{ distance: 0, coordinate: line[0], elevation: null }] } }));
+    try {
+        const [from, to] = [[...line[0]] as [number, number], [...line[1]] as [number, number]];
+        assert.equal(await getElevationProfile(configFor(server.url, { setting: null }), 't', from, to, 50), null);
+        assert.equal(await getElevationProfile(configFor(server.url, terrain), 't', [179.9, -44], [-179.9, -44], 50), null);
+        assert.equal(await getElevationProfile(configFor(server.url, terrain), 't', from, to, 50), null);
+    } finally {
+        server.close();
+    }
+});
+
+test('getElevationProfile: null when the tile server fails', async () => {
+    const server = await tileServer(() => ({ status: 502, body: {} }));
+    try {
+        assert.equal(await getElevationProfile(configFor(server.url, terrain), 't', [...line[0]], [...line[1]], 50), null);
+    } finally {
+        server.close();
+    }
 });

@@ -1,8 +1,13 @@
 <template>
     <div class='video-align-bar d-flex flex-wrap align-items-center justify-content-between gap-2 px-2 py-2 border-top'>
         <div class='d-flex align-items-center gap-2'>
+            <IconAlertTriangle
+                v-if='!aligning && warning'
+                :size='18'
+                class='text-yellow flex-shrink-0'
+            />
             <IconTarget
-                v-if='!aligning'
+                v-else-if='!aligning'
                 :size='18'
             />
             <span
@@ -19,7 +24,7 @@
                 Cancel
             </TablerButton>
             <TablerButton
-                v-if='!picking'
+                v-if='!picking && (aligning || alignedAt !== undefined)'
                 class='btn-sm'
                 @click='emit("reset")'
             >
@@ -53,7 +58,7 @@
 /** The instruction and buttons of aligning markers, kept off the picture */
 import { computed } from 'vue';
 import { TablerButton } from '@tak-ps/vue-tabler';
-import { IconTarget } from '@tabler/icons-vue';
+import { IconTarget, IconAlertTriangle } from '@tabler/icons-vue';
 
 const props = defineProps<{
     aligning: boolean;
@@ -63,6 +68,8 @@ const props = defineProps<{
     hasTarget: boolean;
     alignedAt?: number;
     now: number;
+    /** Why the markers are missing or may be wrong */
+    warning?: string;
 }>();
 
 const emit = defineEmits<{
@@ -81,6 +88,7 @@ const text = computed(() => {
     if (props.aligning) {
         return props.hasTarget ? 'Drag until a marker sits on its object' : 'No marker in the picture to line up';
     }
+    if (props.warning) return props.warning;
     const minutes = Math.floor((props.now - (props.alignedAt ?? props.now)) / 60000);
     return minutes < 1 ? 'Aligned just now' : `Aligned ${minutes} min ago`;
 });
