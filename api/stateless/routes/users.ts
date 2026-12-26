@@ -3,6 +3,7 @@ import { getTableColumns } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth, { isSystemAdminIdpManaged } from '../../common/auth.js';
+import { revokeWebSockets } from '../lib/user/session.js';
 import { StandardResponse, ProfileResponse, ProfileListResponse, CertificateResponse } from '../../common/types.js';
 import type ConfigStateless from '../config.js';
 import { TAKRole, TAKGroup } from '@tak-ps/node-tak/lib/api/types';
@@ -158,6 +159,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (Object.keys(profile_body).length) {
                 await config.models.Profile.commit(username, profile_body);
+            }
+
+            if (profile_body.system_admin === false) {
+                await revokeWebSockets(config, { elevated: [username] });
             }
 
             if (Object.keys(profile_config).length) {

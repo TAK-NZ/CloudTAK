@@ -25489,7 +25489,7 @@ export interface paths {
                     /** @description Order in which results are returned based on the "sort" query param */
                     order: "asc" | "desc";
                     /** @description No Description */
-                    sort: "id" | "created" | "updated" | "occurred" | "entity" | "type" | "username" | "layer" | "author" | "body" | "metadata" | "external_id" | "enableRLS";
+                    sort: "id" | "created" | "updated" | "occurred" | "entity" | "type" | "username" | "connection" | "layer" | "author" | "body" | "metadata" | "external_id" | "enableRLS";
                     /** @description Filter results by a human readable name field */
                     filter: string;
                     /** @description Only return entries of the given type */

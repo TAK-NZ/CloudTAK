@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { CoTParser } from '@tak-ps/node-cot';
 import { TAKGroup, TAKRole } from '@tak-ps/node-tak/lib/api/types';
-import { selfLocationFeature, selfStaleMs, SELF_COT_TYPE } from '../stateless/lib/profile-location.js';
+import { resolveSelfLocation, selfLocationFeature, selfStaleMs, SELF_COT_TYPE } from '../stateless/lib/profile-location.js';
 
 const body = { longitude: -105.1, latitude: 39.9, altitude: 1600, accuracy: 4.2, speed: 1.5, bearing: 90, time: null };
 
@@ -54,4 +54,24 @@ test('Profile Location: stale time from the reporting interval', () => {
     assert.equal(selfStaleMs('-5'), 60_000);
     // A hostile or mistaken value is capped at ten minutes of interval
     assert.equal(selfStaleMs('999999999'), 1_800_000);
+});
+
+test('Profile Location: a manual location replaces a submitted device fix', async () => {
+    const location = resolveSelfLocation({ tak_loc: { type: 'Point', coordinates: [-108.5, 39.06] } }, body);
+
+    assert.equal(location.source, 'manual');
+    assert.deepEqual(location.body, { longitude: -108.5, latitude: 39.06, time: null });
+
+    const cot = await CoTParser.from_geojson(selfLocationFeature('test@example.com', {}, location.body));
+    assert.equal(cot.raw.event.point._attributes.lon, -108.5);
+    assert.equal(cot.raw.event.point._attributes.lat, 39.06);
+    assert.equal(cot.raw.event.point._attributes.hae, 0);
+    assert.equal(cot.raw.event.detail?.track, undefined);
+    assert.doesNotMatch(JSON.stringify(cot.raw), /105\.1|39\.9/);
+});
+
+test('Profile Location: without a manual location the device fix is used', () => {
+    assert.deepEqual(resolveSelfLocation({ tak_loc: null }, body), { body, source: 'gps' });
+    assert.deepEqual(resolveSelfLocation({}, body), { body, source: 'gps' });
+    assert.equal(resolveSelfLocation({}, { longitude: 0, latitude: 0 }).source, 'none');
 });

@@ -6,7 +6,7 @@ import { CoTParser } from '@tak-ps/node-cot';
 import type { Static } from '@sinclair/typebox';
 import { StandardResponse } from '../../common/types.js';
 import ProfileControl from '../lib/control/profile.js';
-import { ProfileLocationBody, selfLocationFeature, LOCATION_INTERVAL_HEADER } from '../lib/profile-location.js';
+import { ProfileLocationBody, resolveSelfLocation, selfLocationFeature, LOCATION_INTERVAL_HEADER } from '../lib/profile-location.js';
 import type { Request, Response } from 'express';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
@@ -21,7 +21,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const profile = await profileControl.augmented_from(user, user.email);
 
-            const cot = await CoTParser.from_geojson(selfLocationFeature(user.email, profile, req.body, req.get(LOCATION_INTERVAL_HEADER)));
+            const location = resolveSelfLocation(profile, req.body);
+
+            const cot = await CoTParser.from_geojson(selfLocationFeature(user.email, profile, location.body, req.get(LOCATION_INTERVAL_HEADER)));
 
             await config.hub.submitCots({
                 connection: user.email,
@@ -31,8 +33,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 // This route is the native location plugin's, so a real position is a GPS fix
                 selfLocation: {
                     session: user.session,
-                    source: req.body.longitude === 0 && req.body.latitude === 0 ? 'none' : 'gps',
-                    accuracy: req.body.accuracy,
+                    source: location.source,
+                    accuracy: location.body.accuracy,
                 },
             });
 

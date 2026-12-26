@@ -61,14 +61,23 @@
                 class='attachment-thumb cloudtak-hover position-relative rounded overflow-hidden flex-shrink-0'
                 :title='file.name'
             >
+                <!-- TAK.NZ: a photo that is not sent yet is shown from this device. AuthImage only requests from the server -->
                 <img
-                    v-if='isImage(file)'
+                    v-if='isImage(file) && previews.has(file.hash)'
                     class='w-100 h-100 cursor-pointer'
                     style='object-fit: cover;'
-                    :src='previews.get(file.hash) ?? downloadAssetUrl(file)'
+                    :src='previews.get(file.hash)'
                     :alt='file.name'
                     @click='attachmentPane(file)'
                 >
+                <AuthImage
+                    v-else-if='isImage(file)'
+                    class='w-100 h-100 cursor-pointer'
+                    style='object-fit: cover;'
+                    :src='downloadAssetUrl(file)'
+                    :alt='file.name'
+                    @click='attachmentPane(file)'
+                />
                 <div
                     v-else
                     class='w-100 h-100 d-flex align-items-center justify-content-center cursor-pointer'
@@ -130,7 +139,6 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue';
-import { Preferences } from '@capacitor/preferences';
 import { server, std, stdurl } from '../../../std.ts';
 import { useFloatStore } from '../../../stores/float.ts';
 import Upload from '../../util/Upload.vue';
@@ -141,6 +149,7 @@ import { useMapStore } from '../../../stores/map.ts';
 import { useUploads } from '../../../utils/use-uploads.ts';
 import { isPendingUpload } from '../../../utils/upload-queue.ts';
 import PropertySection from '../util/PropertySection.vue';
+import AuthImage from '../util/AuthImage.vue';
 import Subscription from '../../../base/subscription.ts';
 import type { Attachment } from '../../../types.ts';
 import {
@@ -189,7 +198,6 @@ const files = ref<Attachment[]>([]);
 const missing = computed(() => Math.max(0, props.modelValue.length - files.value.length));
 let recheck: ReturnType<typeof setTimeout> | undefined;
 const RECHECK_MS = 30_000;
-const token = ref<string | null>(null);
 
 watch(() => props.modelValue, async (newVal, oldVal) => {
     if (newVal.length === oldVal.length && newVal.every((h, i) => h === oldVal[i])) return;
@@ -210,7 +218,6 @@ watch(files, () => {
 });
 
 onMounted(async () => {
-    token.value = (await Preferences.get({ key: 'token' })).value;
     await refresh();
 });
 onUnmounted(() => {
@@ -331,9 +338,7 @@ function uploadURL(): URL {
 }
 
 function downloadAssetUrl(file: Attachment): string {
-    const url = stdurl(`/api/attachment/${file.hash}`);
-    if (token.value) url.searchParams.set('token', token.value);
-    return url.toString();
+    return stdurl(`/api/attachment/${file.hash}`).toString();
 }
 
 async function downloadAsset(file: Attachment): Promise<void> {

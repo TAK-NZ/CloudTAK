@@ -9,7 +9,7 @@ import type { Auth } from './auth.js';
 import getElevationProfile, { ElevationProfile } from './elevation.js';
 import { TileJSON, TileJSONActions } from './tilejson.js';
 import { EsriBase, EsriProxyLayer, isEsriLayerURL } from './esri.js';
-import { BasemapProtocol, TileOpts } from './basemap/protocol.js';
+import { BasemapProtocol, TileOpts, UpstreamGuard } from './basemap/protocol.js';
 import { fromProtocol } from './basemap/factory.js';
 import TileCache from './cache.js';
 import { canReadScoped } from './access.js';
@@ -125,9 +125,28 @@ export default class Basemap {
         return this.config.id;
     }
 
+    /** The basemap URL on the configured PMTiles origin when its host is the PMTiles host, otherwise null */
+    hostedURL(): string | null {
+        const pmtiles = new URL(Basemap.pmtilesUrl());
+
+        let hostname: string;
+        try {
+            hostname = new URL(this.config.url).hostname;
+        } catch {
+            return null;
+        }
+
+        if (hostname !== pmtiles.hostname) return null;
+
+        const authority = this.config.url.match(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i);
+        if (!authority) return null;
+
+        return pmtiles.origin + this.config.url.slice(authority[0].length);
+    }
+
     /** True when tiles are served directly by the PMTiles host rather than proxied */
     get hosted(): boolean {
-        return this.config.url.includes(new URL(Basemap.pmtilesUrl()).hostname);
+        return this.hostedURL() !== null;
     }
 
     /**
@@ -159,11 +178,10 @@ export default class Basemap {
 
     /** Tile URL template pointing at this server, or at the PMTiles host for hosted basemaps */
     tileURL(token?: string): string {
-        const url = this.hosted
-            ? this.config.url
-            : `${Basemap.pmtilesUrl()}/tiles/basemap/${this.id}/tiles/{z}/{x}/{y}`;
+        const url = this.hostedURL()
+            ?? `${Basemap.pmtilesUrl()}/tiles/basemap/${this.id}/tiles/{z}/{x}/{y}`;
 
-        return token ? `${url}?token=${token}` : url;
+        return token ? `${url}${url.includes('?') ? '&' : '?'}token=${token}` : url;
     }
 
     /**
@@ -204,13 +222,13 @@ export default class Basemap {
 
             if (hosted) {
                 url.searchParams.set('token', opts.upstreamToken);
-            } else if (process.env.StackName !== 'test') {
+            } else if (UpstreamGuard.enabled) {
                 const { safe, reason } = await isSafeUrl(config.tilejson);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
 
             const tj = await fetch(url, {
-                safeUrl: process.env.StackName !== 'test',
+                safeUrl: UpstreamGuard.enabled,
                 safeUrlAllow: hosted ? [Basemap.pmtilesUrl()] : [],
             });
             if (!tj.ok) {
@@ -305,6 +323,7 @@ export default class Basemap {
         }
 
         const protocol = this.protocol();
+        const shared = BasemapProtocol.sharedOpts(opts);
         const identity = JSON.stringify([this.id, this.config.url, this.config.updated, encoding]);
 
         return new DemSource({
@@ -312,7 +331,7 @@ export default class Basemap {
             encoding,
             minzoom: this.config.minzoom ?? 0,
             maxzoom: this.config.maxzoom ?? 16,
-            fetch: async tile => (await protocol.buffer(tile.z, tile.x, tile.y, opts))?.data ?? null,
+            fetch: async tile => (await protocol.buffer(tile.z, tile.x, tile.y, shared))?.data ?? null,
         });
     }
 

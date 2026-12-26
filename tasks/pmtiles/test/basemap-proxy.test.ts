@@ -4,6 +4,7 @@ import { MockAgent, setGlobalDispatcher, getGlobalDispatcher } from 'undici';
 import type { Response } from 'express';
 import Err from '@openaddresses/batch-error';
 import ZXYBasemap from '../lib/basemap/zxy.js';
+import { UpstreamGuard } from '../lib/basemap/protocol.js';
 import Basemap from '../lib/basemap.js';
 import type { BasemapConfig } from '../lib/basemap.js';
 
@@ -64,6 +65,8 @@ function fakeRes() {
 }
 
 test('Basemap Proxy - setup', () => {
+    // The upstream is a mock, on a name that does not resolve
+    UpstreamGuard.enabled = false;
     agent = new MockAgent();
     agent.disableNetConnect();
     setGlobalDispatcher(agent);
