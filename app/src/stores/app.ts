@@ -8,6 +8,7 @@ import { withTimeout } from '../utils/async.ts';
 import { clearPluginFiles } from '../utils/plugin-store.ts';
 import { unloadPlugins } from '../plugin-loader.ts';
 import { clearOfflineTiles } from './modules/offline-tiles.ts';
+import { clearOfflinePacks } from './modules/offline-packs.ts';
 import Config from '../base/config.ts';
 import ServerManager from '../base/server.ts';
 import router from '../router.ts';
@@ -262,6 +263,11 @@ export const useAppStore = defineStore('cloudtak-app', {
 
             await clearOfflineTiles().catch((err) => {
                 console.warn('Offline map cleanup did not complete', err);
+            });
+
+            // TAK.NZ: basemap packs are stored apart from the overlay archives above
+            await clearOfflinePacks().catch((err) => {
+                console.warn('Offline pack cleanup did not complete', err);
             });
 
             await db.delete();

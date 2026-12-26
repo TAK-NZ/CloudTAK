@@ -886,6 +886,49 @@ describe('updating a pack', () => {
     });
 });
 
+describe('wiping the device', () => {
+    it('stops downloads and deletes every pack and every file in the packs folder', async () => {
+        const loaded = await load();
+        await loaded.store.installOfflinePack(BASEMAP, PACK, { wifiOnly: true });
+        const done = await rowOf(loaded);
+        put(done.file!, ARCHIVE.length);
+        emit('downloadCompleted', { id: done.download });
+        await vi.waitFor(async () => expect((await rowOf(loaded)).state).toBe('complete'));
+        await loaded.store.installOfflinePack(BASEMAP, OTHER, { wifiOnly: true });
+        const pending = (await loaded.db.offline_pack.toArray()).find((row) => row.state === 'pending')!;
+        put(pending.file!, 10);
+        // Left behind by an earlier try, and too new for the orphan clean-up to take
+        put('pack-t-gone.abc.pmtiles', 10, 0);
+        downloader.stop.mockClear();
+
+        await loaded.store.clearOfflinePacks();
+
+        expect(downloader.stop).toHaveBeenCalledWith({ id: pending.download });
+        expect(state.files.size).toBe(0);
+        expect(await loaded.db.offline_pack.count()).toBe(0);
+        expect(loaded.store.packDownloads.size).toBe(0);
+        expect(loaded.registry.packsOf(48)).toEqual([]);
+    });
+
+    it('does not bring back a pack that was being checked', async () => {
+        const loaded = await load();
+        await loaded.store.installOfflinePack(BASEMAP, PACK, { wifiOnly: true });
+        const row = await rowOf(loaded);
+        let release!: () => void;
+        state.hold = new Promise<void>((resolve) => { release = resolve; });
+        put(row.file!, ARCHIVE.length);
+        emit('downloadCompleted', { id: row.download });
+        await vi.waitFor(() => expect(loaded.store.packDownloads.get(ID)?.state).toBe('verifying'));
+
+        await loaded.store.clearOfflinePacks();
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 80));
+
+        expect(await loaded.db.offline_pack.count()).toBe(0);
+        expect(state.files.size).toBe(0);
+    });
+});
+
 describe('initOfflinePacks', () => {
     it('does nothing where packs are not supported', async () => {
         state.platform = 'web';

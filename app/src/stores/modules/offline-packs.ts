@@ -489,6 +489,21 @@ export async function removeOfflinePack(id: string): Promise<void> {
     await reloadPackRegistry();
 }
 
+/** Stop every download and delete every pack on the device, including files no pack refers to, for a sign-out */
+export async function clearOfflinePacks(): Promise<void> {
+    if (!supportsOfflinePacks()) return;
+    stopPolling();
+
+    for (const row of await db.offline_pack.toArray().catch(() => [])) {
+        await forget(row.id).catch((err) => console.warn('Failed to delete an offline pack', err));
+    }
+
+    for (const file of await listPackFiles()) await deletePackFile(file.name);
+
+    packDownloads.clear();
+    await reloadPackRegistry();
+}
+
 /** Delete the files in the packs folder that no pack refers to: attempts that were given up or lost track of */
 async function collectOrphans(rows: Array<DBOfflinePack>): Promise<void> {
     const kept = new Set(rows.map((row) => packFileName(row)));
