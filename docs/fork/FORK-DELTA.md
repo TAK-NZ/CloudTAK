@@ -2578,6 +2578,23 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
   map from `CoTView.vue` for a point. A line or an area still goes through `cot.flyTo()` and is fitted in the view.
 - The Zoom To of the Event, the device and the feature viewer (`MenuFeatView.vue`) are unchanged.
 
+## Markers in video (stage 1)
+
+Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map work (dfpc-coe/CloudTAK#2221).
+
+- **Show markers** in the video window draws the map's points over the picture, with their callsigns, and an arrow on
+  the edge for those just outside it. It needs WebRTC playback of a stream with MISB 0601 KLV.
+- `components/util/video/camera.ts` is the camera model: aimed at the frame centre, horizon level, ground level with
+  that centre. The camera's height comes from the slant range (tag 21, now parsed in `klv.ts`), because a sample feed
+  sends a frame centre elevation (tag 25) below sea level. There is no terrain correction and no alignment yet, so
+  markers can be off by about 10% of the picture width.
+- The database worker finds the points (`inView()` in `workers/atlas-database.ts`). Hidden markers and folders are
+  left out, as are aircraft drawn at their height, which are not on the ground the model assumes.
+- On a sync, keep `slantRange` and the exported `PLACEHOLDER_PLATFORMS` in `klv.ts`, the `overlay` slot and the
+  `video-player__stage` class in `VideoPlayer.vue`, and the button and slot content in `FloatingVideo.vue`.
+
+---
+
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit
