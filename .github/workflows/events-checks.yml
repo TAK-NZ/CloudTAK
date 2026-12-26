@@ -1,0 +1,44 @@
+name: Import worker checks
+
+# Runs on pull requests that change the import worker. CloudTAK Test lints and type checks it after a merge, but runs no tests.
+# The tests run inside the worker image, which has the GDAL, Tippecanoe and PMTiles versions it ships with. They run twice:
+# with the conversion tools as the worker's own user, and as the unprivileged users they run as when deployed (test:sandbox).
+# The runner is arm64, like the deployed service. The workflow will not run for draft pull requests.
+# It is not a required check yet. It can also be triggered manually.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches:
+      - main
+      - 'release/**'
+    paths:
+      - 'tasks/events/**'
+      - 'api/derived-types.d.ts'
+      - '.github/workflows/events-checks.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: events-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  events:
+    runs-on: ubuntu-24.04-arm
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Build the worker image
+        run: docker build -f tasks/events/Dockerfile -t cloudtak-events .
+
+      - name: Tests
+        run: docker run --rm cloudtak-events npm test
+
+      - name: Tests with unprivileged conversion tools
+        run: docker run --rm cloudtak-events npm run test:sandbox
