@@ -7,6 +7,8 @@ import { db, liveQuery } from '../database.ts';
 import { withTimeout } from '../utils/async.ts';
 import { clearPluginFiles } from '../utils/plugin-store.ts';
 import { unloadPlugins } from '../plugin-loader.ts';
+import { clearOfflineTiles } from './modules/offline-tiles.ts';
+import { clearOfflinePacks } from './modules/offline-packs.ts';
 import Config from '../base/config.ts';
 import ServerManager from '../base/server.ts';
 import router from '../router.ts';
@@ -259,6 +261,15 @@ export const useAppStore = defineStore('cloudtak-app', {
                 console.warn('Plugin cleanup did not complete', err);
             });
 
+            await clearOfflineTiles().catch((err) => {
+                console.warn('Offline map cleanup did not complete', err);
+            });
+
+            // TAK.NZ: basemap packs are stored apart from the overlay archives above
+            await clearOfflinePacks().catch((err) => {
+                console.warn('Offline pack cleanup did not complete', err);
+            });
+
             await db.delete();
             await db.open();
         },
@@ -468,7 +479,7 @@ export const useAppStore = defineStore('cloudtak-app', {
 
             // The Identity Provider session lives in the browser that signed in
             if (await this.getSSO()) {
-                if (isNativePlatform()) {
+                if (isBundledPlatform()) {
                     // TAK-NZ: the app returns to its own login page, flagged so that forced SSO does not sign
                     // straight back in
                     signedOutUrl = '/login?signed_out=1';
@@ -477,7 +488,7 @@ export const useAppStore = defineStore('cloudtak-app', {
                     } catch (err) {
                         console.warn('Failed to open the SSO logout page', err);
                     }
-                } else if (!isBundledPlatform()) {
+                } else {
                     signedOutUrl = '/api/logout';
                 }
             }

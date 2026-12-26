@@ -110,12 +110,12 @@
                             width: 200px;
                         '
                     >
-                        <img
+                        <AuthImage
                             class='cursor-pointer'
                             style='max-height: 180px; max-width: 100%; object-fit: contain;'
                             :src='downloadAssetUrl(content.hash, content.name)'
                             @click='openAttachment(content)'
-                        >
+                        />
                     </div>
 
                     <div
@@ -227,8 +227,7 @@
 
 <script setup lang='ts'>
 import Time from '../../components/util/Time.vue';
-import { ref, computed, onMounted, watch } from 'vue';
-import { Preferences } from '@capacitor/preferences';
+import { ref, computed, watch } from 'vue';
 import { from } from 'rxjs';
 import { liveQuery } from '../../database.ts';
 import { useObservable } from '@vueuse/rxjs';
@@ -265,6 +264,7 @@ import {
 
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
+import AuthImage from '../../components/CloudTAK/util/AuthImage.vue';
 
 const props = defineProps<{
     subscription: Subscription
@@ -335,21 +335,13 @@ const filteredContents = computed(() => {
 });
 
 const upload = ref(false);
-const token = ref<string | null>(null);
-const tokenLoaded = ref(false);
-
-onMounted(async () => {
-    token.value = (await Preferences.get({ key: 'token' })).value;
-    tokenLoaded.value = true;
-});
-
 /** Locations read from the photos' own EXIF data, by file hash */
 const exifLocations = ref<Map<string, PhotoLocation>>(new Map());
 
 // The photos have to be fetched to read them, so only look once the list is shown
-watch([filteredContents, features, tokenLoaded, mode], async () => {
+watch([filteredContents, features, mode], async () => {
     // Wait for the markers too so photos that already have one are not read
-    if (mode.value !== 'photos' || !tokenLoaded.value || features.value === undefined) return;
+    if (mode.value !== 'photos' || features.value === undefined) return;
 
     for (const content of filteredContents.value) {
         if (
@@ -397,7 +389,6 @@ async function importFile(name: string, hash: string) {
 
 function downloadAssetUrl(hash: string, name: string) {
     const url = stdurl(`/api/marti/api/files/${hash}`)
-    if (token.value) url.searchParams.set('token', token.value);
     url.searchParams.set('name', name);
     return url.toString();
 }

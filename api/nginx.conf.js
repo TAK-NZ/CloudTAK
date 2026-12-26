@@ -15,7 +15,9 @@ const csp = {
     'worker-src': [`'self'`, 'blob:'],
     'style-src-elem': [`'self'`, `'unsafe-inline'`],
     'style-src-attr': [`'unsafe-inline'`],
-    'connect-src': [`'self'`]
+    'connect-src': [`'self'`],
+    'form-action': [`'self'`],
+    'base-uri': [`'self'`]
 }
 
 // Additional CSP sources can be appended to any directive above via CSV
@@ -121,16 +123,19 @@ http {
         default $request_uri;
     }
 
+    map $http_referer $log_referer {
+        "~*^(?<log_referer_path>[^?]*)\\?(.*&)?token=" "$log_referer_path?[REDACTED]";
+        default $http_referer;
+    }
+
     log_format main '$remote_addr - $remote_user [$time_local] "$request_method $log_uri $server_protocol" '
-        '$status $body_bytes_sent "$http_referer" '
+        '$status $body_bytes_sent "$log_referer" '
         '"$http_user_agent" "$http_x_forwarded_for"';
 
     access_log  /var/log/nginx/access.log  main;
 
-    # TAK.NZ: compress text responses. The API returns uncompressed JSON (the overlay list
-    # alone is 134 KB, about 16 KB gzipped) and the mobile apps use slow links. HTML is
-    # always compressed once gzip is on. Tiles, images, archives and WebSocket traffic are
-    # deliberately left out.
+    # The API returns uncompressed JSON (a long overlay list is over 100 KB, about 12% of that gzipped) and mobile
+    # clients are often on slow links. Tiles, images, archives and WebSocket traffic are left out
     gzip on;
     gzip_vary on;
     gzip_proxied any;

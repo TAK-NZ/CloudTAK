@@ -1,4 +1,5 @@
 import { gps } from 'exifr';
+import { fetchImage } from '../components/CloudTAK/util/proxyImages.ts';
 
 export type PhotoLocation = {
     lng: number;
@@ -9,7 +10,7 @@ export type PhotoLocation = {
 const EXIF_NAME = /\.(jpe?g|heic|heif)$/i;
 const EXIF_MIME = /^image\/(jpeg|heic|heif)$/i;
 
-/** A photo is fetched in chunks, but cap the number in flight so a large gallery does not flood the API */
+/** Cap the number of photos in flight so a large gallery does not flood the API */
 const MAX_CONCURRENT = 3;
 
 /** Photo content is addressed by its hash so the same hash always has the same location */
@@ -42,8 +43,9 @@ export function mayHavePhotoLocation(name: string, mimeType?: string): boolean {
 /**
  * The location a photo was taken at according to its EXIF data, if it has one
  *
- * Only the start of the file is read where the server allows it. A failed read
- * is not cached so it is retried later; a photo without a location is.
+ * The photo is requested with the session token in a header, never in its
+ * address. A failed read is not cached so it is retried later; a photo without
+ * a location is.
  *
  * @param hash - The content hash, used as the cache key
  * @param url - URL the photo can be fetched from
@@ -58,7 +60,7 @@ export async function photoLocation(hash: string, url: string): Promise<PhotoLoc
         await slot();
 
         try {
-            const result = await gps(url);
+            const result = await gps(await (await fetchImage(url)).arrayBuffer());
 
             const lat = Number(result?.latitude);
             const lng = Number(result?.longitude);

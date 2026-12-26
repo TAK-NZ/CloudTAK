@@ -11,7 +11,10 @@ vi.mock('../../../std.ts', () => ({
     std: vi.fn(),
     stdurl: (path: string) => new URL(path, 'https://tak.example.com'),
 }));
-vi.mock('@capacitor/preferences', () => ({ Preferences: { get: vi.fn(async () => ({ value: 'token' })) } }));
+// Stands in for the component that requests server images with the session token in a header
+vi.mock('../util/AuthImage.vue', () => ({
+    default: defineComponent({ props: { src: { type: String, required: true } }, render() { return h('img', { 'data-auth': 'true', src: this.src }); } }),
+}));
 vi.mock('../../../stores/float.ts', () => ({ useFloatStore: () => ({ addAttachment: vi.fn() }) }));
 vi.mock('../../../stores/map.ts', () => ({ useMapStore: () => ({ worker: { sync: { removeUpload } }, isOnline: true }) }));
 vi.mock('../../../base/upload-outbox.ts', () => ({ default: { blob: vi.fn(async () => new Blob(['x'], { type: 'image/jpeg' })) } }));
@@ -63,6 +66,8 @@ describe('CloudTAK/Property/PropertyAttachments, photos that are not sent yet', 
         // The marker keeps the hash: the list follows the server, so without this it would drop the photo
         expect(wrapper.emitted('update:modelValue')).toBeUndefined();
         expect(wrapper.find('img').attributes('src')).toBe('blob:local');
+        // A local preview is not requested from the server, which the apps and the security policy would refuse
+        expect(wrapper.find('img').attributes('data-auth')).toBeUndefined();
         expect(wrapper.find('[data-testid="attachments-waiting"] [data-testid="status"]').text()).toBe('QuickPic-1.jpg');
     });
 
@@ -112,6 +117,7 @@ describe('CloudTAK/Property/PropertyAttachments, photos that are not sent yet', 
         await db.upload.put(upload({ state: 'sent', sent: 5 }));
         const wrapper = await show([HASH]);
         expect(wrapper.find('img').attributes('src')).toContain(`/api/attachment/${HASH}`);
+        expect(wrapper.find('img').attributes('data-auth')).toBe('true');
         expect(wrapper.find('[data-testid="attachments-waiting"]').exists()).toBe(false);
     });
 

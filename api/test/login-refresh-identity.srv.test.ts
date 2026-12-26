@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert';
 import jwt from 'jsonwebtoken';
 import Sinon from 'sinon';
+import ws from 'ws';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { rawDataToString } from '../common/stringify.js';
 import Flight from './flight.js';
 import AuthentikProvider from '../stateless/lib/authentik-provider.js';
 import { resetIdentityChecks } from '../stateless/lib/user/identity-check.js';
@@ -13,6 +16,28 @@ flight.takeoff();
 flight.user();
 flight.user({ username: 'user', admin: false });
 flight.server('admin@example.com', 'password123');
+flight.connection();
+
+/** A WebSocket of the live map, resolved once the server has accepted it */
+async function open(connection: string, token: string): Promise<{ conn: ws; closed: Promise<boolean> }> {
+    const url = new URL(flight.base.replace(/^http/, 'ws'));
+    url.searchParams.append('format', 'geojson');
+    url.searchParams.append('connection', connection);
+    url.searchParams.append('token', token);
+
+    const conn = new ws(url);
+    const closed = new Promise<boolean>((resolve) => conn.on('close', () => resolve(true)));
+
+    await new Promise<void>((resolve, reject) => {
+        conn.on('error', reject);
+        conn.on('close', () => reject(new Error('Closed before connecting')));
+        conn.on('message', (data) => {
+            if (JSON.parse(rawDataToString(data)).type === 'connected') resolve();
+        });
+    });
+
+    return { conn, closed };
+}
 
 type Lookup = { active: boolean; groups: string[] } | null;
 
@@ -116,6 +141,40 @@ test('POST: api/login/refresh - a System Administrator taken out of the group is
         assert.equal((await flight.config!.models.Profile.from('user@example.com')).system_admin, false);
     } catch (err) {
         assert.ifError(err);
+    }
+});
+
+test('POST: api/login/refresh - losing the System Administrator group closes the WebSockets the role allowed', async () => {
+    await flight.config!.models.Profile.commit('user@example.com', { system_admin: true, agency_admin: [] });
+    answer({ active: true, groups: [] });
+    const session = await login();
+    const connection = await open('1', session.token);
+    const own = await open('user@example.com', session.token);
+    try {
+        assert.equal((await refresh(session.refresh)).status, 200);
+        assert.equal(await Promise.race([connection.closed, sleep(5000, false)]), true);
+        assert.equal(await Promise.race([own.closed, sleep(500, false)]), false);
+    } finally {
+        connection.conn.terminate();
+        own.conn.terminate();
+        await flight.config!.models.Profile.commit('user@example.com', { system_admin: false, agency_admin: [] });
+    }
+});
+
+test('POST: api/login/refresh - losing the Agency Administrator group closes the WebSockets the role allowed', async () => {
+    await flight.config!.models.Profile.commit('user@example.com', { system_admin: true, agency_admin: [3] });
+    answer({ active: true, groups: ['CloudTAKSystemAdmin'] });
+    const session = await login();
+    const connection = await open('1', session.token);
+    const own = await open('user@example.com', session.token);
+    try {
+        assert.equal((await refresh(session.refresh)).status, 200);
+        assert.equal(await Promise.race([connection.closed, sleep(5000, false)]), true);
+        assert.equal(await Promise.race([own.closed, sleep(500, false)]), false);
+    } finally {
+        connection.conn.terminate();
+        own.conn.terminate();
+        await flight.config!.models.Profile.commit('user@example.com', { system_admin: false, agency_admin: [] });
     }
 });
 

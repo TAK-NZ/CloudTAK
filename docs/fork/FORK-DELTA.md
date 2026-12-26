@@ -326,6 +326,10 @@ CloudTAK already has: `view_user`) whether the account is active and which group
 Applies when SSO is on (`OIDC_ENABLED`), `AUTHENTIK_URL` and `AUTHENTIK_API_TOKEN_SECRET_ARN` are set, and the account
 is not in `LOCAL_ONLY_ACCOUNTS`: the same accounts whose System Administrator flag the identity provider owns
 (`isSystemAdminIdpManaged`). A person who was checked in the last 5 minutes is not asked about again.
+A role that is taken away, at a refresh or at an SSO login, also closes the WebSockets the person opened with it
+(`revokeOnDemotion()` in `session.ts`), except the one of their own profile. Upstream does the same for `PATCH
+/api/user/:username` and for its own User Provider.
+
 It only runs at a refresh: the apps refresh at every launch and when their token is about to run out, a browser
 when its token is about to run out. A token that is used without refreshing is not looked at until it expires.
 Authentik usernames keep their case and CloudTAK's are lowercase, so a miss on the exact filter is retried with a
@@ -434,7 +438,9 @@ A local `cdk deploy` without `usePreBuiltImages` builds for arm64 and needs arm6
 `api/nginx.conf.js`, `api/stateless/lib/server/api.ts`, `api/common/paging.ts`, `api/stateful/lib/server/hub.ts`,
 `api/stateless/lib/sprite-optimize.ts`, `api/stateless/routes/icons.ts`
 Part of making the mobile apps work on a slow, high-latency link such as Starlink Direct to Cell
-(tracking issue TAK-NZ/CloudTAK#345). Small server changes that help installed apps without a new app build:
+(tracking issue TAK-NZ/CloudTAK#345). Small server changes that help installed apps without a new app build.
+Upstream took the gzip, preflight cache, FCM flag and WebSocket compression changes in v14.22.0, so those four are no
+longer a difference to keep:
 - **gzip** (`nginx.conf.js`, TAK-NZ/CloudTAK#346). The API returned uncompressed JSON even when the client
   asked for gzip: the overlay list is 134 KB raw and about 16 KB gzipped. nginx now compresses JSON, GeoJSON,
   JavaScript, CSS, SVG, XML and plain text over 256 bytes, for proxied responses as well. Tiles, images,
@@ -442,7 +448,7 @@ Part of making the mobile apps work on a slow, high-latency link such as Starlin
 - **CORS preflight cache** (`api.ts`, TAK-NZ/CloudTAK#347). The native apps call the server cross-origin, so
   every request with an `Authorization` header is preceded by an `OPTIONS` preflight. Without
   `Access-Control-Max-Age` Chromium caches the answer for 5 seconds, per full URL. `maxAge: 7200` is the most
-  Chromium honours (Safari caps it at 10 minutes). This is a one-line change that could go upstream.
+  Chromium honours (Safari caps it at 10 minutes).
 - **FCM satellite flags** (`paging.ts`, TAK-NZ/CloudTAK#348). Android only delivers an FCM message over a
   bandwidth-constrained or restricted satellite network when the message sets `bandwidth_constrained_ok` or
   `restricted_satellite_ok`. Both are set on every Android push. The pushes are short text notifications. The
@@ -1268,6 +1274,8 @@ Tests: the `*.spec.ts` next to them and `app/src/test/pmtiles-fixture.ts` (a sma
 - **Every attempt has its own file and downloader id** (`pack-<id>.<token>.pmtiles`, `pack-<id>~<token>`, kept on the row). A retry can therefore never write into a file
   that a lost download is still filling, which is what produced "does not match its checksum" after "interrupted". Rows from before have no `file` and use
   `<id>.pmtiles`. Files in the packs folder that no row names, and are older than 10 min, are deleted at start.
+- **A sign-out deletes the packs.** `clearOfflinePacks()` stops the downloads and deletes every file in the packs folder; `destroySession()` calls it
+  next to upstream's `clearOfflineTiles()`. A download the Android plugin has forgotten after a restart cannot be stopped from here.
 - **Checking a finished file.** Size, then the PMTiles header (`utils/pmtiles-structure.ts`: magic, version, tile type and zoom range as the catalog said, sections inside the file), then the sha256,
   in a worker (`workers/sha256.ts`; the page does it when the worker cannot start, dies or cannot read the file). A file that cannot be read at all is kept, tried again up to three times a minute apart, and then left with a note to cancel: it is never deleted for that. When the system said the download was done and the file still fails, it is deleted and downloaded once more
   into a new file; a second failure stops with the reason. When the system never said so, a mismatch may mean the file is unfinished: it is checked again after a minute, up to three times, and nothing is deleted.
@@ -2622,6 +2630,10 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
    The fork's own `stores/modules/sprite-cache.ts` (external sprite sheets) keeps the same rule, and still reads a sheet an earlier release stored as a
    Blob (`bytesOf`); `plugin.ts` (`icons.url`) builds the Blob from the row. `stores/modules/icons.ts` keeps the fork's map-pin and course-arrow
    fallbacks on top of upstream's `ImageData` ones (`getMapPinFallbackImage`), and the canvas stub of `icons.spec.ts` has `getImageData`.
+10. **Images of the API are requested with the token in a header since v14.22.0** (`AuthImage.vue`, `fetchImage()`), and upstream removed the
+   token from the URLs. Fork code next to them must not rely on it: `utils/photo-location.ts` fetches a Data Sync photo with `fetchImage()`,
+   and `PropertyAttachments.vue` shows a photo that is not sent yet with a plain `<img>`, because `AuthImage` cannot load a `blob:` URL.
+11. **A wipe upstream adds covers upstream's storage only.** `destroySession()` also calls `clearOfflinePacks()` for the basemap packs.
 3. **Keep the paths in this document current.** It is keyed by real paths, and
    upstream restructures directories — that is precisely what invalidated the
    patch files it replaced. After a sync that moves files, re-run the `git diff`
