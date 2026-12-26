@@ -92,9 +92,9 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
         const project = telemetry && camera(telemetry, aspectRatio.value, by);
         // A line of sight which meets no ground says nothing about where anything on it is
         if (!project || ground.value === 'level') return [];
-        return sighted.value.flatMap(({ id, callsign, point }) => {
+        return sighted.value.flatMap(({ id, callsign, icon, color, point }) => {
             const at = project(point);
-            return at ? [{ id, callsign, ...at }] : [];
+            return at ? [{ id, callsign, icon, color, ...at }] : [];
         });
     }
 

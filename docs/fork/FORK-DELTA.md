@@ -2582,8 +2582,8 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
 
 Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map work (dfpc-coe/CloudTAK#2221).
 
-- **Show markers** in the video window draws the map's points over the picture, with their callsigns, and an arrow on
-  the edge for those just outside it. It needs WebRTC playback of a stream with MISB 0601 KLV.
+- **Show markers** in the video window draws the map's points over the picture, with their icons and callsigns, and an
+  arrow on the edge for those just outside it. It needs WebRTC playback of a stream with MISB 0601 KLV.
 - `components/util/video/camera.ts` is the camera model: aimed at the frame centre, horizon level, ground level with
   that centre. The camera's height comes from the slant range (tag 21, now parsed in `klv.ts`), because a sample feed
   sends a frame centre elevation (tag 25) below sea level.
@@ -2602,6 +2602,9 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
 - **No marker in view** lines up by two taps: a spot in the picture, then the same spot on the map. The map tap is caught
   before MapLibre sees it (`components/util/video/map-tap.ts`), so nothing else reacts to it. On a phone the video
   window shrinks for that tap (the `peek` prop of `FloatingPane.vue`).
+- A point looks as it does on the map: `components/util/video/marker-look.ts` picks the icon image or dot colour
+  (following the point layers of `utils/styles.ts`), and `marker-images.ts` reads the image from the map. Icons are at
+  most 32 px, shrink in a narrow picture, and are see-through while aligning.
 - The database worker finds the points (`inView()` in `workers/atlas-database.ts`). Hidden markers and folders are
   left out, as are aircraft drawn at their height, which are not on the ground the model assumes.
 - On a sync, keep `slantRange` and the exported `PLACEHOLDER_PLATFORMS` in `klv.ts`, the `overlay` slot and the
