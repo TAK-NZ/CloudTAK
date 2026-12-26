@@ -281,6 +281,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import RadialMenu from './RadialMenu/RadialMenu.vue';
 import { zoomToTrail } from '../../base/trail.ts';
 import { useMapStore } from '../../stores/map.ts';
+import { answerVideoWall } from '../util/video/wall-markers.ts';
+import { findOnMap } from '../util/video/find-on-map.ts';
+import { useMarkerImages } from '../util/video/marker-images.ts';
 import { radialItems, radialPlaceItems } from '../../stores/modules/radial.ts';
 import { useNavigationStore } from '../../plugins/routes/navigation.ts';
 import { useDeviceStore } from '../../stores/device.ts';
@@ -349,6 +352,8 @@ const inviteMission = ref<{
 } | undefined>();
 
 let inviteChannel: BroadcastChannel | undefined;
+let stopAnsweringWall: (() => void) | undefined;
+const wallImages = useMarkerImages();
 
 const loading = ref(true)
 
@@ -618,6 +623,7 @@ onMounted(async () => {
         }
     });
 
+    stopAnsweringWall = answerVideoWall(findOnMap, wallImages);
     inviteChannel = new BroadcastChannel('cloudtak');
     inviteChannel.onmessage = (event: MessageEvent<WorkerMessage>) => {
         const msg = event.data;
@@ -634,6 +640,7 @@ onBeforeUnmount(() => {
     ctrlStackObserver?.disconnect();
     removeSharedFilesListener?.();
     inviteChannel?.close();
+    stopAnsweringWall?.();
     mapStore.destroy().catch((err: unknown) => {
         console.error('Map teardown failed:', err);
     });

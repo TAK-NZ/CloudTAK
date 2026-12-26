@@ -98,7 +98,7 @@
  * all the markers together
  */
 import { ref, computed, watch, onUnmounted, useTemplateRef } from 'vue';
-import { layoutMarkers, halfSize, type ViewedPoint, type PlacedMarker } from './marker-layout.ts';
+import { layoutMarkers, halfSize, type ViewedPoint, type PlacedMarker, type MarkerImage } from './marker-layout.ts';
 import { useMarkerImages } from './marker-images.ts';
 import type { PicturePoint } from './camera.ts';
 
@@ -113,6 +113,8 @@ const props = defineProps<{
     /** Without a marker in view: the tap awaited, in the picture or on the map */
     picking?: 'video' | 'map';
     picked?: PicturePoint;
+    /** Pictures of the icons, where there is no map in this tab to take them from */
+    images?: (id: string) => MarkerImage | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -127,7 +129,7 @@ const still = useTemplateRef<HTMLCanvasElement>('still');
 const grabbedId = ref<string | undefined>();
 let last: PicturePoint | undefined;
 
-const markerImage = useMarkerImages();
+const markerImage = props.images ?? useMarkerImages();
 
 function layout(points: ViewedPoint[]): PlacedMarker[] {
     // The markers are out of the way while a spot is being matched

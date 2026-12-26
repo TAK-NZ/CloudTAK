@@ -68,6 +68,28 @@ describe('useVideoMarkers', () => {
         wrapper.unmount();
     });
 
+    it('takes its markers from whoever it is told to, and says when nothing answers', async () => {
+        const find = vi.fn().mockResolvedValue(undefined);
+        let markers!: ReturnType<typeof useVideoMarkers>;
+        const wrapper = mount(defineComponent({
+            setup() {
+                markers = useVideoMarkers(() => undefined, find);
+                return () => null;
+            }
+        }));
+        markers.onTelemetry(TELEMETRY);
+        markers.setShown(true);
+        await flushPromises();
+
+        expect(markers.unanswered.value).toBe(true);
+        expect(markers.points.value).toEqual([]);
+        expect(inView).not.toHaveBeenCalled();
+
+        markers.setShown(false);
+        expect(markers.unanswered.value).toBe(false);
+        wrapper.unmount();
+    });
+
     it('moves the markers while aligning, and puts them back on cancel', async () => {
         const { markers, wrapper } = await showing();
 

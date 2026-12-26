@@ -8,9 +8,7 @@ import type { Footprint, LngLat, Telemetry } from './klv.ts';
 import Grounding, { type GroundStatus, type ProfileSample } from './ground.ts';
 import { server } from '../../../std.ts';
 import { SEARCH_REACH, type SightedPoint, type ViewedPoint } from './marker-layout.ts';
-import { useMapStore } from '../../../stores/map.ts';
-import OverlayManager from '../../../base/overlay.ts';
-import { FeatureVisibility, GENERAL_SOURCE_ID } from '../../../stores/modules/feature-visibility.ts';
+import { findOnMap, type FindMarkers } from './find-on-map.ts';
 
 /** A feed quiet for this long no longer says what the camera sees */
 const TELEMETRY_STALE_MS = 10000;
@@ -19,13 +17,6 @@ const REFRESH_MS = 500;
 /** Never hold telemetry back longer than this to match the delay of the video */
 const MAX_DELAY_MS = 2000;
 
-/** True if the marker, or a folder it is in, has been hidden from the map */
-function isHidden(point: SightedPoint, source: string): boolean {
-    if (FeatureVisibility.isFeatureHidden(point.id)) return true;
-    const parts = point.path.split('/').filter(Boolean);
-    return parts.some((_, i) => FeatureVisibility.isPathHidden(source, `/${parts.slice(0, i + 1).join('/')}/`));
-}
-
 /** Terrain elevations along a line, from the server's terrain basemap */
 async function terrainProfile(from: LngLat, to: LngLat, samples: number): Promise<ProfileSample[] | null> {
     const { data, error } = await server.POST('/api/search/terrain/profile', { body: { from, to, samples } });
@@ -33,8 +24,7 @@ async function terrainProfile(from: LngLat, to: LngLat, samples: number): Promis
     return data.profile;
 }
 
-export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
-    const mapStore = useMapStore();
+export function useVideoMarkers(video: () => HTMLVideoElement | undefined, find: FindMarkers = findOnMap) {
 
     /** The feed says enough to place markers */
     const available = ref(false);
@@ -65,6 +55,8 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     const ground = ref<GroundStatus>('ok');
     /** The markers went because the telemetry did */
     const lost = ref(false);
+    /** There is no map to say where the markers are */
+    const unanswered = ref(false);
 
     /** The telemetry behind `live`, before the terrain had its say */
     let sent: Telemetry | undefined;
@@ -125,22 +117,11 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
         if (!shown.value || !telemetry || asking) return;
         asking = true;
         try {
-            const overlays = OverlayManager.loaded.filter((o) => !o._destroyed && o.visible);
-            const general = overlays.some((o) => String(o.id) === GENERAL_SOURCE_ID);
-            const missions = new Map(overlays
-                .filter((o) => o.mode === 'mission' && o.mode_id)
-                .map((o) => [o.mode_id!, String(o.id)]));
-
             aspectRatio.value = aspect() ?? aspectRatio.value;
-            const found = await mapStore.worker.db.inView(
-                telemetry, aspectRatio.value, Array.from(missions.keys()), correction.value
-            );
-
+            const found = await find(telemetry, aspectRatio.value, correction.value);
             if (!shown.value) return;
-            sighted.value = found.filter((point) => {
-                if (!point.mission) return general && !isHidden(point, GENERAL_SOURCE_ID);
-                return !isHidden(point, missions.get(point.mission)!);
-            });
+            unanswered.value = !found;
+            sighted.value = found ?? [];
         } catch (err) {
             console.warn('Failed to find the markers in view', err);
         } finally {
@@ -181,6 +162,7 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
         if (!value) cancel();
         shown.value = value;
         lost.value = false;
+        unanswered.value = false;
         clearInterval(refresher);
         sighted.value = [];
         if (!value) return;
@@ -300,7 +282,7 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     });
 
     return {
-        available, shown, points, ghosts, aligning, alignedAt, now, picking, picked, pickProblem, ground, lost, grounded,
+        available, shown, points, ghosts, aligning, alignedAt, now, picking, picked, pickProblem, ground, lost, unanswered, grounded,
         onTelemetry, setShown, clear, align, move, done, cancel, reset, corrected,
         pick, pickVideo, pickMap, endPick, lookingAt
     };
