@@ -81,6 +81,21 @@ export async function revokeWebSockets(config: Config & { hub?: HubClient }, rev
     }
 }
 
+type Roles = Pick<InferSelectModel<typeof Profile>, 'username' | 'system_admin' | 'agency_admin'>;
+
+/**
+ * TAK-NZ: close the WebSockets a person opened with a role that Authentik has since taken away, as upstream does for
+ * the roles its own User Provider takes away
+ */
+export async function revokeOnDemotion(config: ConfigStateless, before: Roles, after: Roles): Promise<void> {
+    if (
+        (before.system_admin && !after.system_admin)
+        || (before.agency_admin || []).some((agency) => !(after.agency_admin || []).includes(agency))
+    ) {
+        await revokeWebSockets(config, { elevated: [before.username] });
+    }
+}
+
 async function expiries(config: ConfigStateless): Promise<{ token: number; refresh: number }> {
     const settings = await config.models.Setting.typedMany({
         'login::token::expiry': 192,
@@ -201,6 +216,7 @@ export async function refreshSession(
         await revokeSessions(config, await config.models.ProfileSession.idsFor(session.username));
         throw new Err(401, null, 'User is no longer active');
     }
+    await revokeOnDemotion(config, profile, identity.profile);
     profile = identity.profile;
 
     const hours = await expiries(config);

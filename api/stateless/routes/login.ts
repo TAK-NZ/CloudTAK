@@ -29,6 +29,7 @@ import {
     issueSession,
     recordLogin,
     refreshSession,
+    revokeOnDemotion,
 } from '../lib/user/session.js';
 import ProfileControl from '../../common/control/profile.js';
 
@@ -330,6 +331,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     system_admin: isSystemAdmin,
                     agency_admin: agencyAdminIds,
                 });
+                await revokeOnDemotion(config, existing, profile);
             } else {
                 // First SSO login - inherits any admin-configured system defaults and the default overlays
                 profile = await userControl.generate({

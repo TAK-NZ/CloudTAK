@@ -520,8 +520,19 @@ test('POST: api/login/oidc/exchange - the groups of the Identity Provider set th
     assert.deepEqual(profile.agency_admin, [3]);
 
     idp.groups = [];
-    assert.equal((await session()).access, 'user');
-    assert.equal((await flight.config!.models.Profile.from('roles')).system_admin, false);
+    const revoke = Sinon.spy(flight.config!.hub!, 'wsRevoke');
+    try {
+        assert.equal((await session()).access, 'user');
+        assert.equal((await flight.config!.models.Profile.from('roles')).system_admin, false);
+        // The WebSockets opened with the old role are closed
+        assert.deepEqual(revoke.args, [[{ elevated: ['roles'] }]]);
+
+        revoke.resetHistory();
+        await session();
+        assert.deepEqual(revoke.args, []);
+    } finally {
+        revoke.restore();
+    }
 });
 
 test('GET: api/login/oidc/callback - a username given to another Identity Provider account is refused until an admin unlinks the user', async () => {
