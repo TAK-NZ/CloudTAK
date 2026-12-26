@@ -2578,7 +2578,7 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
   map from `CoTView.vue` for a point. A line or an area still goes through `cot.flyTo()` and is fitted in the view.
 - The Zoom To of the Event, the device and the feature viewer (`MenuFeatView.vue`) are unchanged.
 
-## Markers in video (stage 1)
+## Markers in video (stages 1 and 2)
 
 Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map work (dfpc-coe/CloudTAK#2221).
 
@@ -2586,12 +2586,16 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   the edge for those just outside it. It needs WebRTC playback of a stream with MISB 0601 KLV.
 - `components/util/video/camera.ts` is the camera model: aimed at the frame centre, horizon level, ground level with
   that centre. The camera's height comes from the slant range (tag 21, now parsed in `klv.ts`), because a sample feed
-  sends a frame centre elevation (tag 25) below sea level. There is no terrain correction and no alignment yet, so
-  markers can be off by about 10% of the picture width.
+  sends a frame centre elevation (tag 25) below sea level. There is no terrain correction yet.
+- Telemetry alone can put markers about 10% of the picture width out. **Align markers** holds the frame still and the
+  viewer drags until one marker sits on its object. The correction is two angles seen from the camera, so it holds as
+  the camera zooms. It also moves the video drawn on the map, is private to the viewer, and lasts as long as the video
+  window. One drag cannot correct rotation or zoom errors.
 - The database worker finds the points (`inView()` in `workers/atlas-database.ts`). Hidden markers and folders are
   left out, as are aircraft drawn at their height, which are not on the ground the model assumes.
 - On a sync, keep `slantRange` and the exported `PLACEHOLDER_PLATFORMS` in `klv.ts`, the `overlay` slot and the
-  `video-player__stage` class in `VideoPlayer.vue`, and the button and slot content in `FloatingVideo.vue`.
+  `video-player__stage` class in `VideoPlayer.vue`, and in `FloatingVideo.vue` the two buttons, the slot content, the
+  `video-container__stage` wrapper with the align bar, and `markers.corrected()` around `footprint()`.
 
 ---
 
