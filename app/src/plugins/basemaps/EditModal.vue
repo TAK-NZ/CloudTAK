@@ -72,7 +72,7 @@
                     :type='mode'
                     :basemap-id='basemap.id'
                     :vector-layers='vectorLayers'
-                    :errors='errors'
+                    :errors='shownErrors'
                     :is-system-admin='isSystemAdmin'
                     @change-type='resetMode'
                     @imported='applyImport'
@@ -113,12 +113,14 @@ import ProfileConfig from '../../base/profile.ts';
 import Icon from '../../base/icon.ts';
 import { spriteFieldsError, readSpriteFields } from '../../utils/basemap-config.ts';
 import { readTerrainAssignment, writeTerrainAssignment } from '../../utils/terrain-assignment.ts';
+import { validationErrorMessage } from '../../utils/validation-error.ts';
 import BasemapTypeSelector from './TypeSelector.vue';
 import { provideSaveHooks } from './offline-hooks.ts';
 import {
     BasemapModes,
     beginMode,
     blankEditing,
+    nameLengthError,
     resolveMode,
     toBasemapBody,
     toBasemapCreateBody,
@@ -162,6 +164,22 @@ const warnings = ref<string[]>([]);
 const editing = ref<EditingBasemap>(blankEditing());
 // What the basemap held when it was opened, to tell what changed on save
 const original = ref({ tilejson: '', terrain: null as number | null });
+
+// A name that is too long, typed or imported, is flagged without waiting for Save
+const shownErrors = computed<BasemapErrors>(() => ({
+    ...errors.value,
+    name: nameLengthError(editing.value.name) || (editing.value.name ? '' : errors.value.name),
+}));
+
+// Labels of the form fields the API can reject, keyed by request body property
+const FIELD_LABELS = {
+    name: 'Name',
+    url: 'URL',
+    minzoom: 'MinZoom',
+    maxzoom: 'MaxZoom',
+    tilesize: 'Tile Size',
+    attribution: 'Attribution',
+};
 
 const activeMode = computed(() => mode.value ? BasemapModes[mode.value] : null);
 const ready = computed(() => !!activeMode.value && activeMode.value.ready(editing.value, props.basemap.id));
@@ -273,13 +291,13 @@ async function save(): Promise<void> {
                 body,
             });
 
-            if (res.error) throw new Error(res.error.message);
+            if (res.error) throw new Error(validationErrorMessage(res.error, FIELD_LABELS));
         } else {
             const res = await server.POST('/api/basemap', {
                 body: toBasemapCreateBody(editing.value, protocol, scope.value),
             });
 
-            if (res.error) throw new Error(res.error.message);
+            if (res.error) throw new Error(validationErrorMessage(res.error, FIELD_LABELS));
             basemapId = res.data.id;
 
             if (res.data.iconset) await Icon.addIconset(res.data.iconset);

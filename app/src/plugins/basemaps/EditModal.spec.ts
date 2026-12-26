@@ -183,3 +183,40 @@ describe('Basemaps/EditModal terrain assignment', () => {
         });
     });
 });
+
+describe('Basemaps/EditModal rejected values', () => {
+    beforeEach(() => { systemAdmin = true; });
+    afterEach(() => { mounted.splice(0).forEach((w) => w.unmount()); GET.mockReset(); PATCH.mockReset(); PUT.mockReset(); POST.mockReset(); refresh.mockReset(); });
+
+    it('flags a name over 64 characters on the field and does not send the save', async () => {
+        const wrapper = await open();
+        const vm = wrapper.vm as unknown as Vm & { editing: { name: string } };
+
+        vm.editing.name = 'x'.repeat(65);
+        await flushPromises();
+        expect(document.body.textContent).toContain('Name must be 64 characters or fewer (currently 65)');
+
+        await vm.save();
+        expect(PATCH).not.toHaveBeenCalled();
+
+        vm.editing.name = 'x'.repeat(64);
+        await flushPromises();
+        expect(document.body.textContent).not.toContain('characters or fewer');
+
+        await vm.save();
+        expect(PATCH).toHaveBeenCalled();
+    });
+
+    it('names the field the server rejected', async () => {
+        const wrapper = await open();
+        PATCH.mockResolvedValue({
+            data: undefined,
+            error: {
+                message: 'Validation Error PATCH /basemap/:basemapid',
+                messages: [{ type: 'Body', errors: [{ instancePath: '/tilesize', message: 'must be >= 256' }] }],
+            },
+        });
+
+        await expect((wrapper.vm as unknown as Vm).save()).rejects.toThrow('Tile Size must be >= 256');
+    });
+});
