@@ -78,3 +78,70 @@ export async function getElevation(
         return null;
     }
 }
+
+/** Zoom of a profile, its pixels are tens of metres and a long line stays within a few tiles */
+const PROFILE_ZOOM = 12;
+
+export type ProfileSample = {
+    /** Metres along the line from its start */
+    distance: number;
+    /** Metres above sea level, null where the terrain has no tile */
+    elevation: number | null;
+};
+
+/**
+ * Elevations along a straight line, from the same terrain basemap and tile server as getElevation().
+ * The tile server spaces its samples between 25 m and 250 m apart, whatever number is asked for.
+ *
+ * Returns null if no terrain basemap is configured, the line crosses the antimeridian (which the
+ * tile server would cover the long way round) or the tile server can't produce a value anywhere.
+ */
+export async function getElevationProfile(
+    config: ConfigStateless,
+    token: string,
+    from: [number, number],
+    to: [number, number],
+    samples: number,
+): Promise<ProfileSample[] | null> {
+    if (Math.abs(to[0] - from[0]) > 180) return null;
+
+    try {
+        const terrainSetting = await config.models.Setting.typed('map::terrain', null);
+        const terrainId = terrainSetting.value;
+        if (!terrainId) return null;
+
+        const basemap = await new BasemapControl(config).fromUnchecked(Number(terrainId));
+        if (basemap.type !== Basemap_Type.TERRAIN) return null;
+
+        const res = await fetch(`${config.BASEMAP_TILES_URL}/${basemap.id}/elevation`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+                geometry: { type: 'LineString', coordinates: [from, to] },
+                samples,
+                zoom: Math.min(basemap.maxzoom ?? PROFILE_ZOOM, PROFILE_ZOOM),
+            }),
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+
+        if (!res.ok) {
+            console.warn(`Elevation profile failed: tile server returned ${res.status}`);
+            return null;
+        }
+
+        // The tile server measures the line in kilometres
+        const body = await res.json() as { samples?: Array<{ distance: number; elevation?: number | null }> };
+        const profile = (body.samples ?? []).map((sample) => ({
+            distance: sample.distance * 1000,
+            elevation: typeof sample.elevation === 'number' && Number.isFinite(sample.elevation) ? sample.elevation : null,
+        }));
+
+        return profile.some((sample) => sample.elevation !== null) ? profile : null;
+    } catch (err) {
+        console.warn('Elevation profile failed:', err instanceof Error ? err.message : String(err));
+        return null;
+    }
+}

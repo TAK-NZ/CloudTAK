@@ -2578,6 +2578,40 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
   map from `CoTView.vue` for a point. A line or an area still goes through `cot.flyTo()` and is fitted in the view.
 - The Zoom To of the Event, the device and the feature viewer (`MenuFeatView.vue`) are unchanged.
 
+## Markers in video (stages 1 to 4)
+
+Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map work (dfpc-coe/CloudTAK#2221).
+
+- **Show markers** in the video window draws the map's points over the picture, with their callsigns, and an arrow on
+  the edge for those just outside it. It needs WebRTC playback of a stream with MISB 0601 KLV.
+- `components/util/video/camera.ts` is the camera model: aimed at the frame centre, horizon level, ground level with
+  that centre. The camera's height comes from the slant range (tag 21, now parsed in `klv.ts`), because a sample feed
+  sends a frame centre elevation (tag 25) below sea level.
+- A sensor works out the frame centre from a ground height it assumes. `components/util/video/ground.ts` reads the
+  terrain under the line from the camera to that centre, and where the height there is more than 60 m from the implied
+  one (40 m to switch back) it moves the centre along the line to where it meets the terrain. It needs no gimbal angle
+  tags, and it also moves the video drawn on the map. The terrain is asked for only while markers are shown or the
+  video is on the map. It comes from `POST /api/search/terrain/profile` (`getElevationProfile()` in
+  `api/stateless/lib/terrain.ts`), which uses the server's terrain basemap.
+- A bar under the picture warns when telemetry stops (markers hidden), when the line of sight meets no ground (markers
+  hidden), and when there is no terrain to check against (markers shown, possibly far out).
+- Telemetry alone can put markers about 10% of the picture width out. **Align markers** holds the frame still and the
+  viewer drags until one marker sits on its object. The correction is two angles seen from the camera, so it holds as
+  the camera zooms. It also moves the video drawn on the map, is private to the viewer, and lasts as long as the video
+  window. One drag cannot correct rotation or zoom errors.
+- **No marker in view** lines up by two taps: a spot in the picture, then the same spot on the map. The map tap is caught
+  before MapLibre sees it (`components/util/video/map-tap.ts`), so nothing else reacts to it. On a phone the video
+  window shrinks for that tap (the `peek` prop of `FloatingPane.vue`).
+- The database worker finds the points (`inView()` in `workers/atlas-database.ts`). Hidden markers and folders are
+  left out, as are aircraft drawn at their height, which are not on the ground the model assumes.
+- On a sync, keep `slantRange` and the exported `PLACEHOLDER_PLATFORMS` in `klv.ts`, the `overlay` slot and the
+  `video-player__stage` class in `VideoPlayer.vue`, and in `FloatingVideo.vue` the two buttons, the slot content, the
+  `video-container__stage` wrapper with the align bar, and `markers.corrected()` around `footprint()`, plus the `peek`
+  prop and its styles in `FloatingPane.vue`. For the ground height keep the profile route, `markers.grounded()` ahead
+  of `footprint()` in `FloatingVideo.vue`, and the `warning` prop of `VideoAlignBar.vue`.
+
+---
+
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit
