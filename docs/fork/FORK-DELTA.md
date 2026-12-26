@@ -2612,6 +2612,12 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   `video-container__stage` wrapper with the align bar, and `markers.corrected()` around `footprint()`, plus the `peek`
   prop and its styles in `FloatingPane.vue`. For the ground height keep the profile route, `markers.grounded()` ahead
   of `footprint()` in `FloatingVideo.vue`, and the `warning` prop of `VideoAlignBar.vue`.
+- **On the Video Wall** each video has its own Show markers button, remembered in the browser. The wall is a tab with
+  no map, so `components/util/video/wall-markers.ts` asks an open map tab of the same browser over a
+  `BroadcastChannel` for the points in view and the pictures of their icons; `find-on-map.ts` is the one place which
+  decides what the map shows. With no map tab the video plays on and a bar says to open the map. The wall has no
+  Align markers. On a sync keep `VideoWall/Tile.vue`, `answerVideoWall()` in `CloudTAK/Map.vue`, the `find`
+  argument of `useVideoMarkers()` and the `images` prop of `VideoMarkers.vue`.
 
 ---
 

@@ -59,34 +59,13 @@
                     drag-allow-from='.video-wall-drag'
                     drag-ignore-from='.video-wall-nodrag'
                 >
-                    <div class='d-flex flex-column h-100 w-100 cloudtak-panel overflow-hidden'>
-                        <div class='d-flex align-items-center px-2 py-1 border-bottom video-wall-drag cursor-move'>
-                            <IconGripVertical
-                                :size='20'
-                                stroke='1'
-                            />
-                            <div
-                                class='text-sm text-truncate mx-2 user-select-none'
-                                v-text='names.get(String(item.i)) || "Video Stream"'
-                            />
-                            <div class='btn-list ms-auto video-wall-nodrag'>
-                                <TablerIconButton
-                                    title='Remove from Wall'
-                                    @click='removeVideo(String(item.i))'
-                                >
-                                    <IconX
-                                        :size='20'
-                                        stroke='1'
-                                    />
-                                </TablerIconButton>
-                            </div>
-                        </div>
-                        <VideoPlayer
-                            class='flex-grow-1 overflow-hidden video-wall-nodrag'
-                            :lease='leases.get(String(item.i))'
-                            @metadata='names.set(String(item.i), $event.name)'
-                        />
-                    </div>
+                    <Tile
+                        :id='String(item.i)'
+                        :name='names.get(String(item.i))'
+                        :lease='leases.get(String(item.i))'
+                        @remove='removeVideo(String(item.i))'
+                        @metadata='names.set(String(item.i), $event.name)'
+                    />
                 </GridItem>
             </GridLayout>
         </div>
@@ -106,16 +85,11 @@ import type { Layout } from 'grid-layout-plus';
 import { server } from '../../std.ts';
 import { registerVideoWall } from '../../lib/video-wall.ts';
 import NavHeader from '../util/NavHeader.vue';
-import VideoPlayer from '../util/VideoPlayer.vue';
-import {
-    IconX,
-    IconGripVertical,
-} from '@tabler/icons-vue';
+import Tile from './Tile.vue';
 import {
     TablerNone,
     TablerAlert,
     TablerLoading,
-    TablerIconButton,
     TablerRefreshButton,
 } from '@tak-ps/vue-tabler';
 
