@@ -2623,6 +2623,10 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   and `lib/video-map.ts` takes the source type as a fourth argument. On a sync with the video-on-map work
   (dfpc-coe/CloudTAK#2221) keep the `sensor` symbol layer in place of the circle, and the argument passed from
   `FloatingVideo.vue`.
+- **Markers move with the picture.** Video and telemetry travel apart, so markers moved by a timer stall on some frames
+  and jump two on others. `use-video-markers.ts` follows the video's frame callback and places them by the telemetry
+  which had arrived when the frame did, interpolated between packets (`telemetry-history.ts`). Where frames do not say
+  when they arrived, or stop, telemetry is applied on arrival plus the delay, as before.
 
 ---
 
