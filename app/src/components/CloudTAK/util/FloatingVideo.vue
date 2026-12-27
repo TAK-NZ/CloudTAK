@@ -277,11 +277,9 @@ import { useAppStore } from '../../../stores/app.ts';
 import { useDeviceStore } from '../../../stores/device.ts';
 import { usePinchZoom } from '../../util/video/pinch-zoom.ts';
 import { syncStatusBarHeight } from '../../../utils/system-insets.ts';
-import { footprint, type Telemetry, type Footprint } from '../../util/video/klv.ts';
+import { footprint, type Telemetry } from '../../util/video/klv.ts';
 import type { PlaybackProtocol } from '../../util/video/protocol.ts';
-import VideoMapOverlay from '../../../lib/video-map.ts';
-import OverlayManager from '../../../base/overlay.ts';
-import { useMapStore } from '../../../stores/map.ts';
+import { useVideoOnMap } from '../../../utils/video-on-map.ts';
 import type { VideoPlayerMetadata } from '../../util/VideoPlayer.vue';
 import { notifyVideoWall } from '../../../lib/video-wall.ts';
 import { isNativePlatform } from '../../../utils/capacitor.ts';
@@ -353,18 +351,40 @@ const title = computed(() => {
     }
 });
 
+const player = useTemplateRef<InstanceType<typeof VideoPlayer>>('player');
+const markers = useVideoMarkers(() => player.value?.videoElement());
+
 // ── Video on the map, for streams whose KLV says what ground they show ──────
 
-/** A feed quiet for this long no longer says where its picture belongs */
-const TELEMETRY_STALE_MS = 10000;
+const videoOnMap = useVideoOnMap({
+    uid: props.uid,
+    element: () => player.value?.videoElement(),
+    sourceType: () => metadata.value?.source_type,
+    // Stood on the terrain and moved by the viewer's alignment, as the markers are
+    place: (telemetry, aspect, shown) => {
+        const placed = markers.grounded(telemetry, shown);
+        const found = footprint(placed, aspect);
+        return found && markers.corrected(found, placed);
+    }
+});
+const { onMap, canShowOnMap, opacity, follow, liveMap } = videoOnMap;
 
-const mapStore = useMapStore();
-const player = useTemplateRef<InstanceType<typeof VideoPlayer>>('player');
-const canShowOnMap = ref(false);
-const opacity = ref(85);
-const follow = ref(true);
-const onMap = computed(() => floatStore.videoOnMap === props.uid);
-const markers = useVideoMarkers(() => player.value?.videoElement());
+function onTelemetry(telemetry: Telemetry): void {
+    // Markers move with the picture, so they take every packet. The map does not need them all
+    markers.onTelemetry(telemetry);
+    videoOnMap.onTelemetry(telemetry);
+}
+
+function onProtocol(protocol: PlaybackProtocol): void {
+    videoOnMap.onProtocol(protocol);
+    // HLS carries no KLV
+    if (protocol !== 'webrtc') markers.clear();
+}
+
+// There is no picture in the window to line up while it is on the map
+watch(onMap, (shown) => {
+    if (shown) markers.cancel();
+});
 
 // ── Full screen, on a phone ─────────────────────────────────────────────
 
@@ -490,105 +510,6 @@ function showOnMap(current: MapLibreMap): void {
         duration: 500
     });
 }
-
-let overlay: VideoMapOverlay | undefined;
-/** The map `overlay` is drawn on, CloudTAK can rebuild it while the pane stays open */
-let map: MapLibreMap | undefined;
-let stale: ReturnType<typeof setTimeout> | undefined;
-
-function liveMap(): MapLibreMap | undefined {
-    try {
-        return mapStore.map;
-    } catch {
-        // Between a map being torn down and the next one starting
-        return undefined;
-    }
-}
-
-function onTelemetry(telemetry: Telemetry): void {
-    markers.onTelemetry(telemetry);
-
-    const current = liveMap();
-    if (!current) return;
-    if (overlay && map !== current) dropOverlay();
-
-    const element = player.value?.videoElement();
-    const aspect = element?.videoWidth ? element.videoWidth / element.videoHeight : undefined;
-    const placed = markers.grounded(telemetry, onMap.value);
-    const found = footprint(placed, aspect);
-    if (!found) return;
-    const next = markers.corrected(found, placed);
-
-    // Stay under the markers
-    map = current;
-    overlay ??= new VideoMapOverlay(map, props.uid, () => {
-        return OverlayManager.loaded.find((o) => o.id === -1)?.anchorLayerId();
-    }, () => metadata.value?.source_type);
-    overlay.update(next);
-    canShowOnMap.value = !onMap.value;
-
-    clearTimeout(stale);
-    stale = setTimeout(dropOverlay, TELEMETRY_STALE_MS);
-
-    if (!onMap.value) return;
-    // The player replaces its video element when it recovers from an error
-    if (element && overlay.projecting !== element) overlay.project(element);
-    // Moving the map now would cut short a zoom, such as the one which frames the video
-    if (follow.value && !map.isZooming()) map.easeTo({ center: next.centre, duration: 500 });
-}
-
-function onProtocol(protocol: PlaybackProtocol): void {
-    // HLS carries no KLV
-    if (protocol === 'webrtc') return;
-    dropOverlay();
-    markers.clear();
-}
-
-function dropOverlay(): void {
-    clearTimeout(stale);
-    map?.off('dragstart', stopFollowing);
-    overlay?.remove();
-    overlay = undefined;
-    canShowOnMap.value = false;
-    if (onMap.value) floatStore.videoOnMap = undefined;
-}
-
-function frameFootprint({ corners }: Footprint): void {
-    const lons = corners.map((c) => c[0]);
-    const lats = corners.map((c) => c[1]);
-    map?.fitBounds(
-        [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
-        { padding: 80, maxZoom: 18, duration: 800 }
-    );
-}
-
-/** Someone looking elsewhere does not want to be pulled back */
-function stopFollowing(): void {
-    follow.value = false;
-}
-
-watch(onMap, (shown) => {
-    // There is no picture in the window to line up while it is on the map
-    if (shown) markers.cancel();
-    canShowOnMap.value = !shown && !!overlay;
-    if (!overlay) return;
-
-    const element = player.value?.videoElement();
-    if (shown && element && overlay.footprint) {
-        follow.value = true;
-        overlay.setOpacity(opacity.value / 100);
-        overlay.project(element);
-        frameFootprint(overlay.footprint);
-        map?.on('dragstart', stopFollowing);
-    } else {
-        overlay.unproject();
-        map?.off('dragstart', stopFollowing);
-    }
-});
-
-watch(opacity, (value) => overlay?.setOpacity(value / 100));
-
-onUnmounted(dropOverlay);
 
 /**
  * Save the stream to the user's Video Wall & focus the wall - opening
