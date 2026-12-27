@@ -29,7 +29,7 @@ function tak(
     flight.tak.mockMarti.unshift(async (request: IncomingMessage, response: ServerResponse) => {
         if (!request.method || !request.url) return false;
         const url = new URL(request.url, 'https://tak.example');
-        if (!url.pathname.startsWith('/Marti/api/excheck') && !url.pathname.startsWith('/Marti/api/missions/') && !url.pathname.startsWith('/Marti/sync/')) return false;
+        if (!url.pathname.startsWith('/Marti/api/excheck') && !url.pathname.startsWith('/Marti/api/missions/') && !url.pathname.startsWith('/Marti/sync/') && !url.pathname.startsWith('/Marti/api/files/')) return false;
 
         const seen: Seen = {
             method: request.method,
@@ -612,7 +612,7 @@ test('POST: api/marti/excheck/template - stores the template for the channels as
         assert.equal(attach.method, 'PUT');
         assert.equal(attach.query.get('creatorUid'), IDENTITY);
         assert.deepEqual(JSON.parse(attach.body), { hashes: ['abc123def456'] });
-        assert.ok(!seen.some(r => r.path === '/Marti/sync/delete'));
+        assert.ok(!seen.some(r => r.method === 'DELETE'));
     } catch (err) {
         assert.ifError(err);
     }
@@ -633,9 +633,9 @@ test('POST: api/marti/excheck/template - removes the file again when it cannot b
             body: { template, channels: ['Police'] },
         }, false);
         assert.equal(res.status, 403);
-        const removed = seen.find(r => r.path === '/Marti/sync/delete');
+        const removed = seen.find(r => r.method === 'DELETE');
         assert.ok(removed, 'the file is removed');
-        assert.equal(removed.query.get('hash'), 'abc123def456');
+        assert.equal(removed.path, '/Marti/api/files/abc123def456');
     } catch (err) {
         assert.ifError(err);
     }

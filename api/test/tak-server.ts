@@ -314,7 +314,7 @@ export default class MockTAKServer {
         this.mockMarti = [async (request, response) => {
             if (!request.method || !request.url) {
                 return false;
-            } else if (request.method === 'GET' && request.url === '/files/api/config') {
+            } else if (request.method === 'GET' && request.url === '/Marti/api/files/config') {
                 response.setHeader('Content-Type', 'application/json');
                 response.write(JSON.stringify({ uploadSizeLimit: 50 }));
                 response.end();

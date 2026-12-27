@@ -230,7 +230,8 @@ const MISSION = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 
 /** A TAK Server that holds the files it is given, counts uploads and attaches, and can be told to fail */
 function tak(state: { has: Set<string>; uploads: number; attached: string[]; failAttach: boolean; limit?: number }) {
-    flight.tak.mockMarti.push(async (request: IncomingMessage, response: ServerResponse) => {
+    // Ahead of the default handlers, which answer the file config too
+    flight.tak.mockMarti.unshift(async (request: IncomingMessage, response: ServerResponse) => {
         if (!request.method || !request.url) return false;
         const url = new URL(request.url, 'https://localhost');
         if (request.method === 'GET' && url.pathname === '/Marti/api/files/config') {
