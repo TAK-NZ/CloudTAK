@@ -2107,6 +2107,11 @@ cover at all.
   identical to media-infra's `docker-container/lib/srt-passphrase.ts`, a value pinned in both
   test suites), and `protocols()` adds `&passphrase=` to the SRT URL (also in the TAK Server feed
   URL) and marks SRT encrypted. The two must be deployed together.
+- A lease the media server refuses to create a path for is deleted again (`discard()` in
+  `video-service.ts`), with its TAK Server video feed. Upstream keeps it, and media-infra's path
+  sync then retries it until it expires.
+- A path that pulls from an outside source has no `srtPublishPassphrase`: MediaMTX refuses such a
+  path as a whole. media-infra sends an empty one.
 - A lease whose source is an HLS URL has no MediaMTX path (media-infra serves it through its HLS
   proxy), so `protocols()` returns only HLS for it and `feedUrl()` falls back to HLS.
 - ATAK takes the passphrase from `passphrase=` in an SRT URL (separate Passphrase field in the

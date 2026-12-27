@@ -659,21 +659,44 @@ export default class VideoServiceControl {
         }
 
         if (!hls) {
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: Object.fromEntries(headers.entries()),
-                safeUrlAllow: [new URL(video.url!).hostname],
-                body: JSON.stringify({
-                    name: lease.path,
-                    source: lease.proxy || undefined,
-                    record: lease.recording,
-                }),
-            });
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: Object.fromEntries(headers.entries()),
+                    safeUrlAllow: [new URL(video.url!).hostname],
+                    body: JSON.stringify({
+                        name: lease.path,
+                        source: lease.proxy || undefined,
+                        record: lease.recording,
+                    }),
+                });
 
-            if (!res.ok) throw new Err(500, null, await res.text());
+                if (!res.ok) throw new Err(500, null, await res.text());
+            } catch (err) {
+                await this.discard(lease);
+                throw err;
+            }
         }
 
         return lease;
+    }
+
+    /**
+     * Remove a new lease the Media Server created no path for. Left in place it cannot be
+     * played, and the Media Server keeps trying to create its path. Failures are logged
+     * so the caller is told why the path was refused
+     */
+    private async discard(lease: Static<typeof VideoLeaseResponse>): Promise<void> {
+        try {
+            await this.config.models.VideoLease.delete(lease.id);
+
+            if (lease.publish) {
+                const api = await new TAKServerControl(this.config).asServer();
+                await api.Video.delete(lease.path);
+            }
+        } catch (err) {
+            console.error(err);
+        }
     }
 
     /**
