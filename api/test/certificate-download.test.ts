@@ -78,7 +78,7 @@ test('withRootCA leaves the CAs as they are when the server cannot be reached', 
     assert.strictEqual(await withRootCA(ca, 'ssl://127.0.0.1:1'), ca);
 });
 
-test('the downloaded files open without the OpenSSL legacy provider', async () => {
+test('the downloaded files are AES-256 and open without the OpenSSL legacy provider', async () => {
     const server = await presenting(['server', 'intermediate', 'root']);
     const auth = { key: read('client.key'), cert: read('client.pem'), ca: [stored('intermediate')] };
     fs.writeFileSync(file('client.p12'), await generateClientP12(auth, 'client', 'secret'));
@@ -87,6 +87,13 @@ test('the downloaded files open without the OpenSSL legacy provider', async () =
 
     run('openssl pkcs12 -in client.p12 -passin pass:secret -nodes -out client-out.pem');
     run('openssl pkcs12 -in trust.p12 -passin pass:secret -nokeys -out trust-out.pem');
+
+    for (const name of ['client.p12', 'trust.p12']) {
+        // openssl reports the ciphers on stderr
+        const info = run(`openssl pkcs12 -in ${name} -passin pass:secret -info -noout 2>&1`);
+        assert.match(info, /AES-256-CBC/, name);
+        assert.doesNotMatch(info, /RC2|TripleDES/, name);
+    }
 
     assert.match(read('client-out.pem'), /PRIVATE KEY/);
     // Software which checks the whole chain accepts the server with this truststore

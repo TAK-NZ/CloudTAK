@@ -2640,8 +2640,9 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   software which checks the whole chain then rejects the server. `withRootCA()` in
   `api/stateless/lib/certificate.ts` reads the chain the server presents and adds the Root which signed a CA already
   held. `GET /api/connection/:connectionid/auth` calls it for `type=truststore`.
-- **Both downloaded files use 3DES** (`-legacy -descert`, the `P12_FORMAT` of `certificate.ts`). Upstream's `-legacy`
-  alone encrypts with RC2-40, which OpenSSL 3 does not open without its legacy provider.
+- **Both downloaded files use OpenSSL's current format** (AES-256, SHA-256 MAC): `certificate.ts` does not pass
+  upstream's `-legacy`, which encrypts the certificates with RC2-40 so that OpenSSL 3 does not open them by default.
+  Software too old to read AES-256 has to have the file converted.
 
 ---
 

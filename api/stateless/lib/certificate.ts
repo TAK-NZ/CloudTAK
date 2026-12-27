@@ -16,13 +16,6 @@ import type { CertificateResponse } from '../../common/types.js';
  */
 export const CHANNELS_EKU_OID = '1.2.840.113549.1.9.7';
 
-/**
- * The PKCS#12 format of the downloaded files. `-legacy` alone encrypts the certificates
- * with RC2-40, which OpenSSL 3 will not open without its legacy provider. With `-descert`
- * they are 3DES, which current tools and older TAK clients both read
- */
-const P12_FORMAT = ['-legacy', '-descert'];
-
 function isRoot(cert: X509Certificate): boolean {
     return cert.checkIssued(cert) && cert.verify(cert.publicKey);
 }
@@ -133,7 +126,6 @@ export async function generateClientP12(
 
         const args = [
             'pkcs12',
-            ...P12_FORMAT,
             '-export',
             '-in', certPath,
             '-inkey', keyPath,
@@ -227,7 +219,6 @@ export async function generateTrustP12(
     try {
         const args = [
             'pkcs12',
-            ...P12_FORMAT,
             '-export',
             '-nokeys',
             '-in', caPath,
