@@ -14,7 +14,7 @@ import Schema from '@openaddresses/batch-schema';
 import * as Default from '../lib/constants.js';
 import { generateClientP12, generateTrustP12, withRootCA } from '../lib/certificate.js';
 import { needsCertRenewal } from '../lib/cert-health.js';
-import AuthentikProvider, { machineUsernameFor, machineUsernameFromCertSubject } from '../lib/authentik-provider.js';
+import AuthentikProvider, { machineUsernameFor, machineUsernameFromCertSubject, MACHINE_USER_PREFIX } from '../lib/authentik-provider.js';
 import { certRenewalConfigured, renewConnectionCert } from '../lib/connection-cert.js';
 import { TAKAPI, APIAuthCertificate } from '@tak-ps/node-tak';
 import { uniqueViolation } from '../lib/pg-error.js';
@@ -636,18 +636,20 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             await config.hub.connectionSync(req.params.connectionid, { deleted: true });
 
-            // Revoke the TAK server certificate so the account can no longer authenticate
+            // Revoke the certificate of the connection's machine user, so it can no longer authenticate. Any other
+            // certificate (a person's login, an uploaded P12, possibly the admin certificate) is not the connection's to revoke.
             if (connection.auth.cert && config.server.auth.cert && config.server.auth.key) {
                 try {
                     const x509 = new X509Certificate(connection.auth.cert);
-                    // TAK Server revoke API takes the SHA-256 fingerprint without colons
-                    const certHash = x509.fingerprint256.replace(/:/g, '');
-                    const takApi = await TAKAPI.init(
-                        new URL(String(config.server.api)),
-                        new APIAuthCertificate(config.server.auth.cert, config.server.auth.key),
-                    );
-                    await takApi.Certificate.revoke(certHash);
-                    console.log(`Revoked TAK certificate for connection ${req.params.connectionid}`);
+                    if (machineUsernameFromCertSubject(x509.subject)?.startsWith(MACHINE_USER_PREFIX)) {
+                        const takApi = await TAKAPI.init(
+                            new URL(String(config.server.api)),
+                            new APIAuthCertificate(config.server.auth.cert, config.server.auth.key),
+                        );
+                        // TAK Server looks certificates up by the SHA-256 fingerprint with colons, as Node formats it
+                        await takApi.Certificate.revoke(x509.fingerprint256);
+                        console.log(`Revoked TAK certificate for connection ${req.params.connectionid}`);
+                    }
                 } catch (err) {
                     // Don't block deletion — log and continue
                     console.error(`Failed to revoke TAK certificate for connection ${req.params.connectionid}:`, err);
