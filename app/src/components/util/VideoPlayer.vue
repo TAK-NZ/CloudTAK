@@ -41,7 +41,11 @@
                     :ref='bindPlayer'
                     class='live-video'
                 >
-                    <live-video-skin class='live-video-skin'>
+                    <live-video-skin
+                        :ref='bindSkin'
+                        class='live-video-skin'
+                        :data-no-fullscreen='hideFullscreen || undefined'
+                    >
                         <video
                             :ref='bindVideo'
                             muted
@@ -133,6 +137,8 @@ export type VideoPlayerMetadata = {
 const props = defineProps<{
     url?: string;
     lease?: number;
+    /** Leave out the player's own full screen button, where there is another way */
+    hideFullscreen?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -231,6 +237,15 @@ function bindVideo(el: Element | ComponentPublicInstance | null): void {
 
     exposeStreamSource(el);
     videoEl.value = el;
+}
+
+/** The controls live in the skin's shadow root, which page styles do not reach */
+function bindSkin(el: Element | ComponentPublicInstance | null): void {
+    if (!(el instanceof Element) || !el.shadowRoot || el.shadowRoot.querySelector('style[data-cloudtak]')) return;
+    const style = document.createElement('style');
+    style.dataset.cloudtak = '';
+    style.textContent = ':host([data-no-fullscreen]) media-fullscreen-button { display: none !important; }';
+    el.shadowRoot.appendChild(style);
 }
 
 /**

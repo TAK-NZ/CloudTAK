@@ -53,6 +53,8 @@
         :padded='false'
         :offstage='onMap'
         :peek='peeking'
+        :fit='!fullscreen'
+        :fullscreen='fullscreen'
         class='video-container'
         @close='emit("close")'
     >
@@ -126,9 +128,20 @@
                 />
             </TablerIconButton>
             <TablerIconButton
+                v-if='appStore.isMobileDetected'
+                title='Full screen'
+                @click='setFullscreen(true)'
+            >
+                <IconMaximize
+                    :size='24'
+                    stroke='1'
+                />
+            </TablerIconButton>
+
+            <TablerIconButton
                 v-if='canShowOnMap'
                 title='Show on map'
-                @click='floatStore.videoOnMap = uid'
+                @click='moveToMap'
             >
                 <IconMapShare
                     :size='24'
@@ -155,7 +168,24 @@
             </template>
         </template>
 
-        <div class='h-100 w-100 d-flex flex-column'>
+        <div
+            class='h-100 w-100 d-flex flex-column position-relative'
+            :style='{ "--video-aspect": aspect }'
+        >
+            <button
+                v-if='fullscreen'
+                type='button'
+                class='video-fullscreen-exit'
+                title='Exit full screen'
+                aria-label='Exit full screen'
+                @click='setFullscreen(false)'
+            >
+                <IconMinimize
+                    :size='24'
+                    stroke='1.5'
+                />
+            </button>
+
             <TablerAlert
                 v-if='pushError'
                 class='w-100 mb-0'
@@ -163,20 +193,37 @@
                 :compact='true'
                 :err='pushError'
             />
-            <div class='video-container__stage flex-grow-1 d-flex'>
+            <div
+                class='video-container__stage flex-grow-1 d-flex'
+                @playing.capture='keepScreenOn'
+                @loadedmetadata.capture='measure'
+                @resize.capture='measure'
+            >
                 <VideoPlayer
                     ref='player'
                     class='flex-grow-1'
+                    :style='{
+                        "--video-zoom": zoom.scale,
+                        "--video-pan-x": `${zoom.x}px`,
+                        "--video-pan-y": `${zoom.y}px`
+                    }'
                     :url='video.config.url'
                     :lease='video.config.lease'
+                    :hide-fullscreen='appStore.isMobileDetected'
+                    @pointerdown='pinch.down'
+                    @pointermove='pinch.move'
+                    @pointerup='pinch.up'
+                    @pointercancel='pinch.up'
                     @metadata='metadata = $event'
                     @telemetry='onTelemetry'
                     @protocol='onProtocol'
+                    @error='screenMayDim'
                 >
                     <template #overlay>
                         <VideoMarkers
                             v-if='markers.shown.value && !onMap'
                             :video='player?.videoElement()'
+                            :view='zoom'
                             :points='markers.points.value'
                             :ghosts='markers.ghosts.value'
                             :aligning='markers.aligning.value'
@@ -213,7 +260,9 @@
  * with stream metadata and push-to-Video-Wall support.
  */
 
-import { ref, computed, watch, nextTick, onUnmounted, useTemplateRef } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted, useTemplateRef } from 'vue'
+import { useRouter } from 'vue-router';
+import { StatusBar } from '@capacitor/status-bar';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { server } from '../../../std.ts';
 import StatusDot from './../../util/StatusDot.vue';
@@ -225,6 +274,9 @@ import VideoAlignBar from '../../util/video/VideoAlignBar.vue';
 import { useVideoMarkers } from '../../util/video/use-video-markers.ts';
 import { takeMapTaps, clearSpot, tapZoom } from '../../util/video/map-tap.ts';
 import { useAppStore } from '../../../stores/app.ts';
+import { useDeviceStore } from '../../../stores/device.ts';
+import { usePinchZoom } from '../../util/video/pinch-zoom.ts';
+import { syncStatusBarHeight } from '../../../utils/system-insets.ts';
 import { footprint, type Telemetry, type Footprint } from '../../util/video/klv.ts';
 import type { PlaybackProtocol } from '../../util/video/protocol.ts';
 import VideoMapOverlay from '../../../lib/video-map.ts';
@@ -239,6 +291,8 @@ import {
     IconCast,
     IconMapPins,
     IconMapShare,
+    IconMaximize,
+    IconMinimize,
     IconPictureInPicture,
     IconTarget,
     IconUsersGroup,
@@ -265,6 +319,24 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['close']);
+
+const router = useRouter();
+
+/** The shape of the picture, which the window takes on a phone held upright */
+const aspect = ref('16 / 9');
+
+function measure(event: Event): void {
+    const element = event.target;
+    if (element instanceof HTMLVideoElement && element.videoWidth && element.videoHeight) {
+        aspect.value = `${element.videoWidth} / ${element.videoHeight}`;
+    }
+}
+
+async function moveToMap(): Promise<void> {
+    floatStore.videoOnMap = props.uid;
+    // On a phone the menu or details the video was opened from would hide the map
+    if (appStore.isMobileDetected) await router.push('/');
+}
 
 const video = ref(floatStore.panes.get(props.uid) as Pane<PaneVideoConfig>);
 
@@ -293,6 +365,70 @@ const opacity = ref(85);
 const follow = ref(true);
 const onMap = computed(() => floatStore.videoOnMap === props.uid);
 const markers = useVideoMarkers(() => player.value?.videoElement());
+
+// ── Full screen, on a phone ─────────────────────────────────────────────
+
+const fullscreen = computed(() => floatStore.videoFullscreen === props.uid);
+
+function setFullscreen(value: boolean): void {
+    floatStore.videoFullscreen = value ? props.uid : undefined;
+}
+
+/** A phone's own bar across the top goes too, so the picture has the whole screen */
+async function showStatusBar(shown: boolean): Promise<void> {
+    if (!isNativePlatform()) return;
+    try {
+        if (shown) {
+            await StatusBar.show();
+            // Turning the phone while it was hidden recorded its height as nothing
+            await syncStatusBarHeight();
+        } else {
+            await StatusBar.hide();
+        }
+    } catch (err) {
+        console.warn('Failed to change the status bar', err);
+    }
+}
+
+const pinch = usePinchZoom(
+    // A finger on the picture is moving markers while they are lined up
+    () => fullscreen.value && !markers.aligning.value && !markers.picking.value,
+    () => {
+        const element = player.value?.videoElement();
+        return element?.videoWidth ? element.videoWidth / element.videoHeight : undefined;
+    }
+);
+const zoom = pinch.zoom;
+
+watch(fullscreen, (full) => {
+    pinch.reset();
+    void showStatusBar(!full);
+});
+
+onMounted(() => window.addEventListener('resize', pinch.reset));
+
+onUnmounted(() => {
+    window.removeEventListener('resize', pinch.reset);
+    if (!fullscreen.value) return;
+    setFullscreen(false);
+    void showStatusBar(true);
+});
+
+// ── The screen stays on while a phone or tablet is playing the video ────
+
+let releaseScreen: (() => Promise<void>) | undefined;
+
+function keepScreenOn(): void {
+    if (releaseScreen || !(appStore.isMobileDetected || isNativePlatform())) return;
+    releaseScreen = useDeviceStore().wakeLock.hold();
+}
+
+function screenMayDim(): void {
+    void releaseScreen?.();
+    releaseScreen = undefined;
+}
+
+onUnmounted(screenMayDim);
 
 /** A marker is in the picture, so there is something to line up */
 const hasTarget = computed(() => markers.points.value.some((p) => Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1));
@@ -509,6 +645,52 @@ async function pushToWall(): Promise<void> {
     }
 }
 
+@media (orientation: portrait) {
+    .floating-pane--fit .video-container__stage > .video-player {
+        height: auto !important;
+        aspect-ratio: var(--video-aspect);
+        max-height: calc(var(--cloudtak-modal-frame-height) - 50px);
+        flex: none;
+    }
+}
+
+/* On a phone the label covers the corner where a drone burns in the date and time */
+.floating-pane-modal-frame.video-container .protocol-badge {
+    display: none;
+}
+
+/* Nothing inside the player, zoomed or not, may cover the way out */
+.floating-pane--fullscreen .video-container__stage {
+    isolation: isolate;
+}
+
+.floating-pane--fullscreen .video-player {
+    overflow: hidden;
+    /* Two fingers zoom the picture, not the page */
+    touch-action: none;
+}
+
+/* The picture alone, so the player's controls stay where they are */
+.floating-pane--fullscreen .video-player video {
+    transform: translate(var(--video-pan-x, 0px), var(--video-pan-y, 0px)) scale(var(--video-zoom, 1));
+}
+
+.video-fullscreen-exit {
+    position: absolute;
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    right: calc(8px + env(safe-area-inset-right, 0px));
+    z-index: 20;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 8px;
+}
+
 .floating-pane--peek .video-container__stage {
     flex-direction: column;
 }
@@ -559,6 +741,30 @@ async function pushToWall(): Promise<void> {
 
     .video-map-bar__opacity {
         width: 70px;
+    }
+}
+
+/* A short screen has no room to hold the bar up high: it goes to the bottom edge,
+ * in the gap between the GPS panel (220px) and the map's scale and attribution */
+@media (orientation: landscape) and (max-height: 500px) {
+    .video-map-bar {
+        left: calc(236px + var(--cloudtak-edge-left));
+        right: auto;
+        bottom: max(8px, env(safe-area-inset-bottom, 0px));
+        /* 494px: the GPS panel, the attribution and their gaps. Narrower phones wrap the controls */
+        max-width: max(210px, calc(100vw - 494px - var(--cloudtak-edge-left) - var(--cloudtak-edge-right)));
+        flex-wrap: wrap;
+        justify-content: center;
+        transform: none;
+    }
+
+    .video-map-bar__title {
+        min-width: 0;
+    }
+
+    .video-map-bar__opacity {
+        flex-shrink: 1;
+        width: 80px !important;
     }
 }
 

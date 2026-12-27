@@ -27,6 +27,10 @@ export function coerceWakeLockMode(value: unknown): WakeLockMode {
 export class WakeLockPermission {
     private readonly battery = new BatteryStatus();
     private mode: WakeLockMode = WAKE_LOCK_DEFAULT;
+    /** Activities keeping the screen on for as long as they last, whatever the preference */
+    private holds = 0;
+    /** Whether the preference, or the user asking for permission, wants the screen on */
+    private preferred = false;
 
     constructor(private readonly context: DevicePermissionContext) {}
 
@@ -57,6 +61,26 @@ export class WakeLockPermission {
         }
     }
 
+    /**
+     * Keep the screen on while something needs it, a video playing say.
+     *
+     * @returns what to call once it no longer does
+     */
+    hold(): () => Promise<void> {
+        this.holds++;
+        const taken = this.keepOn();
+        let held = true;
+
+        return async () => {
+            if (!held) return;
+            held = false;
+            // A release which overtook the request would leave the screen on
+            await taken;
+            this.holds--;
+            if (!this.holds && !this.preferred) await this.letSleep();
+        };
+    }
+
     async teardown(): Promise<void> {
         this.mode = WAKE_LOCK_DEFAULT;
         await this.battery.unwatch();
@@ -74,7 +98,19 @@ export class WakeLockPermission {
         }
     }
 
+    private async keepOn(): Promise<void> {
+        if (!await this.isSupported()) return;
+
+        try {
+            await KeepAwake.keepAwake();
+        } catch (err) {
+            console.warn('Failed to keep the screen awake', err);
+        }
+    }
+
     private async acquire(): Promise<void> {
+        this.preferred = true;
+
         try {
             await KeepAwake.keepAwake();
             this.context.setWakeLockSentinel(null);
@@ -116,6 +152,8 @@ export class WakeLockPermission {
             return;
         }
 
+        this.preferred = true;
+
         try {
             await KeepAwake.keepAwake();
             this.context.setWakeLockSentinel(null);
@@ -125,7 +163,14 @@ export class WakeLockPermission {
         }
     }
 
+    /** Stop keeping the screen on for the preference. An activity holding it keeps it on */
     async releaseSentinel(): Promise<void> {
+        this.preferred = false;
+        if (this.holds) return;
+        await this.letSleep();
+    }
+
+    private async letSleep(): Promise<void> {
         const currentWakeLock = this.context.getWakeLockSentinel();
 
         if (await this.isSupported()) {

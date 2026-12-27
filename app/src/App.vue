@@ -126,6 +126,7 @@ import { applyServiceWorkerUpdate } from './utils/service-worker.ts';
 import { useAppStore } from './stores/app.ts';
 import { useMapStore } from './stores/map.ts';
 import { useDeviceStore } from './stores/device.ts';
+import { useFloatStore } from './stores/float.ts';
 import type { PushNotificationMessage } from './stores/device.ts';
 
 const route = useRoute();
@@ -280,6 +281,13 @@ onMounted(async () => {
     }
 
     removeBackButton = await addBackButtonListener(() => {
+        // Back leaves a full screen video before it leaves the page under it
+        const floats = useFloatStore();
+        if (floats.videoFullscreen) {
+            floats.videoFullscreen = undefined;
+            return;
+        }
+
         const back = window.history.state?.back;
         if (route.name === 'login' || !back || String(back).startsWith('/login')) {
             void minimizeApp();

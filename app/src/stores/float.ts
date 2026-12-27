@@ -121,10 +121,13 @@ export const useFloatStore = defineStore('float', {
         panes: Map<string, Pane>
         /** The one video pane whose picture is drawn on the map */
         videoOnMap?: string
+        /** The one video pane filling a phone's screen */
+        videoFullscreen?: string
     } => {
         return {
             panes: new Map(),
-            videoOnMap: undefined
+            videoOnMap: undefined,
+            videoFullscreen: undefined
         }
     },
     actions: {
