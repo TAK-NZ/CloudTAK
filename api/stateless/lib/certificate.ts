@@ -58,9 +58,10 @@ function presentedChain(url: URL, timeout: number): Promise<X509Certificate[]> {
 /**
  * The CA certificates of a connection, with the Root CA added if it is missing.
  *
- * TAK Server's enrolment returns the CAs up to the Intermediate, and software which checks
- * the whole chain rejects the server without the Root. The Root is taken from what the
- * server presents, and only if it signed one of the CAs already held
+ * node-tak's `Credentials.generate()` keeps only the first two CAs of TAK Server's enrolment
+ * response, so with a longer chain the Root is lost, and software which checks the whole chain
+ * rejects the server. This also repairs connections which already hold such a certificate. The
+ * Root is taken from what the server presents, and only if it signed one of the CAs already held
  *
  * @returns `ca` unchanged if it has a Root already, or none can be found
  */

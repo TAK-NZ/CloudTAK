@@ -2635,8 +2635,9 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
 
 ## Connection certificate downloads
 
-- **The truststore of an External Integration holds the Root CA.** TAK Server's enrolment returns the CAs only up to the
-  Intermediate, and software which checks the whole chain then rejects the server. `withRootCA()` in
+- **The truststore of an External Integration holds the Root CA.** node-tak's `Credentials.generate()` keeps only `ca0`
+  and `ca1` of TAK Server's enrolment response, which with an Enrollment, Intermediate and Root CA drops the Root, and
+  software which checks the whole chain then rejects the server. `withRootCA()` in
   `api/stateless/lib/certificate.ts` reads the chain the server presents and adds the Root which signed a CA already
   held. `GET /api/connection/:connectionid/auth` calls it for `type=truststore`.
 - **Both downloaded files use 3DES** (`-legacy -descert`, the `P12_FORMAT` of `certificate.ts`). Upstream's `-legacy`
