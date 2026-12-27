@@ -2654,6 +2654,11 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   `wakeLock.hold()` in `stores/device/wake-lock.ts` does this; Go Live holds it the same way, so closing a video cannot
   let the screen sleep under a live stream. On a sync keep `livestream.ts` using `hold()`.
 
+- **Taken early from upstream's rework of video on the map** (dfpc-coe/CloudTAK#2233, not yet merged there):
+  `lib/video-map.ts`, `lib/video-source-badge.ts` and the footprint checks in `klv.ts` (180°, corners more than 30 km
+  from the centre), with their tests. Its `useVideoOnMap` composable and 200 ms telemetry limit were not taken. On a
+  sync take upstream's `video-map.ts`, and keep the fork's additions to `klv.ts` named above.
+
 ## Connection certificate downloads
 
 - **The truststore of an External Integration holds the Root CA.** node-tak's `Credentials.generate()` keeps only `ca0`
