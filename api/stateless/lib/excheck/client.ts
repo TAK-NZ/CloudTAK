@@ -32,8 +32,9 @@ const BASE = '/Marti/api/excheck';
  * `clientUid` and `callsign` are the identity the TAK Server records for changes. Callers set them from the
  * signed-in user's profile and never from the browser.
  *
- * node-tak has no ExCheck client yet (dfpc-coe/node-tak#43), so this uses `TAKAPI.fetch` directly. Its
- * methods are the ones that client would have, so it can move there.
+ * It uses `TAKAPI.fetch` directly, as it was written before node-tak had an ExCheck client. node-tak has
+ * one since 12.44.0 (`api.ExCheck`), which names the fields of its data differently and lacks the channel,
+ * template list and Data Sync calls here, so moving to it would mean converting what the relay returns.
  */
 export default class ExCheckClient {
     api: TAKAPI;
