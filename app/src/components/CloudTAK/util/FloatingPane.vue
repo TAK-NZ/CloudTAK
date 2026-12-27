@@ -5,10 +5,16 @@
     >
         <div
             class='floating-pane-modal-frame w-100 d-flex flex-column overflow-hidden'
-            :class='{ "floating-pane--offstage": offstage, "floating-pane--peek": peek }'
+            :class='{
+                "floating-pane--offstage": offstage,
+                "floating-pane--peek": peek,
+                "floating-pane--fit": fit,
+                "floating-pane--fullscreen": fullscreen
+            }'
             v-bind='$attrs'
         >
             <div
+                v-if='!fullscreen'
                 style='height: 50px;'
                 class='d-flex align-items-center px-2 py-2 border-bottom flex-shrink-0'
             >
@@ -128,6 +134,16 @@ const props = defineProps({
     },
     /** On a small screen, shrink out of the way so the map behind can be tapped */
     peek: {
+        type: Boolean,
+        default: false
+    },
+    /** On a small screen held upright, be only as tall as the content rather than fill the screen */
+    fit: {
+        type: Boolean,
+        default: false
+    },
+    /** On a small screen, take all of it: no header, frame or margins */
+    fullscreen: {
         type: Boolean,
         default: false
     },
@@ -352,5 +368,37 @@ function touchEnd() {
 .floating-pane-modal-frame {
     height: var(--cloudtak-modal-frame-height);
     max-height: var(--cloudtak-modal-frame-height);
+}
+
+@media (orientation: portrait) {
+    .floating-pane-modal-frame.floating-pane--fit {
+        height: auto;
+    }
+}
+
+.modal:has(.floating-pane--fullscreen) {
+    padding: 0 !important;
+    background: #000 !important;
+}
+
+.modal:has(.floating-pane--fullscreen) .modal-dialog {
+    max-width: none;
+    width: 100%;
+    height: 100%;
+    min-height: 100%;
+    margin: 0;
+}
+
+.modal:has(.floating-pane--fullscreen) .modal-content {
+    height: 100%;
+    max-height: none !important;
+    border: 0;
+    border-radius: 0;
+    background: #000;
+}
+
+.floating-pane-modal-frame.floating-pane--fullscreen {
+    height: 100%;
+    max-height: none;
 }
 </style>

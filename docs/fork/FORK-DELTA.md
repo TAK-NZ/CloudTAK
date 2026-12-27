@@ -2633,6 +2633,24 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   which had arrived when the frame did, interpolated between packets (`telemetry-history.ts`). Where frames do not say
   when they arrived, or stop, telemetry is applied on arrival plus the delay, as before.
 
+## Video on phones
+
+- **The window fits the picture** on a phone held upright, rather than filling the screen (the `fit` prop of
+  `FloatingPane.vue`; the shape comes from the video element).
+- **Full screen** is a button in the video window. It is part of the app (the `fullscreen` prop of `FloatingPane.vue` and
+  `videoFullscreen` in `stores/float.ts`), because Capacitor's Android web view refuses the browser's own, so the
+  player's full screen button is hidden on phones (`hideFullscreen` of `VideoPlayer.vue`). It follows the way the phone
+  is held, hides the status bar, and Android's back button leaves it (`App.vue`).
+- **Two fingers zoom** the full screen picture, up to 5 times (`components/util/video/pinch-zoom.ts`). Only the `video`
+  element is scaled, so the player's controls stay put, and `VideoMarkers.vue` is told to measure again (`view`).
+  Zooming is off while markers are being lined up.
+- **Show on map** closes the menu or details the video was opened from. On a landscape phone the bar of the video on
+  the map sits at the bottom, between the GPS panel and the map's attribution.
+- The protocol label (WebRTC, HLS) is not shown on a phone: it covered the date and time a drone burns into the picture.
+- **The screen stays on** while a phone or tablet has a video playing, whatever the wake lock preference.
+  `wakeLock.hold()` in `stores/device/wake-lock.ts` does this; Go Live holds it the same way, so closing a video cannot
+  let the screen sleep under a live stream. On a sync keep `livestream.ts` using `hold()`.
+
 ## Connection certificate downloads
 
 - **The truststore of an External Integration holds the Root CA.** node-tak's `Credentials.generate()` keeps only `ca0`

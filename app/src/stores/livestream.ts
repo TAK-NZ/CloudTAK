@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, watch } from 'vue';
-import { KeepAwake } from '@capacitor-community/keep-awake';
 import { server } from '../std.ts';
 import ProfileConfig from '../base/profile.ts';
 import WhipPublisher from '../components/util/video/WhipPublisher.ts';
@@ -55,6 +54,7 @@ export const useLivestreamStore = defineStore('livestream', () => {
     const started = ref<number | undefined>();
 
     let publisher: WhipPublisher | undefined;
+    let releaseScreen: (() => Promise<void>) | undefined;
     let backgrounded = false;
     let removeBackgroundListener: (() => void) | undefined;
     let resumeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -232,9 +232,8 @@ export const useLivestreamStore = defineStore('livestream', () => {
                 stopHeadingWatch = watch(() => mapStore.deviceHeading, () => publishSensor());
             }
 
-            await KeepAwake.keepAwake().catch((err) => {
-                console.warn('Failed to keep the screen awake while streaming', err);
-            });
+            // A stop() during the awaits above has already let go of what there was
+            if (active.value) releaseScreen = useDeviceStore().wakeLock.hold();
 
             const remove = await addBackgroundStateListener(onBackgroundState);
             if (active.value) {
@@ -253,6 +252,8 @@ export const useLivestreamStore = defineStore('livestream', () => {
 
         const mapStore = useMapStore();
         const ended = lease.value;
+        const screen = releaseScreen;
+        releaseScreen = undefined;
 
         state.value = 'idle';
         error.value = reason;
@@ -284,6 +285,7 @@ export const useLivestreamStore = defineStore('livestream', () => {
 
         if (ended) await removeLease(ended.id);
 
+        await screen?.();
         const wakeLock = (await ProfileConfig.get('display_wakelock'))?.value;
         await useDeviceStore().wakeLock.applyPreference(wakeLock);
     }

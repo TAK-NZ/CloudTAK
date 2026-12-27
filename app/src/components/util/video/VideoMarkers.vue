@@ -113,6 +113,8 @@ const props = defineProps<{
     /** Without a marker in view: the tap awaited, in the picture or on the map */
     picking?: 'video' | 'map';
     picked?: PicturePoint;
+    /** Changes when the picture is zoomed or panned, which no resize reports */
+    view?: object;
     /** Pictures of the icons, where there is no map in this tab to take them from */
     images?: (id: string) => MarkerImage | undefined;
 }>();
@@ -251,6 +253,8 @@ watch(() => props.video, (video) => {
 }, { immediate: true, flush: 'post' });
 
 watch(() => props.points, measure);
+
+watch(() => props.view, measure, { flush: 'post' });
 
 watch(() => props.aligning, (aligning) => {
     last = undefined;
