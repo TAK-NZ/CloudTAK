@@ -126,6 +126,23 @@ function emit(name: string, event: Record<string, unknown>) {
     state.listeners.get(name)?.(event);
 }
 
+// A check writes its result to the database before it has finished acting on it, so a test that goes on to look at
+// anything else waits for the last thing the check does
+
+/** A check which passed ends by listing the pack */
+async function listed({ registry }: Loaded, id = ID) {
+    await vi.waitFor(() => expect(registry.packsOf(48).map((pack) => pack.id)).toContain(id));
+}
+
+/** A check which could not settle the file ends by saying so on the pack */
+async function noted({ store }: Loaded, text: string) {
+    await vi.waitFor(() => expect(store.packDownloads.get(ID)?.note).toContain(text));
+}
+
+// The store's poll does not run here: each test asks for the looks it wants. A store left over from an earlier test
+// can start its poll after that test ended, and would then go on checking the packs of the tests which follow
+vi.spyOn(globalThis, 'setInterval').mockImplementation((() => 0) as unknown as typeof setInterval);
+
 beforeEach(async () => {
     const sha = await import('../../utils/sha256.ts');
     vi.mocked(sha.sha256Stream).mockReset().mockImplementation(state.defaultHash as never);
@@ -225,7 +242,8 @@ describe('a download the system reports finished', () => {
         const loaded = await started();
         put(loaded.row.file!, ARCHIVE.length);
         emit('downloadCompleted', { id: loaded.row.download });
-        await vi.waitFor(async () => expect((await rowOf(loaded)).state).toBe('complete'));
+        await listed(loaded);
+        expect((await rowOf(loaded)).state).toBe('complete');
         expect((await rowOf(loaded)).installed).toBeGreaterThan(0);
         expect(loaded.store.packDownloads.has(ID)).toBe(false);
         expect(loaded.registry.packsOf(48).map((pack) => pack.id)).toEqual([ID]);
@@ -396,11 +414,11 @@ describe('after the app restarted and the downloader forgot the download', () =>
         state.hash = 'not-yet';
         put(loaded.row.file!, ARCHIVE.length);
         await loaded.store.reconcileOfflinePacks();
-        await vi.waitFor(async () => expect((await rowOf(loaded)).checks).toBe(1));
+        await noted(loaded, 'again');
+        expect((await rowOf(loaded)).checks).toBe(1);
         expect((await rowOf(loaded)).state).toBe('pending');
         expect(state.files.has(pathOf(loaded.row.file!))).toBe(true);
         expect(loaded.store.packDownloads.get(ID)).toMatchObject({ state: 'downloading' });
-        expect(loaded.store.packDownloads.get(ID)?.note).toContain('again');
         expect(downloader.download).toHaveBeenCalledTimes(1);
     });
 
@@ -411,17 +429,20 @@ describe('after the app restarted and the downloader forgot the download', () =>
         vi.mocked(sha.sha256Stream).mockRejectedValue(new Error('Stream read failed (500)'));
         put(loaded.row.file!, ARCHIVE.length);
         await loaded.store.reconcileOfflinePacks();
-        await vi.waitFor(async () => expect((await rowOf(loaded)).checks).toBe(1));
-        expect(loaded.store.packDownloads.get(ID)?.note).toContain('could not be read to be checked');
+        await noted(loaded, 'could not be read to be checked');
+        expect((await rowOf(loaded)).checks).toBe(1);
         for (let n = 2; n <= 4; n++) {
             // Not again at once
             await loaded.store.reconcileOfflinePacks();
             expect((await rowOf(loaded)).checks).toBe(n - 1);
             vi.setSystemTime(Date.now() + 61_000);
-            await loaded.store.reconcileOfflinePacks();
-            await vi.waitFor(async () => expect((await rowOf(loaded)).checks).toBe(n));
+            // Asked again until it takes: a pack whose last check is still finishing is passed over
+            await vi.waitFor(async () => {
+                await loaded.store.reconcileOfflinePacks();
+                expect((await rowOf(loaded)).checks).toBe(n);
+            });
         }
-        expect(loaded.store.packDownloads.get(ID)?.note).toContain('Cancel and try again');
+        await noted(loaded, 'Cancel and try again');
         expect(loaded.store.packDownloads.get(ID)?.note).toContain('Stream read failed (500)');
         // Enough: no more checks of a file that cannot be read, and nothing deleted
         const calls = vi.mocked(sha.sha256Stream).mock.calls.length;
@@ -455,7 +476,8 @@ describe('after the app restarted and the downloader forgot the download', () =>
         state.hash = 'not-yet';
         put(loaded.row.file!, ARCHIVE.length);
         await loaded.store.reconcileOfflinePacks();
-        await vi.waitFor(async () => expect((await rowOf(loaded)).checks).toBe(1));
+        await noted(loaded, 'Checking the file again');
+        expect((await rowOf(loaded)).checks).toBe(1);
         // Too soon: no second hash of a gigabyte
         await loaded.store.reconcileOfflinePacks();
         expect(state.hashCalls).toBe(1);
@@ -673,7 +695,7 @@ describe('packs shared between basemaps', () => {
         const row = await rowOf(loaded);
         put(row.file!, ARCHIVE.length);
         emit('downloadCompleted', { id: row.download });
-        await vi.waitFor(async () => expect((await rowOf(loaded)).state).toBe('complete'));
+        await listed(loaded);
         downloader.download.mockClear();
         return { ...loaded, first: await rowOf(loaded) };
     }
@@ -783,9 +805,9 @@ describe('packs shared between basemaps', () => {
         const update = await rowOf(loaded, ID);
         put(update.file!, ARCHIVE.length);
         emit('downloadCompleted', { id: update.download });
-        await vi.waitFor(async () => expect((await rowOf(loaded, ID)).state).toBe('complete'));
-        await vi.waitFor(async () => expect(await loaded.db.offline_pack.get(oldId)).toBeUndefined());
-        expect(loaded.registry.packsOf(48).map((pack) => pack.id)).toEqual([ID]);
+        await vi.waitFor(() => expect(loaded.registry.packsOf(48).map((pack) => pack.id)).toEqual([ID]));
+        expect((await rowOf(loaded, ID)).state).toBe('complete');
+        expect(await loaded.db.offline_pack.get(oldId)).toBeUndefined();
     });
 });
 describe('removeOfflinePack', () => {
@@ -812,7 +834,7 @@ describe('updating a pack', () => {
         const row = await rowOf(loaded);
         put(row.file!, ARCHIVE.length);
         emit('downloadCompleted', { id: row.download });
-        await vi.waitFor(async () => expect((await rowOf(loaded)).state).toBe('complete'));
+        await listed(loaded);
         downloader.download.mockClear();
         return { ...loaded, first: await rowOf(loaded) };
     }
@@ -839,11 +861,11 @@ describe('updating a pack', () => {
         const update = await rowOf(loaded, UPDATE_ID);
         put(update.file!, ARCHIVE.length);
         emit('downloadCompleted', { id: update.download });
-        await vi.waitFor(async () => expect((await rowOf(loaded, UPDATE_ID)).state).toBe('complete'));
-        await vi.waitFor(async () => expect(await loaded.db.offline_pack.get(ID)).toBeUndefined());
+        await vi.waitFor(() => expect(loaded.registry.packsOf(48).map((pack) => pack.id)).toEqual([UPDATE_ID]));
+        expect((await rowOf(loaded, UPDATE_ID)).state).toBe('complete');
+        expect(await loaded.db.offline_pack.get(ID)).toBeUndefined();
         expect(state.files.has(pathOf(loaded.first.file!))).toBe(false);
         expect(state.files.has(pathOf(update.file!))).toBe(true);
-        expect(loaded.registry.packsOf(48).map((pack) => pack.id)).toEqual([UPDATE_ID]);
     });
 
     it('keeps the pack in use when the update fails its check, even after the one fresh try', async () => {
