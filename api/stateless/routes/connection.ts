@@ -12,7 +12,7 @@ import { ConnectionAuth } from '../../common/connection-config.js';
 import { Channel, ChannelAccess } from '../lib/interface-user.js';
 import Schema from '@openaddresses/batch-schema';
 import * as Default from '../lib/constants.js';
-import { generateClientP12, generateTrustP12 } from '../lib/certificate.js';
+import { generateClientP12, generateTrustP12, withRootCA } from '../lib/certificate.js';
 import { needsCertRenewal } from '../lib/cert-health.js';
 import AuthentikProvider, { machineUsernameFor, machineUsernameFromCertSubject } from '../lib/authentik-provider.js';
 import { certRenewalConfigured, renewConnectionCert } from '../lib/connection-cert.js';
@@ -470,7 +470,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 res.end();
             } else if (req.query.type === 'truststore') {
                 const buff = await generateTrustP12(
-                    connection.auth,
+                    { ...connection.auth, ca: await withRootCA(connection.auth.ca ?? [], config.server.url) },
                     config.server.name + ' Truststore',
                     req.query.password,
                 );

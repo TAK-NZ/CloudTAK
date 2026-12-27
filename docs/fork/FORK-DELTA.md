@@ -2633,6 +2633,17 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   which had arrived when the frame did, interpolated between packets (`telemetry-history.ts`). Where frames do not say
   when they arrived, or stop, telemetry is applied on arrival plus the delay, as before.
 
+## Connection certificate downloads
+
+- **The truststore of an External Integration holds the Root CA.** node-tak's `Credentials.generate()` keeps only `ca0`
+  and `ca1` of TAK Server's enrolment response, which with an Enrollment, Intermediate and Root CA drops the Root, and
+  software which checks the whole chain then rejects the server. `withRootCA()` in
+  `api/stateless/lib/certificate.ts` reads the chain the server presents and adds the Root which signed a CA already
+  held. `GET /api/connection/:connectionid/auth` calls it for `type=truststore`.
+- **Both downloaded files use OpenSSL's current format** (AES-256, SHA-256 MAC): `certificate.ts` does not pass
+  upstream's `-legacy`, which encrypts the certificates with RC2-40 so that OpenSSL 3 does not open them by default.
+  Software too old to read AES-256 has to have the file converted.
+
 ---
 
 ## Notes for future syncs
