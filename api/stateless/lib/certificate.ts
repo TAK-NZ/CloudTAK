@@ -1,5 +1,7 @@
 import { Static } from '@sinclair/typebox';
 import { X509Certificate } from 'node:crypto';
+import tls from 'node:tls';
+import { isIP } from 'node:net';
 import { ConnectionAuth } from '../../common/connection-config.js';
 import { spawnSync } from 'child_process';
 import { tmpdir } from 'node:os';
@@ -13,6 +15,71 @@ import type { CertificateResponse } from '../../common/types.js';
  * PKCS#9 Challenge Password OID to its Extended Key Usage extension
  */
 export const CHANNELS_EKU_OID = '1.2.840.113549.1.9.7';
+
+function isRoot(cert: X509Certificate): boolean {
+    return cert.checkIssued(cert) && cert.verify(cert.publicKey);
+}
+
+/** The certificates a TAK Server presents when a client connects */
+function presentedChain(url: URL, timeout: number): Promise<X509Certificate[]> {
+    return new Promise((resolve, reject) => {
+        const socket = tls.connect({
+            host: url.hostname,
+            port: Number(url.port),
+            ...(isIP(url.hostname) ? {} : { servername: url.hostname }),
+            // Only reading what is presented: a certificate is used if it signed one already held
+            rejectUnauthorized: false,
+        }, () => {
+            const chain: X509Certificate[] = [];
+            const seen = new Set<string>();
+            let peer = socket.getPeerCertificate(true);
+            while (peer?.raw && !seen.has(peer.fingerprint256)) {
+                seen.add(peer.fingerprint256);
+                chain.push(new X509Certificate(peer.raw));
+                peer = peer.issuerCertificate;
+            }
+            resolve(chain);
+            socket.destroy();
+        });
+
+        socket.setTimeout(timeout, () => socket.destroy(new Error('Timed out reading the TAK Server certificate chain')));
+        // Also catches the server's complaint that no client certificate was sent
+        socket.on('error', reject);
+    });
+}
+
+/**
+ * The CA certificates of a connection, with the Root CA added if it is missing.
+ *
+ * TAK Server's enrolment returns the CAs up to the Intermediate, and software which checks
+ * the whole chain rejects the server without the Root. The Root is taken from what the
+ * server presents, and only if it signed one of the CAs already held
+ *
+ * @returns `ca` unchanged if it has a Root already, or none can be found
+ */
+export async function withRootCA(ca: string[], serverUrl: string, timeout = 5000): Promise<string[]> {
+    const held: X509Certificate[] = [];
+    for (const cert of ca) {
+        try {
+            held.push(new X509Certificate(Buffer.from(cert, 'base64')));
+        } catch {
+            // Reported when the truststore is generated
+        }
+    }
+
+    if (!held.length || held.some(isRoot)) return ca;
+
+    try {
+        const roots = (await presentedChain(new URL(serverUrl), timeout)).filter((root) => {
+            return isRoot(root) && held.some((cert) => cert.checkIssued(root) && cert.verify(root.publicKey));
+        });
+
+        return [...ca, ...roots.map((root) => root.raw.toString('base64'))];
+    } catch (err) {
+        console.warn('Failed to find the Root CA for a truststore', err);
+        return ca;
+    }
+}
 
 /**
  * Public metadata of an X509 certificate as returned by the Connection, Server & User APIs

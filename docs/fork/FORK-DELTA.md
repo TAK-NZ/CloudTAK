@@ -2633,6 +2633,13 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   which had arrived when the frame did, interpolated between packets (`telemetry-history.ts`). Where frames do not say
   when they arrived, or stop, telemetry is applied on arrival plus the delay, as before.
 
+## Connection certificate downloads
+
+- **The truststore of an External Integration holds the Root CA.** TAK Server's enrolment returns the CAs only up to the
+  Intermediate, and software which checks the whole chain then rejects the server. `withRootCA()` in
+  `api/stateless/lib/certificate.ts` reads the chain the server presents and adds the Root which signed a CA already
+  held. `GET /api/connection/:connectionid/auth` calls it for `type=truststore`.
+
 ---
 
 ## Notes for future syncs
