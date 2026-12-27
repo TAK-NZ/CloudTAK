@@ -444,10 +444,7 @@ export default class ExCheckClient {
     /** Remove a file from the TAK Server's file store by its hash, for a file that was stored and could not be used. Best effort */
     private async removeFile(hash: string): Promise<void> {
         try {
-            const url = new URL('/Marti/sync/delete', this.api.url);
-            url.searchParams.set('hash', hash);
-            const res = await this.api.fetch(url, { method: 'DELETE' }, true) as RawResponse;
-            await res.text();
+            await this.api.Files.delete(hash);
         } catch (err) {
             console.error(`not ok - could not remove the template file ${hash} after it could not be listed:`, err);
         }
