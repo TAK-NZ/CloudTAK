@@ -275,6 +275,54 @@ test('POST: api/video/lease - rejected proxy does not create a lease', async () 
     }
 });
 
+test('POST: api/video/lease - a lease the Media Server refuses is not kept', async () => {
+    const refusal = `{"status":"error","error":"'srtPublishPassphrase' can only be used when source is 'publisher'"}`;
+    agent.get('http://media-server:9997').intercept({
+        path: '/path',
+        method: 'POST',
+    }).reply(400, refusal);
+
+    flight.tak.mockMarti.unshift(async (request, response) => {
+        if (request.url?.startsWith('/Marti/api/video')) {
+            response.setHeader('Content-Type', 'application/json');
+            response.write(JSON.stringify({}));
+            response.end();
+            return true;
+        }
+        return false;
+    });
+    flight.tak.martiRequests.length = 0;
+
+    try {
+        const before = await flight.config!.models.VideoLease.count();
+        const res = await flight.fetch('/api/video/lease', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'Refused Source',
+                duration: 3600,
+                publish: true,
+                channel: 'Test Channel',
+                proxy: 'rtsp://93.184.215.14:554/live',
+            },
+        }, false);
+
+        assert.equal(res.status, 500, JSON.stringify(res.body));
+        assert.equal(res.body.message, refusal, 'The reason of the Media Server is returned');
+        assert.equal(await flight.config!.models.VideoLease.count(), before, 'No lease kept');
+        assert.ok(
+            flight.tak.martiRequests.some((r) => r.startsWith('DELETE /Marti/api/video/')),
+            'TAK Server video connection removed',
+        );
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        flight.tak.mockMarti.shift();
+    }
+});
+
 test('PATCH: api/video/lease/:lease - Publish pushes to TAK Server', async () => {
     const mediaClient = agent.get('http://media-server:9997');
 
