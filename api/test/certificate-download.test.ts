@@ -7,7 +7,7 @@ import path from 'node:path';
 import tls from 'node:tls';
 import type { AddressInfo } from 'node:net';
 import { X509Certificate } from 'node:crypto';
-import { generateTrustP12, withRootCA } from '../stateless/lib/certificate.js';
+import { generateClientP12, generateTrustP12, withRootCA } from '../stateless/lib/certificate.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloudtak-test-download-'));
 const file = (name: string) => path.join(dir, name);
@@ -78,13 +78,17 @@ test('withRootCA leaves the CAs as they are when the server cannot be reached', 
     assert.strictEqual(await withRootCA(ca, 'ssl://127.0.0.1:1'), ca);
 });
 
-test('a truststore with the Root lets the whole chain be checked', async () => {
+test('the downloaded files open without the OpenSSL legacy provider', async () => {
     const server = await presenting(['server', 'intermediate', 'root']);
     const auth = { key: read('client.key'), cert: read('client.pem'), ca: [stored('intermediate')] };
+    fs.writeFileSync(file('client.p12'), await generateClientP12(auth, 'client', 'secret'));
     fs.writeFileSync(file('trust.p12'), await generateTrustP12({ ...auth, ca: await withRootCA(auth.ca, server.url) }, 'trust', 'secret'));
     server.close();
 
-    run('openssl pkcs12 -legacy -in trust.p12 -passin pass:secret -nokeys -out trust-out.pem');
+    run('openssl pkcs12 -in client.p12 -passin pass:secret -nodes -out client-out.pem');
+    run('openssl pkcs12 -in trust.p12 -passin pass:secret -nokeys -out trust-out.pem');
 
+    assert.match(read('client-out.pem'), /PRIVATE KEY/);
+    // Software which checks the whole chain accepts the server with this truststore
     assert.match(run('openssl verify -CAfile trust-out.pem -untrusted intermediate.pem server.pem'), /server\.pem: OK/);
 });
