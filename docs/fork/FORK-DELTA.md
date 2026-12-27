@@ -1995,6 +1995,9 @@ upper bound, hours limits, possible double counting with ArcGIS traffic).
 `api/stateless/routes/config.ts` (`GET /api/config/coordinate-systems`),
 `app/src/utils/{coordinateFormat,coordinateSystems}.ts`,
 `app/src/components/util/CoordinateFormatSelect.vue`
+- The GPS panel's coordinates have their line to themselves, as upstream's do (the fork's "GPS location" label is
+  gone), and a format too long for the panel is set smaller rather than cut off (`fit()` in
+  `GPSPanelCoordinates.vue`, with the styles that keep its dropdown inside the panel).
 - The format dropdowns in user display settings and `/admin/config` show the full
   names ("Degrees & Decimal Minutes (DM)"). The same names are the hover text on
   the DD/DM/DMS/MGRS/UTM tabs. The names live in `COORD_MODES`.
