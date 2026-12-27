@@ -2617,9 +2617,9 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   left out, as are aircraft drawn at their height, which are not on the ground the model assumes.
 - On a sync, keep `slantRange` and the exported `PLACEHOLDER_PLATFORMS` in `klv.ts`, the `overlay` slot and the
   `video-player__stage` class in `VideoPlayer.vue`, and in `FloatingVideo.vue` the two buttons, the slot content, the
-  `video-container__stage` wrapper with the align bar, and `markers.corrected()` around `footprint()`, plus the `peek`
+  `video-container__stage` wrapper with the align bar, and the `place` option given to `useVideoOnMap()`, plus the `peek`
   prop and its styles in `FloatingPane.vue`. For the ground height keep the profile route, `markers.grounded()` ahead
-  of `footprint()` in `FloatingVideo.vue`, and the `warning` prop of `VideoAlignBar.vue`.
+  of `footprint()` in that `place` option, and the `warning` prop of `VideoAlignBar.vue`.
 - **On the Video Wall** each video has its own Show markers button, remembered in the browser. The wall is a tab with
   no map, so `components/util/video/wall-markers.ts` asks an open map tab of the same browser over a
   `BroadcastChannel` for the points in view and the pictures of their icons; `find-on-map.ts` is the one place which
@@ -2628,9 +2628,8 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   argument of `useVideoMarkers()` and the `images` prop of `VideoMarkers.vue`.
 - **The camera's icon on the map** is the one of the stream's source type, as in the video window header, rather than
   upstream's plain blue dot. `lib/video-source-badge.ts` draws it from the outlines of `VideoLeaseSourceType.vue`,
-  and `lib/video-map.ts` takes the source type as a fourth argument. On a sync with the video-on-map work
-  (dfpc-coe/CloudTAK#2221) keep the `sensor` symbol layer in place of the circle, and the argument passed from
-  `FloatingVideo.vue`.
+  and `lib/video-map.ts` takes the source type as a fourth argument. Upstream's rework (dfpc-coe/CloudTAK#2233)
+  carries both.
 - **Markers move with the picture.** Video and telemetry travel apart, so markers moved by a timer stall on some frames
   and jump two on others. `use-video-markers.ts` follows the video's frame callback and places them by the telemetry
   which had arrived when the frame did, interpolated between packets (`telemetry-history.ts`). Where frames do not say
@@ -2653,6 +2652,13 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
 - **The screen stays on** while a phone or tablet has a video playing, whatever the wake lock preference.
   `wakeLock.hold()` in `stores/device/wake-lock.ts` does this; Go Live holds it the same way, so closing a video cannot
   let the screen sleep under a live stream. On a sync keep `livestream.ts` using `hold()`.
+
+- **Upstream's rework of video on the map is taken early** (dfpc-coe/CloudTAK#2233, not yet merged there):
+  `utils/video-on-map.ts`, `lib/video-map.ts`, `lib/video-source-badge.ts` and the footprint checks in `klv.ts`, with
+  their tests. The fork's one change to `video-on-map.ts` is the `place` option (and `liveMap` in what it returns),
+  through which `FloatingVideo.vue` stands the footprint on the terrain and moves it by the viewer's alignment. The
+  200 ms limit is on the map only: `FloatingVideo.vue` hands every packet to the markers first. On a sync take
+  upstream's files, then put those back.
 
 ## Connection certificate downloads
 

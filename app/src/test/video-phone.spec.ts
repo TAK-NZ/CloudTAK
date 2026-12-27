@@ -17,7 +17,9 @@ vi.mock('../lib/video-map.ts', () => ({
     default: class {
         footprint = undefined;
         update = vi.fn();
+        project = vi.fn();
         unproject = vi.fn();
+        setOpacity = vi.fn();
         remove = vi.fn();
     },
 }));
