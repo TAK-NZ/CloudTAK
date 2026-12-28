@@ -2615,6 +2615,8 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   most 32 px, shrink in a narrow picture, and are see-through while aligning.
 - The database worker finds the points (`inView()` in `workers/atlas-database.ts`). Hidden markers and folders are
   left out, as are aircraft drawn at their height, which are not on the ground the model assumes.
+- A point is marked only within `markerRange()` (`camera.ts`): three times the distance to the frame centre, at least
+  5 km, and never past the horizon. A marker within that range but behind a hill is still drawn.
 - On a sync, keep `slantRange` and the exported `PLACEHOLDER_PLATFORMS` in `klv.ts`, the `overlay` slot and the
   `video-player__stage` class in `VideoPlayer.vue`, and in `FloatingVideo.vue` the two buttons, the slot content, the
   `video-container__stage` wrapper with the align bar, and the `place` option given to `useVideoOnMap()`, plus the `peek`
