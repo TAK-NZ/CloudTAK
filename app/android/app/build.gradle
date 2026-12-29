@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "nz.tak.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 14022001
-        versionName "14.22.1"
+        versionCode 14022003
+        versionName "14.22.3"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
