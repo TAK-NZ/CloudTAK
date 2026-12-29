@@ -17,10 +17,13 @@ function fakeMap() {
     const moved = vi.fn();
     const insert = (id: string, before?: string) => layers.splice(before ? layers.indexOf(before) : layers.length, 0, id);
     const images = new Set<string>();
+    /** A map whose WebGL context is lost has no style */
+    const style = { lost: false };
     /** The image of each layer which draws one */
     const icons = new Map<string, unknown>();
 
     const map = {
+        getStyle: () => style.lost ? undefined : {},
         addSource: (id: string, spec: Record<string, unknown>) => {
             sources.set(id, { spec, setData: vi.fn(), setCoordinates: vi.fn(), play: vi.fn(), pause: vi.fn() });
         },
@@ -45,7 +48,7 @@ function fakeMap() {
         setPaintProperty: paint
     };
 
-    return { map: map as unknown as MapLibreMap, sources, layers, paint, moved, images, icons };
+    return { map: map as unknown as MapLibreMap, sources, layers, paint, moved, images, icons, style };
 }
 
 const video = () => {
@@ -216,5 +219,21 @@ describe('VideoMapOverlay', () => {
 
         expect(paint).toHaveBeenCalledWith('video-map-a-picture', 'raster-opacity', 0.5);
         overlay.remove();
+    });
+
+    it('adds nothing while the map has no style, and draws once it is back', () => {
+        const { map, sources, layers, style } = fakeMap();
+        const overlay = new VideoMapOverlay(map, 'a', () => 'markers');
+        style.lost = true;
+        overlay.update(at(1));
+        overlay.project(video());
+        expect(sources.size).toBe(0);
+        expect(layers).toEqual(['basemap', 'markers']);
+        expect(overlay.projecting).toBeUndefined();
+
+        style.lost = false;
+        overlay.update(at(2));
+        expect(sources.has('video-map-a')).toBe(true);
+        expect(layers).toContain('video-map-a-outline');
     });
 });

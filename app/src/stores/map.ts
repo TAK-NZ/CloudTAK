@@ -72,6 +72,7 @@ import { applyStandaloneTerrain } from '../utils/standalone-terrain.ts';
 import { CameraFollower } from '../utils/camera-follower.ts';
 import { db, suspendDatabase, resumeDatabase, liveQuery } from '../database.ts';
 import { serializeWorkerBootConfig } from '../utils/worker-boot.ts';
+import { whenStyle } from '../utils/map-style.ts';
 
 import type { ProfileOverlay, Feature } from '../types.ts';
 import type { LngLat, LngLatLike, Point, MapMouseEvent, MapGeoJSONFeature, GeoJSONSource, LayerSpecification, PropertyValueSpecification } from 'maplibre-gl';
@@ -1512,7 +1513,7 @@ export const useMapStore = defineStore('cloudtak', {
                 } else if (msg.type === WorkerMessageType.Profile_Speed_Unit) {
                     this.speedUnit = msg.body.unit;
                 } else if (msg.type === WorkerMessageType.Map_Projection) {
-                    map.setProjection(msg.body);
+                    void whenStyle(map).then(() => map.setProjection(msg.body));
                 } else if (msg.type === WorkerMessageType.Broadcast_State) {
                     useSharingStore().setBroadcast(msg.body.active === true, msg.body.by || null);
                 } else if (msg.type === WorkerMessageType.Version_Change) {
@@ -1819,6 +1820,7 @@ export const useMapStore = defineStore('cloudtak', {
                 const displayProjection = await ProfileConfig.get('display_projection');
 
                 if (displayProjection && displayProjection.value === 'globe') {
+                    await whenStyle(map);
                     map.setProjection({ type: "globe" });
                 }
 
@@ -2132,6 +2134,7 @@ export const useMapStore = defineStore('cloudtak', {
 
             OverlayManager.applyOrder();
 
+            await whenStyle(this.map);
             this._history = markRaw(new HistoryLayer(this));
             try {
                 this.history.init();

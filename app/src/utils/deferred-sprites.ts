@@ -7,15 +7,19 @@
 * data saver on, the sheets of other hosts are added after the map is up, one at a time, and the map picks their images up as
 * they arrive (the images of a named sprite are skipped by the icon resolver, see stores/modules/icons.ts).
 */
+import { whenStyle } from './map-style.ts';
+
 export interface SpriteSource {
     id: string;
     url: string;
 }
 /** The part of a MapLibre map this needs */
 export interface SpriteMap {
+    getStyle(): unknown;
     addSprite(id: string, url: string): unknown;
     once(type: 'idle', listener: () => void): unknown;
-    off(type: 'idle', listener: () => void): unknown;
+    on(type: 'styledata', listener: () => void): unknown;
+    off(type: 'idle' | 'styledata', listener: () => void): unknown;
 }
 /** The longest to wait for one sheet before moving on to the next */
 export const SPRITE_STEP_TIMEOUT_MS = 120_000;
@@ -40,6 +44,10 @@ export async function addSpritesInOrder(
     for (const sprite of sprites) {
         if (cancelled()) return;
         try {
+            // A sheet can take minutes on a slow link, long enough for the context to be lost, see utils/map-style.ts
+            await whenStyle(map);
+            if (cancelled()) return;
+
             // Registered before the sheet is asked for, so an idle that comes at once is not missed
             const idle = nextIdle(map, timeoutMs);
             map.addSprite(sprite.id, sprite.url);
