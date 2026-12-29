@@ -3,12 +3,18 @@ import { addSpritesInOrder, SPRITE_STEP_TIMEOUT_MS } from './deferred-sprites.ts
 function fakeMap() {
     const idle = new Set<() => void>();
     const added: string[] = [];
+    const styled = new Set<() => void>();
+    const style = { lost: false };
     return {
+        style,
+        getStyle: () => style.lost ? undefined : {},
+        on: (_t: 'styledata', fn: () => void) => { styled.add(fn); },
+        restore() { style.lost = false; for (const fn of [...styled]) fn(); },
         added,
         listeners: idle,
         addSprite: vi.fn((id: string) => { added.push(id); }),
         once: (_t: 'idle', fn: () => void) => { idle.add(fn); },
-        off: (_t: 'idle', fn: () => void) => { idle.delete(fn); },
+        off: (_t: 'idle' | 'styledata', fn: () => void) => { idle.delete(fn); styled.delete(fn); },
         fire() { for (const fn of [...idle]) { idle.delete(fn); fn(); } },
     };
 }
@@ -40,6 +46,19 @@ describe('addSpritesInOrder (TAK-NZ/CloudTAK#391)', () => {
         await done;
         expect(map.listeners.size).toBe(0);
     });
+    it('waits for the style of a map which has lost its WebGL context', async () => {
+        const map = fakeMap();
+        map.style.lost = true;
+        const done = addSpritesInOrder(map, sprites.slice(0, 1), () => false);
+        await vi.advanceTimersByTimeAsync(SPRITE_STEP_TIMEOUT_MS + 1);
+        expect(map.added).toEqual([]);
+        map.restore();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(map.added).toEqual(['a']);
+        map.fire();
+        await done;
+    });
+
     it('stops when the map was torn down', async () => {
         const map = fakeMap();
         let gone = false;

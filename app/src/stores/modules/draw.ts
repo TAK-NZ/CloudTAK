@@ -28,6 +28,7 @@ import { std, server } from '../../std.ts';
 import type { Feature, FeatureCollection } from '../../types.ts';
 import type { paths } from '@cloudtak/api-types';
 import OverlayManager from '../../base/overlay.ts';
+import { hasStyle } from '../../utils/map-style.ts';
 
 type AugmentedBasemapResponse = paths['/api/basemap']['get']['responses']['200']['content']['application/json']['items'][0];
 import type { Polygon, Position, LineString, Feature as GeoJSONFeature, FeatureCollection as GeoJSONFeatureCollection } from 'geojson';
@@ -783,7 +784,7 @@ export default class DrawTool {
 
         if (source) {
             source.setData(network);
-        } else {
+        } else if (hasStyle(this.mapStore.map)) {
             this.mapStore.map.addSource('snapping-graph-source', {
                 type: 'geojson',
                 data: network

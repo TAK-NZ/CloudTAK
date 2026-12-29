@@ -1,6 +1,7 @@
 import type { Map as MapLibreMap, CanvasSource, GeoJSONSource } from 'maplibre-gl';
 import type { Footprint } from '../components/util/video/klv.ts';
 import { sourceBadge, BADGE_PIXEL_RATIO } from './video-source-badge.ts';
+import { hasStyle } from '../utils/map-style.ts';
 
 /** Longest edge of the picture handed to the map */
 const MAX_EDGE = 1280;
@@ -72,7 +73,8 @@ export default class VideoMapOverlay {
     /** Draw the picture of `video` inside the outline */
     project(video: HTMLVideoElement): void {
         this.unproject();
-        if (!this.current || !video.videoWidth) return;
+        // With no style the next telemetry asks again, see utils/map-style.ts
+        if (!this.current || !video.videoWidth || !hasStyle(this.map)) return;
 
         this.video = video;
         this.canvas = document.createElement('canvas');
@@ -199,7 +201,7 @@ export default class VideoMapOverlay {
             if (this.map.getLayoutProperty(layer, 'icon-image') !== badge) {
                 this.map.setLayoutProperty(layer, 'icon-image', badge);
             }
-        } else {
+        } else if (hasStyle(this.map)) {
             this.addShapes(next);
         }
         this.map.getSource<CanvasSource>(this.picture)?.setCoordinates(next.corners);

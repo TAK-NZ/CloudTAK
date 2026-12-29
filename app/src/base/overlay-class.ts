@@ -27,6 +27,7 @@ import { useMapStore } from '../stores/map.js';
 import ProfileConfig from './profile.ts';
 import { FeatureVisibility } from '../stores/modules/feature-visibility.ts';
 import OverlayManager from './overlay.ts';
+import { whenStyle } from '../utils/map-style.ts';
 
 export default class Overlay {
     _destroyed: boolean;
@@ -312,6 +313,7 @@ export default class Overlay {
                     console.warn(`Basemap ${terrainId} is not a raster-dem basemap, ignoring it as terrain`);
                     return null;
                 }
+                await whenStyle(mapStore.map);
                 Overlay.addTerrainSource(mapStore, sourceId, terrain);
                 return sourceId;
             } catch (err) {
@@ -385,6 +387,7 @@ export default class Overlay {
     }
     async addLayers(): Promise<void> {
         const mapStore = useMapStore();
+        await whenStyle(mapStore.map);
 
         // If init() failed to register the source (e.g. a /tiles fetch
         // 404'd), skip layer registration. addLayer would otherwise throw
@@ -535,6 +538,9 @@ export default class Overlay {
         const mapStore = useMapStore();
 
         this._error = undefined;
+
+        // An overlay can arrive at any time, and waits for the style rather than being left out, see utils/map-style.ts
+        await whenStyle(mapStore.map);
 
         if (this.isTiled() && this.url) {
             if (!mapStore.map.getSource(String(this.id))) {
