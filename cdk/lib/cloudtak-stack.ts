@@ -548,9 +548,7 @@ export class CloudTakStack extends cdk.Stack {
 
     // Create ETL role for Lambda layer functions
     const etlRole = new EtlRole(this, 'EtlRole', {
-      envConfig,
-      assetBucketName: s3Resources.assetBucket.bucketName,
-      kmsKey
+      envConfig
     });
 
     const etlRoleArn = etlRole.role.roleArn;
@@ -577,7 +575,6 @@ export class CloudTakStack extends cdk.Stack {
       retentionImageAsset,
       assetBucketName: s3Resources.assetBucket.bucketName,
       serviceUrl: route53Records.serviceUrl,
-      connectionStringSecret: database.connectionStringSecret,
       signingSecret: secrets.signingSecret,
       kmsKey,
     });

@@ -30,7 +30,6 @@ describe('RetentionService Construct', () => {
       ecrRepository: CDKTestHelper.createMockEcrRepository(stack),
       assetBucketName: 'test-bucket',
       serviceUrl: 'map.test.com',
-      connectionStringSecret: dbSecret,
       signingSecret,
       kmsKey: CDKTestHelper.createMockKmsKey(stack)
     });
@@ -51,10 +50,8 @@ describe('RetentionService Construct', () => {
       RuntimePlatform: { CpuArchitecture: 'ARM64' },
       ContainerDefinitions: [Match.objectLike({
         Command: ['npm', 'run', 'run-once'],
-        Secrets: Match.arrayWith([
-          Match.objectLike({ Name: 'POSTGRES' }),
-          Match.objectLike({ Name: 'SigningSecret' })
-        ])
+        // It reaches CloudTAK through the API, so it has no database secret
+        Secrets: [Match.objectLike({ Name: 'SigningSecret' })]
       })]
     });
   });

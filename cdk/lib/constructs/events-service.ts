@@ -73,17 +73,6 @@ export class EventsService extends Construct {
                 `arn:${cdk.Stack.of(this).partition}:s3:::${assetBucketName}/*`
               ]
             }),
-            new iam.PolicyStatement({
-              effect: iam.Effect.ALLOW,
-              actions: [
-                'secretsmanager:Describe*',
-                'secretsmanager:Get*',
-                'secretsmanager:List*'
-              ],
-              resources: [
-                `arn:${cdk.Stack.of(this).partition}:secretsmanager:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:secret:TAK-${envConfig.stackName}-*`
-              ]
-            })
           ]
         })
       }
@@ -116,6 +105,16 @@ export class EventsService extends Construct {
     // Create task definition — fixed 1024 CPU / 4096 MB.
     // Memory raised from 2048 to match upstream v13.70.0 (cloudformation/lib/events.js):
     // OOM headroom for bulk imports. 1 vCPU supports 2-8 GB on Fargate.
+    // The signing secret is encrypted with the stack's KMS key, whose key policy only delegates to IAM
+    executionRole.addToPrincipalPolicy(new iam.PolicyStatement({
+      effect: iam.Effect.ALLOW,
+      actions: ['kms:Decrypt'],
+      resources: [kmsKey.keyArn],
+      conditions: {
+        StringEquals: { 'kms:ViaService': `secretsmanager.${cdk.Stack.of(this).region}.amazonaws.com` }
+      }
+    }));
+
     this.taskDefinition = new ecs.FargateTaskDefinition(this, 'EventsTaskDefinition', {
       family: `TAK-${envConfig.stackName}-CloudTAK-events`,
       cpu: 1024,
@@ -149,11 +148,13 @@ export class EventsService extends Construct {
       image: containerImage,
       essential: true,
       environment: {
-        'SigningSecret': `{{resolve:secretsmanager:${signingSecret.secretName}:SecretString::AWSCURRENT}}`,
         'AWS_REGION': cdk.Stack.of(this).region,
         'StackName': cdk.Stack.of(this).stackName,
         'ASSET_BUCKET': assetBucketName,
         'API_URL': serviceUrl.startsWith('http') ? serviceUrl : `https://${serviceUrl}`
+      },
+      secrets: {
+        'SigningSecret': ecs.Secret.fromSecretsManager(signingSecret)
       },
       logging: ecs.LogDrivers.awsLogs({
         logGroup: logGroup,
@@ -200,8 +201,16 @@ export class EventsService extends Construct {
       // starting its replacement. Upstream's EventsService declares no
       // DeploymentConfiguration at all, taking the ECS default of 100/200.
       minHealthyPercent: 100,
-      maxHealthyPercent: 200
+      maxHealthyPercent: 200,
+      // A deployment whose tasks do not come up healthy returns to the last one which did
+      circuitBreaker: { rollback: true }
     });
+
+    // Tasks cannot start before the execution role may read and decrypt their secret
+    this.service.node.addDependency(executionRole);
+
+    // Autoscaling owns the count: stating one would reset a scaled service on every deployment
+    (this.service.node.defaultChild as ecs.CfnService).addPropertyDeletionOverride('DesiredCount');
 
     // Add tags
     cdk.Tags.of(this.service).add('Name', `TAK-${envConfig.stackName}-CloudTAK-events`);

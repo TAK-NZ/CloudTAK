@@ -6,53 +6,31 @@ import { ContextEnvironmentConfig } from '../stack-config';
 
 export interface EtlRoleProps {
   envConfig: ContextEnvironmentConfig;
-  assetBucketName: string;
-  kmsKey: kms.IKey;
 }
 
+/**
+ * Execution role shared by every ETL layer Lambda. A layer runs an image the operator chose, so the role holds only
+ * what a layer needs: its own queues and its logs. Layers reach CloudTAK through its API, with the token in their
+ * environment. The stack adds read access to inbound mail (see cloudtak-stack.ts).
+ */
 export class EtlRole extends Construct {
   public readonly role: iam.Role;
 
   constructor(scope: Construct, id: string, props: EtlRoleProps) {
     super(scope, id);
 
-    const { envConfig, assetBucketName, kmsKey } = props;
+    const { envConfig } = props;
 
     this.role = new iam.Role(this, 'ETLFunctionRole', {
       roleName: `TAK-${envConfig.stackName}-CloudTAK-etl`,
       assumedBy: new iam.ServicePrincipal('lambda.amazonaws.com'),
       description: 'Execution role for CloudTAK ETL Lambda functions',
       managedPolicies: [
-        iam.ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSLambdaBasicExecutionRole'),
-        iam.ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSLambdaSQSQueueExecutionRole')
+        iam.ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSLambdaBasicExecutionRole')
       ],
       inlinePolicies: {
         'etl-policy': new iam.PolicyDocument({
           statements: [
-            new iam.PolicyStatement({
-              effect: iam.Effect.ALLOW,
-              actions: ['s3:*'],
-              resources: [
-                `arn:${cdk.Stack.of(this).partition}:s3:::${assetBucketName}`,
-                `arn:${cdk.Stack.of(this).partition}:s3:::${assetBucketName}/*`
-              ]
-            }),
-            new iam.PolicyStatement({
-              effect: iam.Effect.ALLOW,
-              actions: ['kms:Decrypt', 'kms:GenerateDataKey'],
-              resources: ['*']
-            }),
-            new iam.PolicyStatement({
-              effect: iam.Effect.ALLOW,
-              actions: [
-                'secretsmanager:Describe*',
-                'secretsmanager:Get*',
-                'secretsmanager:List*'
-              ],
-              resources: [
-                `arn:${cdk.Stack.of(this).partition}:secretsmanager:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:secret:TAK-${envConfig.stackName}-CloudTAK/*`
-              ]
-            }),
             new iam.PolicyStatement({
               effect: iam.Effect.ALLOW,
               actions: [

@@ -1,6 +1,5 @@
 import * as cdk from 'aws-cdk-lib';
-import { Template, Match } from 'aws-cdk-lib/assertions';
-import * as kms from 'aws-cdk-lib/aws-kms';
+import { Template } from 'aws-cdk-lib/assertions';
 import { EtlRole } from '../../../lib/constructs/etl-role';
 import { MOCK_CONFIGS } from '../../__fixtures__/mock-configs';
 
@@ -13,12 +12,9 @@ describe('EtlRole Construct', () => {
     app = new cdk.App();
     stack = new cdk.Stack(app, 'TestStack');
     
-    const kmsKey = new kms.Key(stack, 'TestKey');
     
     new EtlRole(stack, 'TestEtlRole', {
-      envConfig: MOCK_CONFIGS.DEV_TEST,
-      assetBucketName: 'test-bucket',
-      kmsKey
+      envConfig: MOCK_CONFIGS.DEV_TEST
     });
     
     template = Template.fromStack(stack);
@@ -36,56 +32,21 @@ describe('EtlRole Construct', () => {
     });
   });
 
-  test('grants S3 access to asset bucket', () => {
-    const role = template.findResources('AWS::IAM::Role');
-    const roleKey = Object.keys(role)[0];
-    const statements = role[roleKey].Properties.Policies[0].PolicyDocument.Statement;
-    const s3Statement = statements.find((s: any) => s.Action.includes('s3:*'));
-    
-    expect(s3Statement).toBeDefined();
-    expect(s3Statement.Effect).toBe('Allow');
-    expect(s3Statement.Resource).toHaveLength(2);
+  // A layer runs an image the operator chose, so the role holds only what a layer needs
+  test('grants a layer its own queues and nothing else', () => {
+    const roles = Object.values(template.findResources('AWS::IAM::Role'));
+    expect(roles).toHaveLength(1);
+    const statements = (roles[0].Properties.Policies ?? []).flatMap((p: any) => p.PolicyDocument.Statement);
+    const actions: string[] = statements.flatMap((s: any) => ([] as string[]).concat(s.Action));
+    expect(actions.length).toBeGreaterThan(0);
+    expect(actions.filter((a) => !a.startsWith('sqs:'))).toEqual([]);
+    expect(JSON.stringify(statements)).toContain(':TAK-DevTest-CloudTAK-layer-*');
+    expect(template.findResources('AWS::IAM::Policy')).toEqual({});
   });
 
-  test('grants KMS decrypt permissions', () => {
-    const role = template.findResources('AWS::IAM::Role');
-    const roleKey = Object.keys(role)[0];
-    const statements = role[roleKey].Properties.Policies[0].PolicyDocument.Statement;
-    const kmsStatement = statements.find((s: any) => s.Action.includes('kms:Decrypt'));
-    
-    expect(kmsStatement).toBeDefined();
-    expect(kmsStatement.Effect).toBe('Allow');
-    expect(kmsStatement.Action).toContain('kms:Decrypt');
-    expect(kmsStatement.Action).toContain('kms:GenerateDataKey');
-  });
-
-  test('grants Secrets Manager access', () => {
-    const role = template.findResources('AWS::IAM::Role');
-    const roleKey = Object.keys(role)[0];
-    const statements = role[roleKey].Properties.Policies[0].PolicyDocument.Statement;
-    const secretsStatement = statements.find((s: any) => {
-      const actions = Array.isArray(s.Action) ? s.Action : [s.Action];
-      return actions.some((a: string) => a.startsWith('secretsmanager:'));
-    });
-    
-    expect(secretsStatement).toBeDefined();
-    expect(secretsStatement.Effect).toBe('Allow');
-    const actions = Array.isArray(secretsStatement.Action) ? secretsStatement.Action : [secretsStatement.Action];
-    expect(actions).toContain('secretsmanager:Describe*');
-    expect(actions).toContain('secretsmanager:Get*');
-    expect(actions).toContain('secretsmanager:List*');
-  });
-
-  test('has Lambda basic execution role', () => {
-    const role = template.findResources('AWS::IAM::Role');
-    const roleKey = Object.keys(role)[0];
-    const managedPolicies = role[roleKey].Properties.ManagedPolicyArns;
-    
-    expect(managedPolicies).toBeDefined();
-    expect(managedPolicies.length).toBeGreaterThan(0);
-    const lambdaPolicy = managedPolicies.find((p: any) => 
-      JSON.stringify(p).includes('AWSLambdaBasicExecutionRole')
-    );
-    expect(lambdaPolicy).toBeDefined();
+  test('attaches no managed policy beyond basic execution', () => {
+    const [role] = Object.values(template.findResources('AWS::IAM::Role'));
+    expect(role.Properties.ManagedPolicyArns).toHaveLength(1);
+    expect(JSON.stringify(role.Properties.ManagedPolicyArns)).toContain('service-role/AWSLambdaBasicExecutionRole');
   });
 });

@@ -92,11 +92,6 @@ export class SecurityGroups extends Construct {
     // that runs migrations (api/index.ts constructs ConfigStateful first so the
     // schema is current before the stateless side connects).
     this.database.addIngressRule(this.stateful, ec2.Port.tcp(5432), 'Stateful service to Database');
-    this.database.addIngressRule(
-      ec2.Peer.ipv6(vpcCidrIpv6),
-      ec2.Port.tcp(5432),
-      'Allow Internal IPv6 network access',
-    );
 
     // ALB outbound - health checks and traffic to both task tiers
     this.alb.addEgressRule(this.ecs, ec2.Port.tcp(5000), 'Health checks to ECS');
