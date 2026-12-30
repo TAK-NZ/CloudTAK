@@ -273,7 +273,7 @@ describe('tile service wiring', () => {
   });
 
   it('is sized and limited as cdk.json says', () => {
-    expect(tiles().Properties).toMatchObject({ MemorySize: 1536, Timeout: 30, ReservedConcurrentExecutions: 300 });
+    expect(tiles().Properties).toMatchObject({ MemorySize: 512, Timeout: 30, ReservedConcurrentExecutions: 300 });
   });
 });
 

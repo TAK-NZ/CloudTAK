@@ -141,8 +141,8 @@ Use CDK's built-in `--context` flag with **flat parameter names** to override an
 
 | Parameter | Description | dev-test | prod |
 |-----------|-------------|----------|------|
-| `pmtilesProvisionedConcurrency` | Provisioned concurrency on the `pmtiles` Lambda `live` alias. Each unit costs about $20 a month at 1536 MB. `0` disables it. Defaults to `2` (upstream's default) when unset | `2` | `10` |
-| `pmtilesMemorySize` | Memory of the `pmtiles` Lambda in MB; its CPU grows with it | `1536` | `1536` |
+| `pmtilesProvisionedConcurrency` | Provisioned concurrency on the `pmtiles` Lambda `live` alias. Each unit costs about $6.50 a month at 512 MB. `0` disables it. Defaults to `2` (upstream's default) when unset | `2` | `10` |
+| `pmtilesMemorySize` | Memory of the `pmtiles` Lambda in MB; its CPU grows with it | `512` | `512` |
 | `pmtilesTimeoutSeconds` | Timeout of the `pmtiles` Lambda. API Gateway gives up after 30 seconds | `30` | `30` |
 | `pmtilesReservedConcurrency` | Most `pmtiles` Lambdas which may run at once, set aside from the account's concurrency. At least `pmtilesProvisionedConcurrency` | `300` | `300` |
 

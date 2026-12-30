@@ -28,7 +28,7 @@ export const MOCK_CONFIGS = {
       hostname: 'map',
       takAdminEmail: 'admin@test.com',
       useS3CloudTAKConfigFile: false,
-      pmtilesMemorySize: 1536,
+      pmtilesMemorySize: 512,
       pmtilesTimeoutSeconds: 30,
       pmtilesReservedConcurrency: 300
     },
@@ -73,7 +73,7 @@ export const MOCK_CONFIGS = {
       hostname: 'map',
       takAdminEmail: 'admin@prod.com',
       useS3CloudTAKConfigFile: true,
-      pmtilesMemorySize: 1536,
+      pmtilesMemorySize: 512,
       pmtilesTimeoutSeconds: 30,
       pmtilesReservedConcurrency: 300
     },
@@ -116,7 +116,7 @@ export const MOCK_CONFIGS = {
       hostname: 'test',
       takAdminEmail: 'test@example.com',
       useS3CloudTAKConfigFile: false,
-      pmtilesMemorySize: 1536,
+      pmtilesMemorySize: 512,
       pmtilesTimeoutSeconds: 30,
       pmtilesReservedConcurrency: 300
     },
