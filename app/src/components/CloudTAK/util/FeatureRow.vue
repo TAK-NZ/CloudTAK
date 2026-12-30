@@ -120,7 +120,7 @@ import { TEAM_COLORS } from '../../../utils/team-colors.ts';
 import { FeatureVisibility } from '../../../stores/modules/feature-visibility.ts';
 import FeatureIcon from './FeatureIcon.vue';
 import ContactPuck from './ContactPuck.vue';
-import { roleLabel } from '../../../utils/role-label.ts';
+import { roleLabel, roleName } from '../../../utils/role-label.ts';
 import StandardItem from './StandardItem.vue';
 import {
     TablerDelete,
@@ -207,7 +207,7 @@ const subtitle = computed(() => {
     const group = props.feature.properties.group;
     if (!group) return typeName.value;
 
-    return [group.role, teamName.value || group.name].filter(Boolean).join(' · ');
+    return [roleName(group), teamName.value || group.name].filter(Boolean).join(' · ');
 });
 
 watch(() => props.feature.properties.group?.name, async (team: string | undefined) => {

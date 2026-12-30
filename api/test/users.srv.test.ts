@@ -165,6 +165,7 @@ test('PATCH: api/user/admin@example.com', async () => {
             tak_remarks: 'CloudTAK User',
             tak_group: 'Orange',
             tak_role: 'Team Member',
+            tak_custom_role: '',
             tak_type: 'a-f-G-E-V-C',
             tak_loc: null,
             tak_loc_freq: 2000,
@@ -199,6 +200,7 @@ test('PATCH: api/user/admin@example.com', async () => {
             tak_callsign_locked: false,
             tak_group_locked: false,
             tak_role_locked: false,
+            tak_custom_role_abbreviation: '',
             system_admin_locked: false,
         });
     } catch (err) {
@@ -242,6 +244,7 @@ test('GET: api/user/admin@example.com', async () => {
             tak_remarks: 'CloudTAK User',
             tak_group: 'Orange',
             tak_role: 'Team Member',
+            tak_custom_role: '',
             tak_type: 'a-f-G-E-V-C',
             tak_loc: null,
             tak_loc_freq: 2000,
@@ -276,6 +279,7 @@ test('GET: api/user/admin@example.com', async () => {
             tak_callsign_locked: false,
             tak_group_locked: false,
             tak_role_locked: false,
+            tak_custom_role_abbreviation: '',
             system_admin_locked: false,
         });
     } catch (err) {

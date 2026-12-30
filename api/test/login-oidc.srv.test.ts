@@ -674,7 +674,26 @@ test('GET: api/login/oidc/callback - Authentik attribute sync populates callsign
             profile.updated, profile.created,
             'Profile.updated must be bumped once Authentik attribute sync succeeds, otherwise the Welcome dialog keeps reappearing',
         );
+
+        // The role from Authentik is only the first-login default: the user's own choice
+        // survives later logins, even with the attribute sync switched on
+        const patched = await fetch(`${flight.base}/api/profile`, {
+            method: 'PATCH',
+            headers: { 'Authorization': `Bearer ${login.token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tak_role: 'Medic' }),
+        });
+        assert.equal(patched.status, 200);
+
+        process.env.SYNC_AUTHENTIK_ATTRIBUTES_ON_LOGIN = 'true';
+        const again = await session();
+        const later = await (await fetch(`${flight.base}/api/profile`, {
+            headers: { Authorization: `Bearer ${again.token}` },
+        })).json();
+        assert.equal(later.tak_role, 'Medic');
+        assert.equal(later.tak_role_locked, false);
+        assert.equal(later.tak_callsign_locked, true);
     } finally {
+        delete process.env.SYNC_AUTHENTIK_ATTRIBUTES_ON_LOGIN;
         restore();
     }
 });

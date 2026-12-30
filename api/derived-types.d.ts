@@ -5634,6 +5634,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/config/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Roles offered next to the built-in TAK roles */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Name of the set of roles, such as CIMS */
+                            name: string;
+                            roles: {
+                                name: string;
+                                /** @description Letters shown in the team dot */
+                                abbreviation: string;
+                                /** @description Built-in role shown by clients that do not know the custom role */
+                                fallback: "Team Member" | "Team Lead" | "HQ" | "Sniper" | "Medic" | "Forward Observer" | "RTO" | "K9";
+                            }[];
+                        };
+                    };
+                };
+                /** @description Error Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/config/login": {
         parameters: {
             query?: never;
@@ -64462,8 +64578,10 @@ export interface paths {
                             tak_callsign_locked: boolean;
                             /** @description Group is supplied by the identity provider and cannot be changed by the user */
                             tak_group_locked: boolean;
-                            /** @description Role is supplied by the identity provider and cannot be changed by the user */
+                            /** @description Always false: the role is the user's to set. Kept for older clients */
                             tak_role_locked: boolean;
+                            /** @description Letters of tak_custom_role, empty for a built-in role */
+                            tak_custom_role_abbreviation: string;
                             /** @description System Administrator is granted by the identity provider group and cannot be changed in CloudTAK */
                             system_admin_locked: boolean;
                             tak_callsign: string;
@@ -64471,6 +64589,8 @@ export interface paths {
                             tak_phone: string;
                             tak_group: "White" | "Yellow" | "Orange" | "Magenta" | "Red" | "Maroon" | "Purple" | "Dark Blue" | "Blue" | "Cyan" | "Teal" | "Green" | "Dark Green" | "Brown";
                             tak_role: "Team Member" | "Team Lead" | "HQ" | "Sniper" | "Medic" | "Forward Observer" | "RTO" | "K9";
+                            /** @description Name of a role from GET /config/roles, empty for a built-in role. tak_role then holds its fallback */
+                            tak_custom_role: string;
                             tak_type: string;
                             tak_loc: {
                                 /** @constant */
@@ -64610,6 +64730,8 @@ export interface paths {
                         tak_phone?: string;
                         tak_group?: "White" | "Yellow" | "Orange" | "Magenta" | "Red" | "Maroon" | "Purple" | "Dark Blue" | "Blue" | "Cyan" | "Teal" | "Green" | "Dark Green" | "Brown";
                         tak_role?: "Team Member" | "Team Lead" | "HQ" | "Sniper" | "Medic" | "Forward Observer" | "RTO" | "K9";
+                        /** @description Name of a role from GET /config/roles, empty for a built-in role. tak_role then holds its fallback */
+                        tak_custom_role?: string;
                         tak_type?: string;
                         tak_loc?: {
                             /** @constant */
@@ -64681,8 +64803,10 @@ export interface paths {
                             tak_callsign_locked: boolean;
                             /** @description Group is supplied by the identity provider and cannot be changed by the user */
                             tak_group_locked: boolean;
-                            /** @description Role is supplied by the identity provider and cannot be changed by the user */
+                            /** @description Always false: the role is the user's to set. Kept for older clients */
                             tak_role_locked: boolean;
+                            /** @description Letters of tak_custom_role, empty for a built-in role */
+                            tak_custom_role_abbreviation: string;
                             /** @description System Administrator is granted by the identity provider group and cannot be changed in CloudTAK */
                             system_admin_locked: boolean;
                             tak_callsign: string;
@@ -64690,6 +64814,8 @@ export interface paths {
                             tak_phone: string;
                             tak_group: "White" | "Yellow" | "Orange" | "Magenta" | "Red" | "Maroon" | "Purple" | "Dark Blue" | "Blue" | "Cyan" | "Teal" | "Green" | "Dark Green" | "Brown";
                             tak_role: "Team Member" | "Team Lead" | "HQ" | "Sniper" | "Medic" | "Forward Observer" | "RTO" | "K9";
+                            /** @description Name of a role from GET /config/roles, empty for a built-in role. tak_role then holds its fallback */
+                            tak_custom_role: string;
                             tak_type: string;
                             tak_loc: {
                                 /** @constant */
@@ -69991,8 +70117,10 @@ export interface paths {
                             tak_callsign_locked: boolean;
                             /** @description Group is supplied by the identity provider and cannot be changed by the user */
                             tak_group_locked: boolean;
-                            /** @description Role is supplied by the identity provider and cannot be changed by the user */
+                            /** @description Always false: the role is the user's to set. Kept for older clients */
                             tak_role_locked: boolean;
+                            /** @description Letters of tak_custom_role, empty for a built-in role */
+                            tak_custom_role_abbreviation: string;
                             /** @description System Administrator is granted by the identity provider group and cannot be changed in CloudTAK */
                             system_admin_locked: boolean;
                             tak_callsign: string;
@@ -70000,6 +70128,8 @@ export interface paths {
                             tak_phone: string;
                             tak_group: "White" | "Yellow" | "Orange" | "Magenta" | "Red" | "Maroon" | "Purple" | "Dark Blue" | "Blue" | "Cyan" | "Teal" | "Green" | "Dark Green" | "Brown";
                             tak_role: "Team Member" | "Team Lead" | "HQ" | "Sniper" | "Medic" | "Forward Observer" | "RTO" | "K9";
+                            /** @description Name of a role from GET /config/roles, empty for a built-in role. tak_role then holds its fallback */
+                            tak_custom_role: string;
                             tak_type: string;
                             tak_loc: {
                                 /** @constant */
@@ -70265,6 +70395,7 @@ export interface paths {
                         tak_group?: "White" | "Yellow" | "Orange" | "Magenta" | "Red" | "Maroon" | "Purple" | "Dark Blue" | "Blue" | "Cyan" | "Teal" | "Green" | "Dark Green" | "Brown";
                         tak_type?: string;
                         tak_role?: "Team Member" | "Team Lead" | "HQ" | "Sniper" | "Medic" | "Forward Observer" | "RTO" | "K9";
+                        tak_custom_role?: string;
                         system_admin?: boolean;
                         /** @description Subject of the user at the OIDC Identity Provider, whose SSO logins are this user whatever their email address - null unlinks the user, the next SSO login with their email address is linked in its place */
                         oidc_sub?: string | null;
@@ -70298,8 +70429,10 @@ export interface paths {
                             tak_callsign_locked: boolean;
                             /** @description Group is supplied by the identity provider and cannot be changed by the user */
                             tak_group_locked: boolean;
-                            /** @description Role is supplied by the identity provider and cannot be changed by the user */
+                            /** @description Always false: the role is the user's to set. Kept for older clients */
                             tak_role_locked: boolean;
+                            /** @description Letters of tak_custom_role, empty for a built-in role */
+                            tak_custom_role_abbreviation: string;
                             /** @description System Administrator is granted by the identity provider group and cannot be changed in CloudTAK */
                             system_admin_locked: boolean;
                             tak_callsign: string;
@@ -70307,6 +70440,8 @@ export interface paths {
                             tak_phone: string;
                             tak_group: "White" | "Yellow" | "Orange" | "Magenta" | "Red" | "Maroon" | "Purple" | "Dark Blue" | "Blue" | "Cyan" | "Teal" | "Green" | "Dark Green" | "Brown";
                             tak_role: "Team Member" | "Team Lead" | "HQ" | "Sniper" | "Medic" | "Forward Observer" | "RTO" | "K9";
+                            /** @description Name of a role from GET /config/roles, empty for a built-in role. tak_role then holds its fallback */
+                            tak_custom_role: string;
                             tak_type: string;
                             tak_loc: {
                                 /** @constant */

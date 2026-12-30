@@ -10,6 +10,7 @@ import { DEVICE_TIME_ZONE, isTimeZone, timeZoneOptions } from '../../../common/t
 import { ProfileResponse } from '../../../common/types.js';
 import { isSystemAdminIdpManaged } from '../../../common/auth.js';
 import { coordinateModes, isCoordinateMode } from '../../../common/coordinate-systems.js';
+import { findCustomRole } from '../../../common/custom-roles.js';
 import ProfileOverlayControl from '../../../common/control/profile-overlay.js';
 import CommonProfileControl from '../../../common/control/profile.js';
 import type { Requester } from '../../../common/access.js';
@@ -19,8 +20,11 @@ import type { Requester } from '../../../common/access.js';
  * suffix of their `tak::` ProfileConfig key. When the IdP supplies a value for
  * one of these, the user must not be able to edit it themselves — the sync would
  * silently overwrite their change on the next login anyway.
+ *
+ * Role is not one of them: the IdP only supplies the first-login default, as a
+ * role belongs to an incident and the user sets it.
  */
-export const IDP_MANAGED_FIELDS = ['callsign', 'group', 'role'] as const;
+export const IDP_MANAGED_FIELDS = ['callsign', 'group'] as const;
 
 /**
  * Whether the IdP attribute sync is currently authoritative for profile fields.
@@ -73,6 +77,7 @@ export const ProfileConfigDefaults = {
     'tak::group': TAKGroup.ORANGE,
     'tak::type': 'a-f-G-E-V-C',
     'tak::role': TAKRole.TEAM_MEMBER,
+    'tak::custom_role': '',
     'tak::loc_freq': 2000,
     'tak::loc': null,
 };
@@ -224,6 +229,15 @@ export default class ProfileControl extends CommonProfileControl {
             (profile as Record<string, unknown>)[`tak_${field}_locked`] = syncEnabled && managed;
         }
 
+        // Always false, and sent so that clients holding an earlier `true` release the field
+        delete (profile as Record<string, unknown>).tak_role_managed;
+        (profile as Record<string, unknown>).tak_role_locked = false;
+
+        // A role that has since been removed from the role file leaves its fallback in tak_role
+        const custom = findCustomRole(full_config['tak::custom_role' as keyof typeof full_config]);
+        (profile as Record<string, unknown>).tak_custom_role = custom?.name ?? '';
+        (profile as Record<string, unknown>).tak_custom_role_abbreviation = custom?.abbreviation ?? '';
+
         // The SSO login rewrites system_admin from the IdP group, so admins must
         // not be offered a toggle that reverts on the user's next sign-in.
         (profile as Record<string, unknown>).system_admin_locked = isSystemAdminIdpManaged(profile.username);
@@ -241,7 +255,7 @@ export default class ProfileControl extends CommonProfileControl {
     /**
      * The set of `ProfilePatchBody` keys the user is not allowed to change because
      * an upstream IdP owns them. Returns the flattened key names (`tak_callsign`,
-     * `tak_group`, `tak_role`) so callers can test request bodies directly.
+     * `tak_group`) so callers can test request bodies directly.
      */
     async lockedFields(email: string): Promise<Set<string>> {
         if (!idpAttributeSyncEnabled()) return new Set();

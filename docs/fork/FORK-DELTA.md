@@ -221,7 +221,7 @@ written via `ProfileConfig.commit()`. They were previously passed to
 `Profile.commit()`, which silently dropped them because they are not columns on
 the `profile` table.
 
-`login()` returns `tak_role` from `attributes.takRole`.
+`login()` returns `tak_role` from `attributes.takRole`, applied on first login only (see Custom roles below).
 
 **`tak_group`/`tak_role` are validated against the `TAKGroup`/`TAKRole` enums
 before they leave `login()`, not passed through verbatim.** Authentik
@@ -2674,6 +2674,21 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   Software too old to read AES-256 has to have the file converted.
 
 ---
+
+## Custom roles (TAK-NZ/tak-infra#308)
+
+`api/common/custom-roles.ts`, `api/config/roles.json`, `app/src/components/CloudTAK/util/RoleSelect.vue`
+
+Users pick a built-in TAK role or a role from an ATAK role file. `api/config/roles.json` is a copy of
+`cims-roles.json` in tak-infra, which is the master copy (ATAK devices get it in their device profile);
+`CLOUDTAK_ROLES_FILE` points at another file. `GET /api/config/roles` serves it to the app.
+
+- `tak_role` keeps the built-in role (the custom role's `fallback`) and `tak_custom_role` its name, so
+  code expecting a built-in role is unaffected. Setting a built-in role alone clears the custom one.
+- CoT carries `customRole` and `customRoleAbbreviation` on `<__group>`. node-cot's `from_geojson` keeps
+  only `name` and `role`, so `featureToCot()` writes the two back. Any new path that sends a user's
+  position must use `featureToCot()`, not `CoTParser.from_geojson()`.
+- `takRole` from Authentik is only the first-login default and is never locked.
 
 ## Notes for future syncs
 

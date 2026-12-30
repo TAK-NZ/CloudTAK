@@ -50,6 +50,8 @@ export default class AtlasProfile {
     profile_remarks? : ProfileConfig<'tak_remarks'>;
     profile_group? : ProfileConfig<'tak_group'>;
     profile_role? : ProfileConfig<'tak_role'>;
+    profile_custom_role? : ProfileConfig<'tak_custom_role'>;
+    profile_custom_role_abbreviation? : ProfileConfig<'tak_custom_role_abbreviation'>;
     profile_phone? : ProfileConfig<'tak_phone'>;
     profile_loc?: ProfileConfig<'tak_loc'>;
     profile_loc_freq?: ProfileConfig<'tak_loc_freq'>;
@@ -93,6 +95,8 @@ export default class AtlasProfile {
             profile_remarks,
             profile_group,
             profile_role,
+            profile_custom_role,
+            profile_custom_role_abbreviation,
             profile_phone,
             profile_loc,
             profile_loc_freq,
@@ -106,6 +110,8 @@ export default class AtlasProfile {
             ProfileConfig.get('tak_remarks'),
             ProfileConfig.get('tak_group'),
             ProfileConfig.get('tak_role'),
+            ProfileConfig.get('tak_custom_role'),
+            ProfileConfig.get('tak_custom_role_abbreviation'),
             ProfileConfig.get('tak_phone'),
             ProfileConfig.get('tak_loc'),
             ProfileConfig.get('tak_loc_freq'),
@@ -129,6 +135,12 @@ export default class AtlasProfile {
 
         this.profile_role = profile_role;
         if (this.profile_role) this.profile_role.subscribe();
+
+        // Followed even when not yet cached: a profile stored before custom roles gains them on its next refresh
+        this.profile_custom_role = profile_custom_role || new ProfileConfig('tak_custom_role', '');
+        this.profile_custom_role.subscribe();
+        this.profile_custom_role_abbreviation = profile_custom_role_abbreviation || new ProfileConfig('tak_custom_role_abbreviation', '');
+        this.profile_custom_role_abbreviation.subscribe();
 
         this.profile_phone = profile_phone;
         if (this.profile_phone) this.profile_phone.subscribe();
@@ -212,6 +224,10 @@ export default class AtlasProfile {
 
         this.profile_role?.destroy();
         this.profile_role = undefined;
+        this.profile_custom_role?.destroy();
+        this.profile_custom_role = undefined;
+        this.profile_custom_role_abbreviation?.destroy();
+        this.profile_custom_role_abbreviation = undefined;
 
         this.profile_phone?.destroy();
         this.profile_phone = undefined;
@@ -625,6 +641,8 @@ export default class AtlasProfile {
         const remarks = this.profile_remarks ? this.profile_remarks.value : undefined;
         const group = this.profile_group ? this.profile_group.value : undefined;
         const role = this.profile_role ? this.profile_role.value : undefined;
+        const customRole = this.profile_custom_role?.value;
+        const customRoleAbbreviation = this.profile_custom_role_abbreviation?.value;
         const phone = this.profile_phone ? this.profile_phone.value : undefined;
 
         const feat: Feature = {
@@ -649,7 +667,8 @@ export default class AtlasProfile {
                 },
                 group: {
                     name: group as string,
-                    role: role as string
+                    role: role as string,
+                    ...(customRole && customRoleAbbreviation ? { customRole, customRoleAbbreviation } : {})
                 },
                 takv: {
                     device: navigator.userAgent,

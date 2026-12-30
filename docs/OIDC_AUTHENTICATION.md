@@ -349,11 +349,15 @@ Sync runs on first login always, and on subsequent logins only when
 `SYNC_AUTHENTIK_ATTRIBUTES_ON_LOGIN=true`. Attributes are written only when the IdP supplies a non-empty
 value, so a missing attribute never clobbers an existing profile value.
 
-**IdP-managed field locks.** When the IdP supplies callsign/group/role and sync is enabled, those fields
-are read-only for the user: `ProfileControl.from()` returns `tak_callsign_locked` / `tak_group_locked` /
-`tak_role_locked`, the callsign settings UI disables the inputs, and `PATCH /profile` drops locked keys
+`takRole` is the exception: it is only the **first-login default**. A role belongs to an incident, so after
+that the user sets it in CloudTAK and no later login changes it.
+
+**IdP-managed field locks.** When the IdP supplies callsign/group and sync is enabled, those fields
+are read-only for the user: `ProfileControl.from()` returns `tak_callsign_locked` / `tak_group_locked`,
+the callsign settings UI disables the inputs, and `PATCH /profile` drops locked keys
 server-side. The lock flags live on `ProfileResponse` but not on `Profile`, so they're absent from
-`ProfilePatchBody` and a user cannot unlock their own fields.
+`ProfilePatchBody` and a user cannot unlock their own fields. `tak_role_locked` is still sent, always
+`false`, so that clients which cached an earlier `true` release the field.
 
 ## Security considerations
 

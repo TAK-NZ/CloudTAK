@@ -62,6 +62,13 @@
                                 min='0'
                                 step='0.1'
                             />
+                            <RoleSelect
+                                v-else-if='item.type === "role"'
+                                :role='profile.tak_role'
+                                :custom-role='profile.tak_custom_role'
+                                :team='teamName'
+                                @select='saveRole'
+                            />
                             <TablerEnum
                                 v-else-if='item.type === "enum"'
                                 v-model='(profile as any)[item.key]'
@@ -127,6 +134,7 @@ import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import CoordinateType from '../../components/CloudTAK/util/CoordinateType.vue';
 import { normalizePointType } from '../../utils/point-type.ts';
 import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
+import RoleSelect from '../../components/CloudTAK/util/RoleSelect.vue';
 import type { Profile } from '../../types.ts';
 import Config from '../../base/config.ts';
 import type { FullConfig } from '../../base/config.ts';
@@ -144,7 +152,7 @@ type SettingItem = {
     key: string;
     label: string;
     icon: Component;
-    type: 'input' | 'enum' | 'coordinate' | 'seconds';
+    type: 'input' | 'enum' | 'role' | 'coordinate' | 'seconds';
     options?: string[];
     /** Owned by the identity provider - rendered read-only and never saved */
     locked?: boolean;
@@ -164,8 +172,6 @@ const savedKey = ref<string | undefined>();
 const changedFields = ref<Set<string>>(new Set());
 let previousValues: Record<string, unknown> = {};
 let saveTimeout: ReturnType<typeof setTimeout> | undefined;
-
-const roles = ['Team Member', 'Team Lead', 'HQ', 'Sniper', 'Medic', 'Forward Observer', 'RTO', 'K9'];
 
 const tak_groups = computed(() => {
     const result = [];
@@ -207,9 +213,7 @@ const settings = computed<SettingItem[]>(() => {
             key: 'tak_role',
             label: 'User Role',
             icon: IconShield,
-            type: 'enum',
-            options: roles,
-            locked: locked.value.tak_role,
+            type: 'role',
         },
         {
             key: 'tak_loc_freq',
@@ -263,13 +267,13 @@ onMounted(async () => {
     locked.value = {
         tak_callsign: Boolean((await ProfileConfig.get('tak_callsign_locked'))?.value),
         tak_group: Boolean((await ProfileConfig.get('tak_group_locked'))?.value),
-        tak_role: Boolean((await ProfileConfig.get('tak_role_locked'))?.value),
     };
 
     const p = {
         tak_callsign: (await ProfileConfig.get('tak_callsign'))?.value,
         tak_group: (await ProfileConfig.get('tak_group'))?.value,
         tak_role: (await ProfileConfig.get('tak_role'))?.value,
+        tak_custom_role: (await ProfileConfig.get('tak_custom_role'))?.value,
         tak_type: (await ProfileConfig.get('tak_type'))?.value,
         tak_loc_freq: (await ProfileConfig.get('tak_loc_freq'))?.value,
         tak_phone: (await ProfileConfig.get('tak_phone'))?.value
@@ -341,6 +345,22 @@ async function saveField(key: string) {
     }, 2000);
 }
 
+/** The team colour, without the organisation's name for it */
+const teamName = computed(() => profile.value?.tak_group.replace(/\s-\s.*$/, ''));
+
+async function saveRole(choice: Pick<Profile, 'tak_role' | 'tak_custom_role'>) {
+    if (!profile.value) return;
+
+    Object.assign(profile.value, choice);
+    await mapStore.worker.profile.update(choice);
+
+    savedKey.value = 'tak_role';
+    if (saveTimeout) clearTimeout(saveTimeout);
+    saveTimeout = setTimeout(() => {
+        savedKey.value = undefined;
+    }, 2000);
+}
+
 watch(
     () => profile.value,
     async (newProfile) => {
@@ -350,7 +370,8 @@ watch(
             // IdP-managed fields are never persisted from here. The inputs are
             // disabled, but this also covers programmatic mutation (e.g. the
             // tak_group display-label rewrite) reaching the auto-save branch.
-            if (item.locked) continue;
+            // The role is two fields, saved together by saveRole()
+            if (item.locked || item.type === 'role') continue;
             const current = (newProfile as Profile)[item.key as keyof Profile];
             if (current !== previousValues[item.key]) {
                 if (item.type === 'input' || item.type === 'seconds') {

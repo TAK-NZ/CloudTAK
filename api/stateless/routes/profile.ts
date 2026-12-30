@@ -7,6 +7,7 @@ import type ConfigStateless from '../config.js';
 import { sql } from 'drizzle-orm';
 import ProfileControl from '../lib/control/profile.js';
 import { isCoordinateMode } from '../../common/coordinate-systems.js';
+import { withRoleChange } from '../../common/custom-roles.js';
 import { isTimeZone } from '../../common/time-zone.js';
 
 type ProfilePatchBodyType = Static<typeof ProfilePatchBody>;
@@ -43,7 +44,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const profileBody = req.body as ProfilePatchBodyType;
+            const profileBody = withRoleChange(req.body as ProfilePatchBodyType);
 
             // Fields the IdP owns are silently dropped rather than rejected: the
             // response below echoes the authoritative values, so a stale client

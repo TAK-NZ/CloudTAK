@@ -14,6 +14,7 @@ import UserControl from '../lib/control/user.js';
 import SessionControl, { LoginSessionListQuery, LoginSessionListResponse } from '../lib/control/session-manager.js';
 import Provider from '../lib/provider.js';
 import { canonicalUsername } from '../../common/models/Profile.js';
+import { withRoleChange } from '../../common/custom-roles.js';
 
 const UserResponse = Type.Composite([
     ProfileResponse,
@@ -32,6 +33,7 @@ const UserPatchBody = Type.Object({
     tak_group: Type.Optional(Type.Enum(TAKGroup)),
     tak_type: Type.Optional(Type.String()),
     tak_role: Type.Optional(Type.Enum(TAKRole)),
+    tak_custom_role: Type.Optional(Type.String()),
 
     system_admin: Type.Optional(Type.Boolean()),
     oidc_sub: Type.Optional(Type.Unsafe<string | null>({
@@ -119,7 +121,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const username = canonicalUsername(req.params.username);
             const user = await Auth.as_user(config, req);
 
-            const profileBody = req.body as UserPatchBodyType;
+            const profileBody = withRoleChange(req.body as UserPatchBodyType);
 
             if (profileBody.disabled && username === user.email) {
                 throw new Err(400, null, 'A System Administrator cannot disable their own account');
