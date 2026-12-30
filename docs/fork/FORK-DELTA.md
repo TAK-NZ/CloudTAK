@@ -2683,9 +2683,9 @@ Users pick a built-in TAK role or a role from an ATAK role file. `api/config/rol
 
 - `tak_role` keeps the built-in role (the custom role's `fallback`) and `tak_custom_role` its name, so
   code expecting a built-in role is unaffected. Setting a built-in role alone clears the custom one.
-- CoT carries `customRole` and `customRoleAbbreviation` on `<__group>`. node-cot's `from_geojson` keeps
-  only `name` and `role`, so `featureToCot()` writes the two back. Any new path that sends a user's
-  position must use `featureToCot()`, not `CoTParser.from_geojson()`.
+- CoT carries `customRole` and `customRoleAbbreviation` on `<__group>`. node-cot writes them since 14.70.0
+  (dfpc-coe/node-CoT#153), at any length, so `featureToCot()` leaves out one which is empty or longer than 64
+  characters. Send a user's position through `featureToCot()`.
 - `takRole` from Authentik is only the first-login default and is never locked.
 
 ## Notes for future syncs

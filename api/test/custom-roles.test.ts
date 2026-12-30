@@ -54,6 +54,13 @@ test('Custom Roles: the attributes survive the conversion to CoT', async () => {
     });
 });
 
+test('Custom Roles: an empty or overlong attribute is left out of the CoT', async () => {
+    const feature = selfLocationFeature('test@example.com', { tak_role: TAKRole.HQ }, body);
+    Object.assign(feature.properties.group, { customRole: 'x'.repeat(65), customRoleAbbreviation: '' });
+    const cot = await featureToCot(feature);
+    assert.deepEqual(cot.raw.event.detail?.__group?._attributes, { name: 'Cyan', role: 'HQ' });
+});
+
 test('Custom Roles: a built-in role sends no custom attributes', async () => {
     const cot = await featureToCot(selfLocationFeature('test@example.com', {
         tak_role: TAKRole.MEDIC,
