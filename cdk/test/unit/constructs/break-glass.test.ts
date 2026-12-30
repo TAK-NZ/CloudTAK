@@ -35,7 +35,7 @@ describe('BreakGlass construct', () => {
       const { template } = build();
       template.hasResourceProperties('AWS::Lambda::Function', {
         FunctionName: 'TAK-DevTest-CloudTAK-BreakGlassProvision',
-        Runtime: 'nodejs22.x'
+        Runtime: 'nodejs26.x'
       });
       const custom = Object.values(template.findResources('AWS::CloudFormation::CustomResource'));
       const props = (custom[0] as any).Properties;

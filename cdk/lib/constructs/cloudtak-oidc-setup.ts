@@ -60,13 +60,13 @@ export class CloudTakOidcSetup extends Construct {
 
     // Create Lambda function for OIDC setup
     const oidcSetupFunction = new nodejs.NodejsFunction(this, 'OidcSetupFunction', {
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       entry: path.join(__dirname, '../../src/cloudtak-oidc-setup/index.js'),
       handler: 'handler',
       bundling: {
         minify: true,
         sourceMap: true,
-        target: 'node24',
+        target: 'node26',
         externalModules: ['@aws-sdk/*'],
         forceDockerBundling: false,
         commandHooks: {

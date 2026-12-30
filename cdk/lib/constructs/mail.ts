@@ -211,7 +211,7 @@ export class Mail extends Construct {
     this.routerFunction = new lambda.Function(this, 'RouterFunction', {
       functionName: `${resourceName}-router`,
       description: 'Route inbound email to ETL Layers',
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       handler: 'index.handler',
       memorySize: 128,
       timeout: cdk.Duration.seconds(30),

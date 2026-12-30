@@ -51,7 +51,7 @@ another MX at that name.
 | `AWS::SES::MailManagerRuleSet` | `ArchiveAll`, then `DeliverLayers` (WriteToS3 + InvokeLambda EVENT) |
 | `AWS::SES::MailManagerIngressPoint` | `OPEN`, TLS `OPTIONAL`. Only created when `cloudtak.enableInboundMail` is true (see below) |
 | S3 bucket | `tak-<env>-cloudtak-mail-<account>-<region>`, SSE-S3, all public access blocked, objects expire after 7 days, incomplete multipart uploads abort after 1 day |
-| Router Lambda | Node.js 24, 128 MB, 30 s, logs kept 7 days. Code is `cdk/lib/lambda/mail-router.cjs`, a verbatim copy of upstream `cloudformation/lib/mail-lambda.cjs` |
+| Router Lambda | Node.js 26, 128 MB, 30 s, logs kept 7 days. Code is `cdk/lib/lambda/mail-router.cjs`, a verbatim copy of upstream `cloudformation/lib/mail-lambda.cjs` |
 | Router alarms | Errors > 0, Throttles > 0, Duration p99 > 25 s, to the high-urgency topic |
 
 The 7 day expiry, archive retention and size limit are props on the `Mail`

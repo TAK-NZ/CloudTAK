@@ -92,13 +92,13 @@ export class BreakGlass extends Construct {
       resources: [kmsKey.keyArn],
       conditions: { StringEquals: { 'kms:ViaService': `secretsmanager.${stack.region}.amazonaws.com` } }
     });
-    provisionRole.addToPolicy(secretsKmsAccess());
-    rotateRole.addToPolicy(secretsKmsAccess());
+    provisionRole.addToPrincipalPolicy(secretsKmsAccess());
+    rotateRole.addToPrincipalPolicy(secretsKmsAccess());
 
     // The Authentik admin token belongs to auth-infra, which encrypts it with its own key
     const adminTokenArn = `arn:${stack.partition}:secretsmanager:${stack.region}:${stack.account}:secret:TAK-${stackName}-AuthInfra/Authentik/Admin-API-Token-*`;
-    provisionRole.addToPolicy(new iam.PolicyStatement({ actions: ['secretsmanager:GetSecretValue'], resources: [adminTokenArn] }));
-    provisionRole.addToPolicy(new iam.PolicyStatement({
+    provisionRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ['secretsmanager:GetSecretValue'], resources: [adminTokenArn] }));
+    provisionRole.addToPrincipalPolicy(new iam.PolicyStatement({
       actions: ['kms:Decrypt'],
       resources: ['*'],
       conditions: { StringEquals: { 'kms:ViaService': `secretsmanager.${stack.region}.amazonaws.com` } }
@@ -110,7 +110,7 @@ export class BreakGlass extends Construct {
     this.rotationSecret.grantRead(rotateRole);
     adminPasswordSecret.grantRead(rotateRole);
     adminPasswordSecret.grantWrite(rotateRole);
-    rotateRole.addToPolicy(new iam.PolicyStatement({
+    rotateRole.addToPrincipalPolicy(new iam.PolicyStatement({
       actions: ['secretsmanager:DescribeSecret', 'secretsmanager:UpdateSecretVersionStage'],
       resources: [adminPasswordSecret.secretArn]
     }));
@@ -118,7 +118,7 @@ export class BreakGlass extends Construct {
     // ---- Provisioning (every deploy) ----
     const provisionFunction = new lambda.Function(this, 'ProvisionFunction', {
       functionName: `${prefix}-BreakGlassProvision`,
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       handler: 'index.handler',
       timeout: cdk.Duration.minutes(5),
       memorySize: 128,
@@ -153,7 +153,7 @@ export class BreakGlass extends Construct {
     this.rotateFunction = new lambda.Function(this, 'RotateFunction', {
       functionName: `${prefix}-BreakGlassRotate`,
       description: 'Sets a new random password on the CloudTAK break-glass account and in its sealed secret',
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       handler: 'index.handler',
       timeout: cdk.Duration.minutes(1),
       memorySize: 128,
@@ -209,7 +209,7 @@ export class BreakGlass extends Construct {
     (this.role.node.defaultChild as iam.CfnRole).assumeRolePolicyDocument = trust;
     adminPasswordSecret.grantRead(this.role);
     // Read only: decrypting the secret needs no data key
-    this.role.addToPolicy(new iam.PolicyStatement({
+    this.role.addToPrincipalPolicy(new iam.PolicyStatement({
       actions: ['kms:Decrypt'],
       resources: [kmsKey.keyArn],
       conditions: { StringEquals: { 'kms:ViaService': `secretsmanager.${stack.region}.amazonaws.com` } }

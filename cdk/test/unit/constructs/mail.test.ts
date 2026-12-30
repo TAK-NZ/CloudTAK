@@ -156,10 +156,10 @@ describe('Mail Construct', () => {
     });
   });
 
-  it('router Lambda: Node 24, 128 MB, 30 s, env, 7-day logs', () => {
+  it('router Lambda: Node 26, 128 MB, 30 s, env, 7-day logs', () => {
     template.hasResourceProperties('AWS::Lambda::Function', {
       FunctionName: 'TAK-Test-CloudTAK-mail-router',
-      Runtime: 'nodejs24.x',
+      Runtime: 'nodejs26.x',
       Handler: 'index.handler',
       MemorySize: 128,
       Timeout: 30,
