@@ -90,7 +90,7 @@ describe('ContactManager.prune', () => {
 
 describe('ContactManager.sync', () => {
     it('updates stored contacts, keeps lastSeen, and does not add unknown ones', async () => {
-        await db.contact.put(contact('a', NOW));
+        await db.contact.put({ ...contact('a', NOW), roleLabel: 'SO' });
         GET.mockResolvedValue({
             data: [
                 { ...contact('a'), callsign: 'RENAMED' },
@@ -105,5 +105,18 @@ describe('ContactManager.sync', () => {
         const row = await db.contact.get('a');
         expect(row?.callsign).toBe('RENAMED');
         expect(row?.lastSeen).toBe(NOW);
+        expect(row?.roleLabel).toBe('SO');
+    });
+});
+
+describe('ContactManager.setRoleLabel', () => {
+    it('follows a change of role, including back to a plain dot', async () => {
+        await db.contact.put(contact('a'));
+
+        await ContactManager.setRoleLabel(contact('a'), 'SO');
+        expect((await db.contact.get('a'))?.roleLabel).toBe('SO');
+
+        await ContactManager.setRoleLabel((await db.contact.get('a'))!, '');
+        expect((await db.contact.get('a'))?.roleLabel).toBe('');
     });
 });

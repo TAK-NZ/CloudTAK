@@ -29,6 +29,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 import { isMilsymIcon, symbolImageData } from '../../utils/milsymbol.ts';
 import { isSpriteImage } from '../../utils/overlay-sprite.ts';
 import { flatCourseArrow, FLAT_COURSE_IMAGE, FLAT_COURSE_PIXEL_RATIO } from '../../utils/course-arrow.ts';
+import { ROLE_DOT_PREFIX, roleDot, roleDotPixelRatio } from '../../utils/role-dot.ts';
 
 /** Longest edge (px) of a rasterized SVG iconset icon; the source aspect ratio is preserved. */
 const SVG_RENDER_SIZE = 32;
@@ -184,7 +185,8 @@ export default class IconManager {
      * to a built-in spritesheet icon the style loads up front
      */
     resolvable(id: string): boolean {
-        return isMilsymIcon(id) || id === FLAT_COURSE_IMAGE || id.includes('-colored-') || id.includes(':');
+        return isMilsymIcon(id) || id === FLAT_COURSE_IMAGE || id.startsWith(ROLE_DOT_PREFIX)
+            || id.includes('-colored-') || id.includes(':');
     }
 
     private async resolveImage(id: string): Promise<void> {
@@ -206,6 +208,10 @@ export default class IconManager {
             );
 
             this.addImage(id, await this.getMapPinFallbackImage());
+        } else if (id.startsWith(ROLE_DOT_PREFIX)) {
+            // Ahead of the checks below as the role letters are free text
+            const pixelRatio = roleDotPixelRatio();
+            this.addImage(id, roleDot(id, pixelRatio), { pixelRatio });
         } else if (id === FLAT_COURSE_IMAGE) {
             this.addImage(id, flatCourseArrow(), { pixelRatio: FLAT_COURSE_PIXEL_RATIO });
         } else if (isMilsymIcon(id)) {

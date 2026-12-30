@@ -102,3 +102,33 @@ describe('IconManager - unresolvable CoT-type icon ids', () => {
         expect(warnSpy).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('IconManager - team dots', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('draws the dot on demand at the pixel ratio it registers it with', async () => {
+        installCanvasStubs();
+        const ctx = {
+            scale: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), fill: vi.fn(), fillRect: vi.fn(), fillText: vi.fn(),
+            measureText: vi.fn(() => ({ width: 12, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 0 })),
+            getImageData: vi.fn((_x: number, _y: number, width: number, height: number) => ({ width, height }))
+        };
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (HTMLCanvasElement.prototype as any).getContext = vi.fn(() => ctx);
+        const map = { hasImage: vi.fn(() => false), addImage: vi.fn(), setMissingStyleImageResolver: vi.fn() };
+
+        const { default: IconManager } = await import('./icons.ts');
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const manager = new IconManager(map as any);
+
+        // Free text that looks like another kind of image id is still a dot
+        const id = 'role-dot|#00FF00|#ffffff|a:b';
+        expect(manager.resolvable(id)).toBe(true);
+        await manager.resolve(id);
+
+        expect(ctx.fillText).toHaveBeenCalledWith('a:b', 12, 16);
+        expect(map.addImage).toHaveBeenCalledWith(id, { width: 48, height: 48 }, { pixelRatio: 2 });
+    });
+});
