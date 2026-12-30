@@ -62,7 +62,7 @@ export class Webhooks extends Construct {
     });
 
     // Grant permission to invoke layer Lambda functions
-    this.apiGatewayRole.addToPolicy(new iam.PolicyStatement({
+    this.apiGatewayRole.addToPrincipalPolicy(new iam.PolicyStatement({
       effect: iam.Effect.ALLOW,
       actions: ['lambda:InvokeFunction'],
       resources: [
@@ -73,7 +73,7 @@ export class Webhooks extends Construct {
     // Create health check Lambda function
     const healthCheckFunction = new lambda.Function(this, 'HealthCheckFunction', {
       functionName: `${stackName}-webhooks-health`,
-      runtime: lambda.Runtime.PYTHON_3_13,
+      runtime: lambda.Runtime.PYTHON_3_15,
       handler: 'index.handler',
       code: lambda.Code.fromInline(`def handler(event, context):
     return {
@@ -84,7 +84,7 @@ export class Webhooks extends Construct {
     });
 
     // Grant API Gateway permission to invoke health check function
-    this.apiGatewayRole.addToPolicy(new iam.PolicyStatement({
+    this.apiGatewayRole.addToPrincipalPolicy(new iam.PolicyStatement({
       effect: iam.Effect.ALLOW,
       actions: ['lambda:InvokeFunction'],
       resources: [healthCheckFunction.functionArn]

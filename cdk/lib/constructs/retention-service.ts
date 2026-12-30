@@ -119,7 +119,7 @@ export class RetentionService extends Construct {
     signingSecret.grantRead(executionRole);
     // The secrets above are encrypted with the stack's KMS key, whose key policy only delegates to
     // IAM. Without this ECS cannot inject them, so the task never starts and never logs anything
-    executionRole.addToPolicy(
+    executionRole.addToPrincipalPolicy(
       new iam.PolicyStatement({
         effect: iam.Effect.ALLOW,
         actions: ['kms:Decrypt'],

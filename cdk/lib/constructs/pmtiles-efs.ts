@@ -115,17 +115,18 @@ export class PMTilesEfs extends Construct {
     // Create cleanup Lambda
     this.cleanupLambda = new lambda.Function(this, 'CleanupLambda', {
       functionName: `TAK-${envConfig.stackName}-CloudTAK-efs-cleanup`,
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       handler: 'index.handler',
+      // CommonJS: inline code is deployed as index.js without a package.json, so Lambda rejects `import`
       code: lambda.Code.fromInline(`
-import fs from 'fs';
-import path from 'path';
+const fs = require('fs');
+const path = require('path');
 
 const MOUNT_PATH = '/mnt/efs';
 const RETENTION_DAYS = 7;
 const RETENTION_MS = RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
-export const handler = async () => {
+exports.handler = async () => {
     const now = Date.now();
     let deletedCount = 0;
 
