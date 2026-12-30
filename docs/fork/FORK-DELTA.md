@@ -2692,11 +2692,14 @@ Users pick a built-in TAK role or a role from an ATAK role file. `api/config/rol
 
 `app/ios/App/App.xcodeproj/project.pbxproj`
 
-The app requires iOS 16.4, where upstream says 16.0. The bundle holds regex lookbehinds (in our code, upstream's and
-dependencies), which Safari before 16.4 cannot parse, so the app is not expected to start there (worked out from
-the build, not tried on a device). Every device which runs iOS 16.0
-can update past 16.4. On a sync keep the four `IPHONEOS_DEPLOYMENT_TARGET` lines at 16.4. The Swift packages stay at
-16, since a package may support an older version than the app which uses it.
+The app requires iOS 16.4, where upstream says 16.0. The web build holds syntax which arrived in Safari 16.4: class
+`static {}` blocks from `maplibre-gl`, and regex lookbehinds (`utils/text-markdown.ts`, `utils/coordinateFormat.ts`).
+The page stays blank in WebKit 16.0 and loads in 16.4 (tried with upstream's build in Playwright on Linux, not on an
+iPhone). Lowering only the build target does not fix it. Every device which runs iOS 16.0 can update past 16.4. The
+Swift packages stay at 16, since a package may support an older version than the app which uses it.
+
+Sent upstream as dfpc-coe/CloudTAK#2252 (issue #2251). Until it is merged, keep the four
+`IPHONEOS_DEPLOYMENT_TARGET` lines at 16.4 on a sync.
 
 ---
 
