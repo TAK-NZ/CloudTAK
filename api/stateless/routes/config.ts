@@ -7,6 +7,7 @@ import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import { FullConfig } from '../../common/types.js';
 import { CoordinateSystem, coordinateSystems, isCoordinateMode } from '../../common/coordinate-systems.js';
+import { CustomRoles, customRoles } from '../../common/custom-roles.js';
 import { isTimeZone } from '../../common/time-zone.js';
 import { PublicConfigKeys, UserConfigKeys, GeofenceConfigKeys } from '../../common/defaults.js';
 import { Basemap_Type } from '../../common/enums.js';
@@ -206,6 +207,21 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             await Auth.as_user(config, req);
             res.json({ crs: coordinateSystems() });
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
+    await schema.get('/config/roles', {
+        name: 'Custom Roles',
+        group: 'Config',
+        description: 'Roles offered next to the built-in TAK roles',
+        res: CustomRoles,
+        security: Auth.security(),
+    }, async (req, res) => {
+        try {
+            await Auth.as_user(config, req);
+            res.json(customRoles());
         } catch (err) {
             Err.respond(err, res);
         }

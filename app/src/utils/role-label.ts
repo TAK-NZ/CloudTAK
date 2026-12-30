@@ -12,6 +12,12 @@ const BUILTIN_ROLE_LABELS: Record<string, string> = {
 /** More than this does not fit in a dot */
 export const ROLE_LABEL_MAX = 3;
 
+/** The role's name for a list row: a custom role's own name, not its fallback */
+export function roleName(group: { role?: unknown; customRole?: unknown }): string | undefined {
+    if (typeof group.customRole === 'string' && group.customRole.trim()) return group.customRole.trim();
+    return typeof group.role === 'string' ? group.role : undefined;
+}
+
 /**
  * The letters for a CoT `<__group>`, or '' for a plain dot
  *

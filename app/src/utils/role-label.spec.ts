@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roleLabel } from './role-label.ts';
+import { roleLabel, roleName } from './role-label.ts';
 
 describe('roleLabel', () => {
     it.each([
@@ -35,5 +35,16 @@ describe('roleLabel', () => {
         expect(roleLabel({ customRoleAbbreviation: ' S\u0000 O\u200B\n' })).toBe('SO');
         expect(roleLabel({ customRoleAbbreviation: 'ABCDEFG' })).toBe('ABC');
         expect(roleLabel({ customRoleAbbreviation: '🚒🚒🚒🚒' })).toBe('🚒🚒🚒');
+    });
+});
+
+describe('roleName', () => {
+    it('names a custom role rather than its fallback', () => {
+        expect(roleName({ role: 'HQ', customRole: 'Safety' })).toBe('Safety');
+    });
+
+    it('names the role when there is no custom one', () => {
+        expect(roleName({ role: 'HQ', customRole: ' ' })).toBe('HQ');
+        expect(roleName({})).toBeUndefined();
     });
 });

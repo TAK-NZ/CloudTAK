@@ -3,7 +3,7 @@ import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
 import { setCircularError } from '../../common/circular-error.js';
-import { CoTParser } from '@tak-ps/node-cot';
+import { featureToCot } from '../../common/detail-extensions.js';
 import type { Static } from '@sinclair/typebox';
 import { StandardResponse } from '../../common/types.js';
 import ProfileControl from '../lib/control/profile.js';
@@ -24,7 +24,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const location = resolveSelfLocation(profile, req.body);
 
-            const cot = await CoTParser.from_geojson(selfLocationFeature(user.email, profile, location.body, req.get(LOCATION_INTERVAL_HEADER)));
+            const cot = await featureToCot(selfLocationFeature(user.email, profile, location.body, req.get(LOCATION_INTERVAL_HEADER)));
             setCircularError(cot, location.body.accuracy);
 
             await config.hub.submitCots({

@@ -584,6 +584,9 @@ export const Profile = Type.Object({
     tak_phone: Type.String(),
     tak_group: Type.Enum(TAKGroup),
     tak_role: Type.Enum(TAKRole),
+    tak_custom_role: Type.String({
+        description: 'Name of a role from GET /config/roles, empty for a built-in role. tak_role then holds its fallback',
+    }),
     tak_type: Type.String(),
     tak_loc: Type.Union([Type.Object({
         type: Type.Literal('Point'),
@@ -666,7 +669,10 @@ export const ProfileResponse = Type.Composite([
             description: 'Group is supplied by the identity provider and cannot be changed by the user',
         }),
         tak_role_locked: Type.Boolean({
-            description: 'Role is supplied by the identity provider and cannot be changed by the user',
+            description: 'Always false: the role is the user\'s to set. Kept for older clients',
+        }),
+        tak_custom_role_abbreviation: Type.String({
+            description: 'Letters of tak_custom_role, empty for a built-in role',
         }),
         system_admin_locked: Type.Boolean({
             description: 'System Administrator is granted by the identity provider group and cannot be changed in CloudTAK',

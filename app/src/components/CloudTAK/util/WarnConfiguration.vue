@@ -59,7 +59,7 @@
                                     <span class='small'>Managed by your single sign-on account and cannot be changed here</span>
                                 </div>
                             </div>
-                            <div class='col-12 col-md-6'>
+                            <div class='col-12'>
                                 <TablerEnum
                                     v-model='form.tak_group'
                                     label='Team'
@@ -77,23 +77,14 @@
                                     <span class='small'>Managed by your single sign-on account</span>
                                 </div>
                             </div>
-                            <div class='col-12 col-md-6'>
-                                <TablerEnum
-                                    v-model='form.tak_role'
-                                    label='Role'
-                                    :options='roles'
-                                    :disabled='locked.tak_role'
+                            <div class='col-12'>
+                                <label class='form-label'>Role</label>
+                                <RoleSelect
+                                    :role='form.tak_role'
+                                    :custom-role='form.tak_custom_role'
+                                    :team='form.tak_group.replace(/\s-\s.*$/, "")'
+                                    @select='Object.assign(form, $event)'
                                 />
-                                <div
-                                    v-if='locked.tak_role'
-                                    class='d-flex align-items-center gap-1 text-secondary mt-1'
-                                >
-                                    <IconLock
-                                        :size='14'
-                                        stroke='1.5'
-                                    />
-                                    <span class='small'>Managed by your single sign-on account</span>
-                                </div>
                             </div>
                             <div class='col-12'>
                                 <TablerInput
@@ -272,6 +263,7 @@ import {
 } from '@tabler/icons-vue';
 import StandardItem from './StandardItem.vue';
 import LocationDisclosure from './LocationDisclosure.vue';
+import RoleSelect from './RoleSelect.vue';
 import type { Profile } from '../../../types.ts';
 import Config from '../../../base/config.ts';
 import type { FullConfig } from '../../../base/config.ts';
@@ -304,8 +296,6 @@ const title = computed(() => {
 
 // --- User Details ---
 
-const roles: Profile['tak_role'][] = ['Team Member', 'Team Lead', 'HQ', 'Sniper', 'Medic', 'Forward Observer', 'RTO', 'K9'];
-
 const groupKeys: (keyof FullConfig)[] = [
     'group::Yellow',
     'group::Cyan',
@@ -331,6 +321,7 @@ const form = ref({
     tak_callsign: '',
     tak_group: '',
     tak_role: '' as Profile['tak_role'],
+    tak_custom_role: '',
     tak_phone: '',
 });
 
@@ -343,7 +334,6 @@ const form = ref({
 const locked = ref({
     tak_callsign: false,
     tak_group: false,
-    tak_role: false,
 });
 
 const groupOptions = computed(() => {
@@ -373,7 +363,6 @@ onMounted(async () => {
     locked.value = {
         tak_callsign: Boolean((await ProfileConfig.get('tak_callsign_locked'))?.value),
         tak_group: Boolean((await ProfileConfig.get('tak_group_locked'))?.value),
-        tak_role: Boolean((await ProfileConfig.get('tak_role_locked'))?.value),
     };
 
     const callsign = (await ProfileConfig.get('tak_callsign'))?.value;
@@ -387,7 +376,8 @@ onMounted(async () => {
     form.value.tak_group = group && groups.value[group]
         ? `${group} - ${groups.value[group]}`
         : (group || groupOptions.value[0] || '');
-    form.value.tak_role = role || roles[0];
+    form.value.tak_role = role || 'Team Member';
+    form.value.tak_custom_role = (await ProfileConfig.get('tak_custom_role'))?.value || '';
     form.value.tak_phone = phone || '';
 
     loading.value = false;
@@ -406,7 +396,8 @@ async function submitDetails() {
         // next login's attribute sync anyway.
         await mapStore.worker.profile.update({
             ...(locked.value.tak_callsign ? {} : { tak_callsign: form.value.tak_callsign.trim() }),
-            ...(locked.value.tak_role ? {} : { tak_role: form.value.tak_role }),
+            tak_role: form.value.tak_role,
+            tak_custom_role: form.value.tak_custom_role,
             tak_phone: form.value.tak_phone.trim(),
             ...(!locked.value.tak_group && group ? { tak_group: group as Profile['tak_group'] } : {}),
         });

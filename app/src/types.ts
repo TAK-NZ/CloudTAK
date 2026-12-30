@@ -110,6 +110,7 @@ export type ContactRecord = Contact & {
     /** Role letters from the contact's last position, see roleLabel(). Local only and not indexed */
     roleLabel?: string;
 };
+export type CustomRoles = paths["/api/config/roles"]["get"]["responses"]["200"]["content"]["application/json"];
 export type ContactList = paths["/api/marti/api/contacts/all"]["get"]["responses"]["200"]["content"]["application/json"];
 
 export type Content = paths["/api/marti/package"]["put"]["responses"]["200"]["content"]["application/json"];

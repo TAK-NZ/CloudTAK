@@ -72,7 +72,10 @@ export const SELF_COT_TYPE = 'a-f-G-E-V-C';
 
 export function selfLocationFeature(
     username: string,
-    profile: Partial<Pick<Static<typeof Profile>, 'tak_callsign' | 'tak_remarks' | 'tak_group' | 'tak_role'>>,
+    profile: Partial<
+        Pick<Static<typeof Profile>, 'tak_callsign' | 'tak_remarks' | 'tak_group' | 'tak_role' | 'tak_custom_role'>
+        & { tak_custom_role_abbreviation: string }
+    >,
     body: Static<typeof ProfileLocationBody>,
     intervalMs?: unknown,
 ) {
@@ -99,7 +102,14 @@ export function selfLocationFeature(
             ...(typeof body.bearing === 'number' && { course: body.bearing }),
             droid: callsign,
             contact: { endpoint: '*:-1:stcp', callsign },
-            group: { name: profile.tak_group || TAKGroup.CYAN, role: profile.tak_role || TAKRole.TEAM_MEMBER },
+            group: {
+                name: profile.tak_group || TAKGroup.CYAN,
+                role: profile.tak_role || TAKRole.TEAM_MEMBER,
+                ...(profile.tak_custom_role && profile.tak_custom_role_abbreviation ? {
+                    customRole: profile.tak_custom_role,
+                    customRoleAbbreviation: profile.tak_custom_role_abbreviation,
+                } : {}),
+            },
         },
         geometry: {
             type: 'Point' as const,

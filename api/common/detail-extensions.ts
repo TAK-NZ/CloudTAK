@@ -120,6 +120,9 @@ function waspOtherType(extensions: FeatureExtensions | undefined): unknown {
     return isRecord(other) && isRecord(other._attributes) ? other._attributes.yamlCotType : undefined;
 }
 
+/** Longest custom role attribute written back to CoT */
+const CUSTOM_ROLE_MAX_LENGTH = 64;
+
 /**
  * CoTParser.to_geojson, with the listed detail elements as `properties.extensions`
  *
@@ -140,6 +143,26 @@ export async function cotToFeature(cot: CoT, opts?: ToGeoJSONOptions): Promise<C
     return feat;
 }
 /**
+ * Write a custom role back into `<__group>`, as from_geojson only keeps the
+ * `name` and `role` attributes
+ */
+function keepCustomRole(cot: CoT, group: unknown): CoT {
+    if (!isRecord(group)) return cot;
+
+    const element = (cot.detail() as Record<string, unknown>).__group;
+    if (!isRecord(element) || !isRecord(element._attributes)) return cot;
+
+    for (const key of ['customRole', 'customRoleAbbreviation']) {
+        const value = group[key];
+        if (typeof value === 'string' && value && value.length <= CUSTOM_ROLE_MAX_LENGTH) {
+            element._attributes[key] = value;
+        }
+    }
+
+    return cot;
+}
+
+/**
  * CoTParser.from_geojson, with the listed elements of `properties.extensions` written back into the detail
  *
  * Anything else a client put in `extensions`, or an element past the limits, is left out before node-cot sees it, and
@@ -148,8 +171,10 @@ export async function cotToFeature(cot: CoT, opts?: ToGeoJSONOptions): Promise<C
  * A feature that carries extensions is converted as a copy, so the caller's feature is left as it was.
  */
 export async function featureToCot(feat: FromGeoJSONInput): Promise<CoT> {
+    // Read first, as from_geojson may change the Feature it is given
+    const group = structuredClone((feat as { properties?: Record<string, unknown> }).properties?.group);
     const given = (feat as { properties?: Record<string, unknown> }).properties?.extensions;
-    if (given === undefined) return CoTParser.from_geojson(feat);
+    if (given === undefined) return keepCustomRole(await CoTParser.from_geojson(feat), group);
     const copy = structuredClone(feat);
     const props = (copy as { properties: Record<string, unknown> }).properties;
     const extensions = pick(isRecord(given) ? props.extensions as Record<string, unknown> : undefined);
@@ -164,7 +189,7 @@ export async function featureToCot(feat: FromGeoJSONInput): Promise<CoT> {
         const type = COT_TYPES[name]?.(value as Record<string, unknown>);
         if (type) cot.type(type);
     }
-    return cot;
+    return keepCustomRole(cot, group);
 }
 /**
  * The latest features of a Data Sync, with the listed detail elements kept

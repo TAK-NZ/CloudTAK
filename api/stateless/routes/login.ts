@@ -425,7 +425,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                             if (userInfo.tak_group) {
                                 profileConfigUpdates['tak::group'] = userInfo.tak_group;
                             }
-                            if (userInfo.tak_role) {
+                            // Only a default: a role belongs to an incident, so later the user owns it
+                            if (userInfo.tak_role && isFirstLogin) {
                                 profileConfigUpdates['tak::role'] = userInfo.tak_role;
                             }
 
@@ -441,7 +442,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                             // field stuck read-only forever.
                             profileConfigUpdates['tak::callsign_managed'] = Boolean(userInfo.tak_callsign);
                             profileConfigUpdates['tak::group_managed'] = Boolean(userInfo.tak_group);
-                            profileConfigUpdates['tak::role_managed'] = Boolean(userInfo.tak_role);
 
                             await config.models.ProfileConfig.commit(username, profileConfigUpdates);
 
