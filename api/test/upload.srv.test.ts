@@ -7,7 +7,7 @@ import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import Flight from './flight.js';
 import S3 from '../common/aws/s3.js';
-import stream2buffer from '../stateless/lib/stream.js';
+import { buffer } from 'node:stream/consumers';
 import { MAX_UPLOAD_BYTES } from '../stateless/lib/control/upload.js';
 
 const flight = new Flight();
@@ -21,7 +21,7 @@ flight.user({ username: 'other', admin: false });
 const bucket = new Map<string, { body: Buffer; at: Date }>();
 
 async function bytesOf(body: Readable | string): Promise<Buffer> {
-    return typeof body === 'string' ? Buffer.from(body) : await stream2buffer(body);
+    return typeof body === 'string' ? Buffer.from(body) : await buffer(body);
 }
 
 function fakeS3() {
@@ -251,7 +251,7 @@ function tak(state: { has: Set<string>; uploads: number; attached: string[]; fai
             return true;
         }
         if (request.method === 'POST' && url.pathname === '/Marti/sync/upload') {
-            const data = await stream2buffer(request);
+            const data = await buffer(request);
             state.uploads++;
             state.has.add(sha(data));
             response.setHeader('Content-Type', 'application/json');
@@ -262,7 +262,7 @@ function tak(state: { has: Set<string>; uploads: number; attached: string[]; fai
             return true;
         }
         if (request.method === 'PUT' && url.pathname.endsWith('/contents')) {
-            const body = JSON.parse(String(await stream2buffer(request)));
+            const body = JSON.parse(String(await buffer(request)));
             if (state.failAttach) {
                 response.statusCode = 500;
                 response.end('boom');

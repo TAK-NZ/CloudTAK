@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import Flight from './flight.js';
-import stream2buffer from '../stateless/lib/stream.js';
+import { buffer } from 'node:stream/consumers';
 import { parseChecklist, parseTask } from '../stateless/lib/excheck/xml.js';
 
 const flight = new Flight();
@@ -36,7 +36,7 @@ function tak(
             path: url.pathname,
             query: url.searchParams,
             contentType: request.headers['content-type'],
-            body: (await stream2buffer(request)).toString(),
+            body: (await buffer(request)).toString(),
             token: request.headers['missionauthorization'] ? String(request.headers['missionauthorization']) : undefined,
         };
         requests.push(seen);

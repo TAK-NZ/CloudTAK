@@ -1,7 +1,7 @@
 {
     "name": "@tak-ps/CloudTAK.api",
     "type": "module",
-    "version": "14.22.3",
+    "version": "14.22.4",
     "description": "Facilitate ETL operations to bring non-TAK sources into a TAK Server",
     "main": "index.js",
     "scripts": {
@@ -57,7 +57,7 @@
         "@tak-ps/jsonata": "^2.5.0",
         "@tak-ps/node-cot": "^14.69.0",
         "@tak-ps/node-safeurl": "^1.11.0",
-        "@tak-ps/node-tak": "^12.50.0",
+        "@tak-ps/node-tak": "^12.54.0",
         "@turf/bbox": "^7.1.0",
         "@turf/bbox-polygon": "^7.2.0",
         "@turf/meta": "^7.0.0",
@@ -76,7 +76,6 @@
         "handlebars": "npm:@tak-ps/handlebars@^4.8.0",
         "jsonwebtoken": "^9.0.0",
         "milstandard-e": "^0.2.14",
-        "moment": "^2.29.4",
         "morgan": "^1.10.0",
         "otplib": "^13.4.1",
         "pem": "^1.14.7",
