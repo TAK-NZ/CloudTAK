@@ -58,6 +58,7 @@ for (const method of ['PUT', 'POST'] as const) {
 
         assert.equal(Number(submitted.cots[0].raw.event.point._attributes.hae), 9999999);
         assert.equal(submitted.selfLocation?.accuracy, null);
+        assert.equal(Number(submitted.cots[0].raw.event.point._attributes.ce), 9999999);
     });
 
     test(`${method}: api/profile/location - an altitude of sea level is reported`, async () => {
@@ -65,6 +66,13 @@ for (const method of ['PUT', 'POST'] as const) {
 
         assert.equal(Number(submitted.cots[0].raw.event.point._attributes.hae), 0);
         assert.equal(submitted.selfLocation?.accuracy, 5);
+        assert.equal(Number(submitted.cots[0].raw.event.point._attributes.ce), 5);
+    });
+
+    test(`${method}: api/profile/location - an accuracy of 0 is unknown`, async () => {
+        const submitted = await submit(method, { accuracy: 0 });
+
+        assert.equal(Number(submitted.cots[0].raw.event.point._attributes.ce), 9999999);
     });
 
     test(`${method}: api/profile/location - a null time is now`, async () => {

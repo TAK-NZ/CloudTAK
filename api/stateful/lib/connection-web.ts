@@ -11,6 +11,7 @@ import LegacyChatControl from '../../common/chat/legacy.js';
 import { sourceOf, toSecondary } from './location-arbiter.js';
 import { rawDataToString } from '../../common/stringify.js';
 import { featureToCot } from '../../common/detail-extensions.js';
+import { setCircularError } from '../../common/circular-error.js';
 import { StreamFilter } from './stream-filter.js';
 import type { WebSocketOwner } from '../../common/hub/index.js';
 
@@ -124,13 +125,16 @@ export class ConnectionWebSocket {
                     } else {
                         const feat = msg.data as Static<typeof Feature.Feature>;
 
+                        const loose = feat as { id?: unknown; properties?: { id?: unknown; ce?: unknown }; geometry?: { coordinates?: unknown } };
+                        // Read first: the conversion strips `ce` from the Feature it is given
+                        const ce = loose.properties?.ce;
                         const cot = await featureToCot(feat);
 
                         let relay = false;
-                        const loose = feat as { id?: unknown; properties?: { id?: unknown; ce?: unknown }; geometry?: { coordinates?: unknown } };
                         if (client.config instanceof ProfileConnConfig && (loose.id ?? loose.properties?.id) === client.config.uid()) {
                             const arbiter = client.config.config.locationArbiter;
-                            const { source, accuracy } = sourceOf(loose.geometry?.coordinates, loose.properties?.ce);
+                            const { source, accuracy } = sourceOf(loose.geometry?.coordinates, ce);
+                            setCircularError(cot, ce);
                             const decision = arbiter.decide(String(client.config.id), {
                                 session: this.session,
                                 source,
