@@ -171,7 +171,10 @@ if ! git remote get-url "$UPSTREAM_REMOTE" >/dev/null 2>&1; then
 fi
 
 echo "📡 fetching $UPSTREAM_REMOTE ..."
-git fetch --quiet --tags "$UPSTREAM_REMOTE"
+# Branches and release tags only. Upstream's moving android-latest tag clashes with
+# ours, so `--tags` exits non-zero and `set -e` ends the script without a message.
+git fetch --quiet --no-tags "$UPSTREAM_REMOTE" \
+    "+refs/heads/*:refs/remotes/$UPSTREAM_REMOTE/*" 'refs/tags/v*:refs/tags/v*'
 
 TARGET="$(resolve_target)"
 git rev-parse -q --verify "$TARGET" >/dev/null || die "cannot resolve upstream ref '$TARGET'"
