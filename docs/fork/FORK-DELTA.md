@@ -2688,6 +2688,18 @@ Users pick a built-in TAK role or a role from an ATAK role file. `api/config/rol
   position must use `featureToCot()`, not `CoTParser.from_geojson()`.
 - `takRole` from Authentik is only the first-login default and is never locked.
 
+## iOS minimum version
+
+`app/ios/App/App.xcodeproj/project.pbxproj`
+
+The app requires iOS 16.4, where upstream says 16.0. The bundle holds regex lookbehinds (in our code, upstream's and
+dependencies), which Safari before 16.4 cannot parse, so the app is not expected to start there (worked out from
+the build, not tried on a device). Every device which runs iOS 16.0
+can update past 16.4. On a sync keep the four `IPHONEOS_DEPLOYMENT_TARGET` lines at 16.4. The Swift packages stay at
+16, since a package may support an older version than the app which uses it.
+
+---
+
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit
