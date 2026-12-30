@@ -15,6 +15,7 @@ import { coordEach } from '@turf/meta'
 import COT, { OriginMode } from '../base/cot.ts';
 import FeatureOutbox, { OutboxState, isPendingFeature } from '../base/feature-outbox.ts';
 import ContactManager from '../base/contact.ts';
+import { roleLabel } from '../utils/role-label.ts';
 import { camera, markerRange, type Correction } from '../components/util/video/camera.ts';
 import { SEARCH_REACH, type SightedPoint } from '../components/util/video/marker-layout.ts';
 import { markerLook } from '../components/util/video/marker-look.ts';
@@ -1569,9 +1570,11 @@ export default class AtlasDatabase {
 
         if (this.atlas.profile.uid() !== exists.id) {
                     const entry = await ContactManager.from(exists.id);
+                    const label = roleLabel(exists.properties.group);
 
                     if (entry) {
                         await ContactManager.touch(entry);
+                        await ContactManager.setRoleLabel(entry, label);
                     } else {
                         const contact: ContactRecord = {
                             uid: exists.id,
@@ -1581,7 +1584,8 @@ export default class AtlasDatabase {
                             team: exists.properties.group.name,
                             role: exists.properties.group.role,
                             takv: '',
-                            lastSeen: Date.now()
+                            lastSeen: Date.now(),
+                            roleLabel: label
                         }
 
                         await ContactManager.put(contact);

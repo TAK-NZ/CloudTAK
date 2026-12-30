@@ -96,6 +96,15 @@ export default class ContactManager extends BaseInterface {
     }
 
     /**
+     * Keep the contact's role letters in step with its latest position. The TAK
+     * Server contact list carries no custom role, so CoT is the only source
+     */
+    static async setRoleLabel(contact: ContactRecord, roleLabel: string): Promise<void> {
+        if ((contact.roleLabel ?? '') === roleLabel) return;
+        await db.contact.update(contact.uid, { roleLabel });
+    }
+
+    /**
      * Delete contacts that are neither online nor seen within CONTACT_RECENT_MS.
      * `online` holds the UIDs with a live marker; they are always kept.
      * Returns the number of rows deleted.
@@ -117,7 +126,7 @@ export default class ContactManager extends BaseInterface {
             // the current user, none of which should appear as human contacts. This
             // mirrors exactly what happens on page load, where the contact list is
             // populated only from CoT presence markers.
-            // bulkPut replaces the whole row, so carry the local-only lastSeen over.
+            // bulkPut replaces the whole row, so carry the local-only fields over.
             await db.transaction('rw', db.contact, db.cache, async () => {
                 const existing = new Map(
                     (await db.contact.toArray()).map((c) => [c.uid, c])
@@ -127,7 +136,7 @@ export default class ContactManager extends BaseInterface {
                     if (opts.selfUid && c.uid === opts.selfUid) continue;
                     const row = existing.get(c.uid);
                     if (!row) continue;
-                    contacts.push({ ...c, lastSeen: row.lastSeen });
+                    contacts.push({ ...c, lastSeen: row.lastSeen, roleLabel: row.roleLabel });
                 }
                 if (contacts.length > 0) {
                     await db.contact.bulkPut(contacts);

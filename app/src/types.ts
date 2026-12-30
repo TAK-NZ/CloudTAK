@@ -105,7 +105,11 @@ export type Contact = paths["/api/marti/api/contacts/all"]["get"]["responses"]["
  * TAK Server contact list has no such field - and is not indexed, so adding it
  * needs no Dexie schema change.
  */
-export type ContactRecord = Contact & { lastSeen?: number };
+export type ContactRecord = Contact & {
+    lastSeen?: number;
+    /** Role letters from the contact's last position, see roleLabel(). Local only and not indexed */
+    roleLabel?: string;
+};
 export type ContactList = paths["/api/marti/api/contacts/all"]["get"]["responses"]["200"]["content"]["application/json"];
 
 export type Content = paths["/api/marti/package"]["put"]["responses"]["200"]["content"]["application/json"];
