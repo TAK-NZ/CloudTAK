@@ -100,7 +100,7 @@ The CloudTAK Infrastructure provides web-based TAK services with ETL capabilitie
 - **Application Load Balancer**: Layer 7 load balancing for HTTP/HTTPS with dual-stack IPv4/IPv6
 - **Target Groups**: Health check endpoints for CloudTAK services
 - **SSL Termination**: Automated certificate management
-- **Access Logs**: Dedicated S3 bucket for ALB access and connection logs
+- **Access Logs**: Dedicated S3 bucket for access and connection logs of the public ALB and of the internal hub ALB (prefix ending `-CloudTAK-hub`)
 
 #### 3. Security Groups
 - **Principle of Least Privilege**: Minimal required access between components

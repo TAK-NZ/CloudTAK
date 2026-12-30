@@ -451,7 +451,8 @@ export class CloudTakStack extends cdk.Stack {
     const hubLoadBalancer = new HubLoadBalancer(this, 'HubLoadBalancer', {
       envConfig,
       vpc,
-      hubAlbSecurityGroup: securityGroups.hubAlb
+      hubAlbSecurityGroup: securityGroups.hubAlb,
+      logsBucket
     });
 
     // Create Route53 DNS record for the service

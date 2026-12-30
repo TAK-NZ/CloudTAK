@@ -2,6 +2,7 @@ import * as cdk from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
+import * as s3 from 'aws-cdk-lib/aws-s3';
 import { ContextEnvironmentConfig } from '../stack-config';
 
 export interface HubLoadBalancerProps {
@@ -9,6 +10,8 @@ export interface HubLoadBalancerProps {
   vpc: ec2.IVpc;
   /** SecurityGroups.hubAlb - ingress restricted to the stateless API tasks. */
   hubAlbSecurityGroup: ec2.SecurityGroup;
+  /** BaseInfra's load balancer log bucket, shared with the public ALB. */
+  logsBucket: s3.IBucket;
 }
 
 /**
@@ -35,7 +38,7 @@ export class HubLoadBalancer extends Construct {
   constructor(scope: Construct, id: string, props: HubLoadBalancerProps) {
     super(scope, id);
 
-    const { envConfig, vpc, hubAlbSecurityGroup } = props;
+    const { envConfig, vpc, hubAlbSecurityGroup, logsBucket } = props;
 
     this.alb = new elbv2.ApplicationLoadBalancer(this, 'HubELB', {
       vpc,
@@ -44,6 +47,14 @@ export class HubLoadBalancer extends Construct {
       securityGroup: hubAlbSecurityGroup,
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS }
     });
+
+    // Access and connection logs, under a prefix of their own beside the public ALB's
+    const logsPrefix = `TAK-${envConfig.stackName}-CloudTAK-hub`;
+    for (const log of ['access_logs', 'connection_logs']) {
+      this.alb.setAttribute(`${log}.s3.enabled`, 'true');
+      this.alb.setAttribute(`${log}.s3.bucket`, logsBucket.bucketName);
+      this.alb.setAttribute(`${log}.s3.prefix`, logsPrefix);
+    }
 
     this.rpcTargetGroup = new elbv2.ApplicationTargetGroup(this, 'HubRpcTargetGroup', {
       vpc,

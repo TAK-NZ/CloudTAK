@@ -5,6 +5,7 @@ import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
 import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
+import * as s3 from 'aws-cdk-lib/aws-s3';
 import { CloudTakStateful } from '../../../lib/constructs/cloudtak-stateful';
 import { HubLoadBalancer } from '../../../lib/constructs/hub-load-balancer';
 import { MOCK_CONFIGS } from '../../__fixtures__/mock-configs';
@@ -31,7 +32,8 @@ function scaffold(stackId: string) {
   const hub = new HubLoadBalancer(stack, 'Hub', {
     envConfig: MOCK_CONFIGS.DEV_TEST,
     vpc,
-    hubAlbSecurityGroup
+    hubAlbSecurityGroup,
+    logsBucket: s3.Bucket.fromBucketName(stack, 'Logs', 'elb-logs')
   });
 
   const role = (id: string) => new cdk.aws_iam.Role(stack, id, {
@@ -154,6 +156,20 @@ describe('HubLoadBalancer Construct', () => {
       Port: 5002,
       HealthCheckPath: '/hub',
       Matcher: { HttpCode: '200' }
+    });
+  });
+
+  it('writes access and connection logs under a prefix of its own', () => {
+    const { stack } = scaffold('H3');
+    Template.fromStack(stack).hasResourceProperties('AWS::ElasticLoadBalancingV2::LoadBalancer', {
+      Scheme: 'internal',
+      LoadBalancerAttributes: Match.arrayWith(
+        ['access_logs', 'connection_logs'].flatMap((log) => [
+          { Key: `${log}.s3.enabled`, Value: 'true' },
+          { Key: `${log}.s3.bucket`, Value: 'elb-logs' },
+          { Key: `${log}.s3.prefix`, Value: 'TAK-DevTest-CloudTAK-hub' }
+        ])
+      )
     });
   });
 
