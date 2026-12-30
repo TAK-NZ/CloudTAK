@@ -13,6 +13,7 @@
 import * as cdk from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as ecr from 'aws-cdk-lib/aws-ecr';
 import * as ecrAssets from 'aws-cdk-lib/aws-ecr-assets';
@@ -20,6 +21,11 @@ import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import { ContextEnvironmentConfig } from '../stack-config';
+import { PMTilesEfs } from './pmtiles-efs';
+
+/** Where the tile cache volume is mounted, and the directory of it the Lambda caches rendered tiles in */
+const CACHE_MOUNT_PATH = '/mnt/efs';
+const CACHE_DIR = `${CACHE_MOUNT_PATH}/cache`;
 
 export interface LambdaFunctionsProps {
   envConfig: ContextEnvironmentConfig;
@@ -31,6 +37,9 @@ export interface LambdaFunctionsProps {
   kmsKey: cdk.aws_kms.IKey;
   hostedZone: cdk.aws_route53.IHostedZone;
   certificate: cdk.aws_certificatemanager.ICertificate;
+  vpc: ec2.IVpc;
+  /** The EFS volume rendered tiles are cached on, and the security group which may mount it */
+  tileCache: PMTilesEfs;
 }
 
 export class LambdaFunctions extends Construct {
@@ -50,6 +59,8 @@ export class LambdaFunctions extends Construct {
       kmsKey,
       hostedZone,
       certificate,
+      vpc,
+      tileCache,
     } = props;
 
     const cloudtakImageTag =
@@ -70,16 +81,6 @@ export class LambdaFunctions extends Construct {
                 `arn:${cdk.Stack.of(this).partition}:s3:::${assetBucketName}/*`,
               ],
             }),
-            new iam.PolicyStatement({
-              effect: iam.Effect.ALLOW,
-              actions: [
-                'secretsmanager:GetSecretValue',
-                'secretsmanager:DescribeSecret',
-              ],
-              resources: [
-                `arn:${cdk.Stack.of(this).partition}:secretsmanager:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:secret:TAK-${envConfig.stackName}-*`,
-              ],
-            }),
           ],
         }),
       },
@@ -91,6 +92,12 @@ export class LambdaFunctions extends Construct {
     });
 
     kmsKey.grantDecrypt(tilesLambdaRole);
+    // The Lambda reads the signing secret itself when it starts, so it is not in its environment
+    signingSecret.grantRead(tilesLambdaRole);
+    // CDK adds this only to a role it creates
+    tilesLambdaRole.addManagedPolicy(
+      iam.ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSLambdaVPCAccessExecutionRole'),
+    );
 
     const tilesTag = cloudtakImageTag
       ? `pmtiles-${cloudtakImageTag.replace('cloudtak-', '')}`
@@ -116,8 +123,15 @@ export class LambdaFunctions extends Construct {
       // Graviton: the pmtiles image is built for linux/arm64.
       architecture: lambda.Architecture.ARM_64,
       role: tilesLambdaRole,
-      memorySize: 512,
-      timeout: cdk.Duration.seconds(60),
+      memorySize: envConfig.cloudtak.pmtilesMemorySize,
+      timeout: cdk.Duration.seconds(envConfig.cloudtak.pmtilesTimeoutSeconds),
+      // A ceiling, so that a burst of tile requests cannot use up the account's concurrency
+      reservedConcurrentExecutions: envConfig.cloudtak.pmtilesReservedConcurrency,
+      // In the VPC to mount the tile cache; other traffic leaves through the NAT gateway
+      vpc,
+      vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS },
+      securityGroups: [tileCache.lambdaSecurityGroup],
+      filesystem: lambda.FileSystem.fromEfsAccessPoint(tileCache.accessPoint, CACHE_MOUNT_PATH),
       description: 'Return Mapbox Vector Tiles from a PMTiles Store',
       environment: {
         StackName: cdk.Stack.of(this).stackName,
@@ -126,7 +140,7 @@ export class LambdaFunctions extends Construct {
         APIROOT: `https://${tilesHostname}`,
         // API_URL required by PMTiles Lambda since CloudTAK v13
         API_URL: `https://${baseHostname}`,
-        SigningSecret: `{{resolve:secretsmanager:${signingSecret.secretName}:SecretString::AWSCURRENT}}`,
+        TILE_CACHE_DIR: CACHE_DIR,
       },
       environmentEncryption: kmsKey,
     });
@@ -142,7 +156,8 @@ export class LambdaFunctions extends Construct {
       );
     }
     const version = this.tilesLambda.currentVersion;
-    new lambda.Alias(this, 'PMTilesLambdaLive', {
+    // API Gateway must call the alias: provisioned concurrency serves no other qualifier
+    const live = new lambda.Alias(this, 'PMTilesLambdaLive', {
       aliasName: 'live',
       version,
       provisionedConcurrentExecutions: requestedConcurrency > 0 ? requestedConcurrency : undefined,
@@ -173,7 +188,7 @@ export class LambdaFunctions extends Construct {
 
     // Resource-based permission — API Gateway v2 uses this instead of an
     // execution role (PMTilesApiGatewayRole is no longer needed)
-    this.tilesLambda.addPermission('PMTilesAPIPermission', {
+    live.addPermission('PMTilesAPIPermission', {
       principal: new iam.ServicePrincipal('apigateway.amazonaws.com'),
       sourceArn: `arn:${cdk.Stack.of(this).partition}:execute-api:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:${this.tilesApi.ref}/*/*`,
     });
@@ -185,7 +200,7 @@ export class LambdaFunctions extends Construct {
       {
         apiId: this.tilesApi.ref,
         integrationType: 'AWS_PROXY',
-        integrationUri: this.tilesLambda.functionArn,
+        integrationUri: live.functionArn,
         payloadFormatVersion: '1.0',
       },
     );
@@ -203,6 +218,9 @@ export class LambdaFunctions extends Construct {
     });
 
     // $default stage with auto-deploy (no explicit Deployment resource needed)
+    // API Gateway may call the alias before it is pointed at it
+    integration.node.addDependency(live);
+
     const stage = new apigwv2.CfnStage(this, 'PMTilesStage', {
       apiId: this.tilesApi.ref,
       stageName: '$default',

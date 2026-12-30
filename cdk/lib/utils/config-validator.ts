@@ -21,6 +21,20 @@ export class ConfigValidator {
     parseWebPlugins(envConfig.cloudtak.webPlugins);
     ConfigValidator.validateMobileAppSchemes(envConfig);
     ConfigValidator.validateBreakGlass(envConfig);
+    ConfigValidator.validateTiles(envConfig);
+  }
+
+  /** The PMTiles Lambda's size and limits have no default in code */
+  static validateTiles(envConfig: ContextEnvironmentConfig): void {
+    for (const key of ['pmtilesMemorySize', 'pmtilesTimeoutSeconds', 'pmtilesReservedConcurrency'] as const) {
+      const value = envConfig.cloudtak[key];
+      if (!Number.isInteger(value) || value <= 0) {
+        throw new Error(`cloudtak.${key} must be a positive integer in cdk.json, got ${value}`);
+      }
+    }
+    if (envConfig.cloudtak.pmtilesReservedConcurrency < (envConfig.cloudtak.pmtilesProvisionedConcurrency ?? 0)) {
+      throw new Error('cloudtak.pmtilesReservedConcurrency must be at least cloudtak.pmtilesProvisionedConcurrency');
+    }
   }
 
   /**

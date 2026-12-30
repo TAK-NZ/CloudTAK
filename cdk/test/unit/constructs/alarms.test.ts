@@ -344,7 +344,7 @@ describe('Alarms Construct', () => {
         Namespace: 'AWS/Lambda',
         MetricName: 'Duration',
         ExtendedStatistic: 'p99',
-        Threshold: 50000,
+        Threshold: 25000,
         EvaluationPeriods: 5,
         InsufficientDataActions: Match.absent()
       });

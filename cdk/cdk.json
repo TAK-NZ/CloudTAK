@@ -58,6 +58,9 @@
         "mobileAppSchemes": ["nz.tak.app", "io.cloudtak.app"],
         "webPlugins": "https://github.com/TAK-NZ/cloudtak-plugin-rubbersheet.git,https://github.com/TAK-NZ/cloudtak-plugin-weather.git,https://github.com/TAK-NZ/cloudtak-plugin-sar.git,https://github.com/TAK-NZ/cloudtak-plugin-wasp.git,https://github.com/TAK-NZ/cloudtak-plugin-floodhub.git,https://github.com/TAK-NZ/cloudtak-plugin-avalanche.git,https://github.com/TAK-NZ/cloudtak-plugin-capnz.git,https://github.com/TAK-NZ/cloudtak-plugin-excheck.git",
         "pmtilesProvisionedConcurrency": 2,
+        "pmtilesMemorySize": 1536,
+        "pmtilesTimeoutSeconds": 30,
+        "pmtilesReservedConcurrency": 300,
         "enableInboundMail": false,
         "breakGlass": {
           "sealed": false,
@@ -124,6 +127,9 @@
         "mobileAppSchemes": ["nz.tak.app", "io.cloudtak.app"],
         "webPlugins": "https://github.com/TAK-NZ/cloudtak-plugin-rubbersheet.git,https://github.com/TAK-NZ/cloudtak-plugin-weather.git,https://github.com/TAK-NZ/cloudtak-plugin-sar.git,https://github.com/TAK-NZ/cloudtak-plugin-wasp.git,https://github.com/TAK-NZ/cloudtak-plugin-floodhub.git,https://github.com/TAK-NZ/cloudtak-plugin-avalanche.git,https://github.com/TAK-NZ/cloudtak-plugin-capnz.git,https://github.com/TAK-NZ/cloudtak-plugin-excheck.git",
         "pmtilesProvisionedConcurrency": 10,
+        "pmtilesMemorySize": 1536,
+        "pmtilesTimeoutSeconds": 30,
+        "pmtilesReservedConcurrency": 300,
         "enableInboundMail": true,
         "breakGlass": {
           "sealed": true,

@@ -27,7 +27,10 @@ export const MOCK_CONFIGS = {
     cloudtak: {
       hostname: 'map',
       takAdminEmail: 'admin@test.com',
-      useS3CloudTAKConfigFile: false
+      useS3CloudTAKConfigFile: false,
+      pmtilesMemorySize: 1536,
+      pmtilesTimeoutSeconds: 30,
+      pmtilesReservedConcurrency: 300
     },
     ecr: {
       imageRetentionCount: 5,
@@ -69,7 +72,10 @@ export const MOCK_CONFIGS = {
     cloudtak: {
       hostname: 'map',
       takAdminEmail: 'admin@prod.com',
-      useS3CloudTAKConfigFile: true
+      useS3CloudTAKConfigFile: true,
+      pmtilesMemorySize: 1536,
+      pmtilesTimeoutSeconds: 30,
+      pmtilesReservedConcurrency: 300
     },
     ecr: {
       imageRetentionCount: 20,
@@ -109,7 +115,10 @@ export const MOCK_CONFIGS = {
     cloudtak: {
       hostname: 'test',
       takAdminEmail: 'test@example.com',
-      useS3CloudTAKConfigFile: false
+      useS3CloudTAKConfigFile: false,
+      pmtilesMemorySize: 1536,
+      pmtilesTimeoutSeconds: 30,
+      pmtilesReservedConcurrency: 300
     },
     ecr: {
       imageRetentionCount: 1,

@@ -353,7 +353,8 @@ export class Alarms extends Construct {
       alarmOnly(new cloudwatch.Alarm(this, 'PMTilesLambdaDurationAlarm', {
         alarmName: `TAK-${stackName}-CloudTAK-PMTilesLambdaDuration-${region}`,
         metric: tilesLambda.metricDuration({ period: cdk.Duration.seconds(60), statistic: 'p99' }),
-        threshold: 50000,
+        // Five sixths of the timeout, so that the alarm can fire before invocations are cut off
+        threshold: envConfig.cloudtak.pmtilesTimeoutSeconds * 1000 * 5 / 6,
         evaluationPeriods: 5,
         comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
         treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING

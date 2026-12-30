@@ -494,6 +494,8 @@ export class CloudTakStack extends cdk.Stack {
       kmsKey,
       hostedZone,
       certificate,
+      vpc,
+      tileCache: pmtilesEfs,
     });
 
     // Create ECS Fargate service for the CloudTAK API

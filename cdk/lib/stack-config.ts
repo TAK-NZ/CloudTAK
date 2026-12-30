@@ -83,6 +83,12 @@ export interface ContextEnvironmentConfig {
      * which is upstream's default.
      */
     pmtilesProvisionedConcurrency?: number;
+    /** Memory of the PMTiles Lambda in MB; its CPU grows with it */
+    pmtilesMemorySize: number;
+    /** API Gateway gives up after 30 seconds, so a longer timeout serves nobody */
+    pmtilesTimeoutSeconds: number;
+    /** Most PMTiles Lambdas which may run at once, and the share of the account's concurrency set aside for them */
+    pmtilesReservedConcurrency: number;
     /**
      * Create the SES Mail Manager ingress point and its MX record, which receive email for
      * ETL layers. The ingress point costs about $49/month flat. Defaults to true when unset.
