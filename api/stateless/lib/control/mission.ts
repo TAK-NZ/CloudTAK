@@ -1,9 +1,9 @@
 import type { Static } from '@sinclair/typebox';
 import type { TAKAPI } from '@tak-ps/node-tak';
-import type { Mission, MissionListInput, MissionOptions } from '@tak-ps/node-tak/lib/api/mission';
+import type { Mission, MissionChange, MissionListInput, MissionOptions } from '@tak-ps/node-tak/lib/api/mission';
 import Err from '@openaddresses/batch-error';
 import { sql } from 'drizzle-orm';
-import Auth, { AuthUser, type AnyRequest } from '../../../common/auth.js';
+import Auth, { AuthUser, hasScope, type AnyRequest } from '../../../common/auth.js';
 import TAKServerControl, { profileUid } from '../../../common/control/takserver.js';
 import ProfileOverlayControl from '../../../common/control/profile-overlay.js';
 import type ConfigStateless from '../../config.js';
@@ -24,6 +24,8 @@ export type MissionScopedContext = {
     username: string;
     /** The TAK connection the caller's CoTs are sent on: a profile username, or the id of a Layer's Connection */
     connection: string | number;
+    /** Permissions of the Layer token making the request - null for a user, who is not scoped */
+    permissions: Array<string> | null;
 };
 
 /**
@@ -166,6 +168,7 @@ export default class MissionControl {
                 creatorUid: profileUid(authed.email),
                 username: authed.email,
                 connection: authed.email,
+                permissions: null,
             };
         }
 
@@ -180,7 +183,53 @@ export default class MissionControl {
             creatorUid: `connection-${connection.id}-layer-${layer.id}`,
             username: `connection-${connection.id}-layer-${layer.id}`,
             connection: connection.id,
+            permissions: layer.permissions,
         };
+    }
+
+    /**
+     * Remove the parts of a Mission that a Layer token does not hold the read
+     * permission for - features, files, layers, logs & changes
+     */
+    static redact<M extends Partial<Static<typeof Mission>>>(mission: M, permissions: Array<string> | null): M {
+        if (!permissions) return mission;
+
+        const redacted = { ...mission };
+
+        if (redacted.uids && !hasScope(permissions, 'mission-feature:read')) redacted.uids = [];
+        if (redacted.contents && !hasScope(permissions, 'mission-file:read')) redacted.contents = [];
+        if (redacted.mapLayers && !hasScope(permissions, 'mission-layer:read')) redacted.mapLayers = [];
+        if (redacted.logs && !hasScope(permissions, 'mission-log:read')) delete redacted.logs;
+
+        if (redacted.missionChanges) {
+            redacted.missionChanges = MissionControl.changes(redacted.missionChanges, permissions);
+        }
+
+        return redacted;
+    }
+
+    /**
+     * Remove the Mission Changes that describe a feature, file, layer or log a
+     * Layer token does not hold the read permission for
+     */
+    static changes<C extends Static<typeof MissionChange>>(changes: Array<C>, permissions: Array<string> | null): Array<C> {
+        if (!permissions) return changes;
+
+        const feature = hasScope(permissions, 'mission-feature:read');
+        const file = hasScope(permissions, 'mission-file:read');
+        const layer = hasScope(permissions, 'mission-layer:read');
+        const log = hasScope(permissions, 'mission-log:read');
+
+        return changes.filter((change) => {
+            const entry = change as C & { mapLayer?: unknown; logEntry?: unknown };
+
+            if (!feature && (entry.contentUid != null || entry.details != null)) return false;
+            if (!file && entry.contentResource != null) return false;
+            if (!layer && entry.mapLayer != null) return false;
+            if (!log && entry.logEntry != null) return false;
+
+            return true;
+        });
     }
 
     private async connectionOptions(req: AnyRequest, connection: number, guid: string): Promise<Static<typeof MissionOptions>> {

@@ -24,7 +24,7 @@ import S3 from '../../../common/aws/s3.js';
 import type ConfigStateless from '../../config.js';
 import ImportControl from '../../../common/control/import.js';
 import { Import_Status } from '../../../common/enums.js';
-import stream2buffer from '../stream.js';
+import { buffer } from 'node:stream/consumers';
 import type { TAKAPI } from '@tak-ps/node-tak';
 import type { Static } from '@sinclair/typebox';
 import type { MissionOptions } from '@tak-ps/node-tak/lib/api/mission';
@@ -100,7 +100,7 @@ export default class UploadControl {
 
     private async readJson<T>(key: string): Promise<T | undefined> {
         if (!(await S3.exists(key))) return undefined;
-        const body = await stream2buffer(await S3.get(key));
+        const body = await buffer(await S3.get(key));
         return JSON.parse(String(body)) as T;
     }
 

@@ -10,7 +10,7 @@ import Flight from './flight.js';
 import { DataPackage } from '@tak-ps/node-cot';
 import FileCommands from '@tak-ps/node-tak/lib/api/files';
 import Sinon from 'sinon';
-import stream2buffer from '../stateless/lib/stream.js';
+import { buffer } from 'node:stream/consumers';
 import S3 from '../common/aws/s3.js';
 import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -390,7 +390,7 @@ test('PUT api/marti/package - private package upload uses application/zip for fi
 
                 assert.equal(request.headers['content-type'], 'application/zip');
 
-                await fsp.writeFile(outputPath, await stream2buffer(request));
+                await fsp.writeFile(outputPath, await buffer(request));
 
                 const dp = await DataPackage.parse(outputPath);
 
@@ -523,7 +523,7 @@ test('PUT api/marti/package - mission destination attaches files by hash before 
             const url = new URL(request.url, 'http://takserver');
 
             if (request.method === 'POST' && url.pathname === '/Marti/sync/upload') {
-                const body = await stream2buffer(request);
+                const body = await buffer(request);
 
                 if (url.searchParams.get('name') === 'photo.jpg') {
                     // Raw attachment upload - stored under its own sha256 so the hash in the CoT's attachment_list resolves
@@ -610,7 +610,7 @@ test('PUT api/marti/package - mission destination attaches files by hash before 
                 response.end();
                 return true;
             } else if (request.method === 'PUT' && url.pathname === `/Marti/api/missions/guid/${guid}/contents`) {
-                const body = JSON.parse(String(await stream2buffer(request)));
+                const body = JSON.parse(String(await buffer(request)));
                 attachedHashes = body.hashes;
                 order.push('attach-contents');
 
@@ -774,7 +774,7 @@ test('PATCH api/marti/package/:uid - Owner with overlapping active channel can u
 
                 return true;
             } else if (request.method === 'PUT' && request.url === '/Marti/api/sync/metadata/latest-hash/keywords') {
-                const body = await stream2buffer(request);
+                const body = await buffer(request);
 
                 assert.deepEqual(JSON.parse(body.toString()), ['updated']);
 
@@ -1146,7 +1146,7 @@ test('PATCH api/marti/package/:uid - Admin can update any package', async () => 
 
                 return true;
             } else if (request.method === 'PUT' && request.url === '/Marti/api/sync/metadata/admin-hash/keywords') {
-                const body = await stream2buffer(request);
+                const body = await buffer(request);
 
                 assert.deepEqual(JSON.parse(body.toString()), ['missionpackage', 'admin-updated']);
 

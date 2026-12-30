@@ -5,8 +5,7 @@ import { isIP } from 'node:net';
 import { ConnectionAuth } from '../../common/connection-config.js';
 import { spawnSync } from 'child_process';
 import { tmpdir } from 'node:os';
-import { randomBytes } from 'node:crypto';
-import { readFile, writeFile, appendFile, unlink } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, appendFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CertificateResponse } from '../../common/types.js';
 
@@ -15,6 +14,9 @@ import type { CertificateResponse } from '../../common/types.js';
  * PKCS#9 Challenge Password OID to its Extended Key Usage extension
  */
 export const CHANNELS_EKU_OID = '1.2.840.113549.1.9.7';
+
+const PRIVATE = { encoding: 'utf8', mode: 0o600, flag: 'wx' } as const;
+const PASSWORD_ENV = 'CLOUDTAK_P12_PASSWORD';
 
 function isRoot(cert: X509Certificate): boolean {
     return cert.checkIssued(cert) && cert.verify(cert.publicKey);
@@ -112,17 +114,14 @@ export async function generateClientP12(
     name: string,
     password: string = '',
 ): Promise<Buffer> {
-    const tmp = tmpdir();
-    const rand = randomBytes(8).toString('hex');
-    const keyPath = join(tmp, `key-${rand}.pem`);
-    const certPath = join(tmp, `cert-${rand}.pem`);
-    const p12Path = join(tmp, `out-${rand}.p12`);
-
-    const paths = [keyPath, certPath, p12Path];
+    const tmp = await mkdtemp(join(tmpdir(), 'cloudtak-p12-'));
+    const keyPath = join(tmp, 'key.pem');
+    const certPath = join(tmp, 'cert.pem');
+    const p12Path = join(tmp, 'out.p12');
 
     try {
-        await writeFile(keyPath, auth.key, { encoding: 'utf8' });
-        await writeFile(certPath, auth.cert, { encoding: 'utf8' });
+        await writeFile(keyPath, auth.key, PRIVATE);
+        await writeFile(certPath, auth.cert, PRIVATE);
 
         const args = [
             'pkcs12',
@@ -147,19 +146,17 @@ export async function generateClientP12(
                 }
             }
 
-            const caPath = join(tmp, `key-${rand}.crt`);
-            paths.push(caPath);
-            await writeFile(caPath, output.join('\n'), { encoding: 'utf8' });
+            const caPath = join(tmp, 'ca.crt');
+            await writeFile(caPath, output.join('\n'), PRIVATE);
             args.push('-CAfile', caPath);
         }
 
-        if (password) {
-            args.push('-password', `pass:${password}`);
-        } else {
-            args.push('-password', 'pass:');
-        }
+        args.push('-password', `env:${PASSWORD_ENV}`);
 
-        const res = spawnSync('openssl', args, { stdio: 'inherit' });
+        const res = spawnSync('openssl', args, {
+            stdio: 'inherit',
+            env: { ...process.env, [PASSWORD_ENV]: password },
+        });
 
         if (res.error) {
             throw new Error('OpenSSL command failed');
@@ -167,13 +164,7 @@ export async function generateClientP12(
 
         return Buffer.from(await readFile(p12Path));
     } finally {
-        for (const path of paths) {
-            try {
-                await unlink(path);
-            } catch (err) {
-                console.error(err);
-            }
-        }
+        await rm(tmp, { recursive: true, force: true });
     }
 }
 
@@ -191,12 +182,6 @@ export async function generateTrustP12(
     name: string,
     password: string = '',
 ): Promise<Buffer> {
-    const tmp = tmpdir();
-    const rand = randomBytes(8).toString('hex');
-    const p12Path = join(tmp, `out-${rand}.p12`);
-
-    const paths = [p12Path];
-
     if (!auth.ca || !auth.ca.length) {
         throw new Error('No CA certificates provided for trust store generation');
     }
@@ -212,11 +197,13 @@ export async function generateTrustP12(
         }
     }
 
-    const caPath = join(tmp, `key-${rand}.crt`);
-    paths.push(caPath);
-    await writeFile(caPath, output.join('\n'), { encoding: 'utf8' });
+    const tmp = await mkdtemp(join(tmpdir(), 'cloudtak-p12-'));
+    const p12Path = join(tmp, 'out.p12');
+    const caPath = join(tmp, 'ca.crt');
 
     try {
+        await writeFile(caPath, output.join('\n'), PRIVATE);
+
         const args = [
             'pkcs12',
             '-export',
@@ -226,13 +213,12 @@ export async function generateTrustP12(
             '-name', name,
         ];
 
-        if (password) {
-            args.push('-passout', `pass:${password}`);
-        } else {
-            args.push('-passout', 'pass:');
-        }
+        args.push('-passout', `env:${PASSWORD_ENV}`);
 
-        const res = spawnSync('openssl', args, { stdio: 'inherit' });
+        const res = spawnSync('openssl', args, {
+            stdio: 'inherit',
+            env: { ...process.env, [PASSWORD_ENV]: password },
+        });
 
         if (res.error) {
             throw new Error('OpenSSL command failed');
@@ -240,12 +226,6 @@ export async function generateTrustP12(
 
         return Buffer.from(await readFile(p12Path));
     } finally {
-        for (const path of paths) {
-            try {
-                await unlink(path);
-            } catch (err) {
-                console.error(err);
-            }
-        }
+        await rm(tmp, { recursive: true, force: true });
     }
 }
