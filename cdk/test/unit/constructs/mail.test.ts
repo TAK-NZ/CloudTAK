@@ -35,7 +35,7 @@ describe('Mail Construct', () => {
   it('creates an OPEN ingress point wired to the rule set and traffic policy', () => {
     template.hasResourceProperties('AWS::SES::MailManagerIngressPoint', {
       Type: 'OPEN',
-      TlsPolicy: 'OPTIONAL',
+      TlsPolicy: 'REQUIRED',
       RuleSetId: Match.anyValue(),
       TrafficPolicyId: Match.anyValue()
     });
@@ -44,7 +44,7 @@ describe('Mail Construct', () => {
   it('omits the ingress point, MX record and ingress exports when disabled', () => {
     const { template: off } = build({ enableIngressPoint: false });
     off.resourceCountIs('AWS::SES::MailManagerIngressPoint', 0);
-    off.resourceCountIs('AWS::Route53::RecordSet', 1); // DMARC TXT only
+    off.resourceCountIs('AWS::Route53::RecordSet', 2); // SPF and DMARC TXT only
     off.hasResourceProperties('AWS::Route53::RecordSet', { Type: 'TXT' });
     const exportNames = Object.values((off.toJSON().Outputs ?? {}) as Record<string, any>)
       .map((o) => o.Export?.Name);
@@ -68,6 +68,12 @@ describe('Mail Construct', () => {
             Evaluate: { Attribute: 'RECIPIENT' },
             Operator: 'ENDS_WITH',
             Values: ['@mail.map.test.com']
+          }
+        }, {
+          TlsExpression: {
+            Evaluate: { Attribute: 'TLS_PROTOCOL' },
+            Operator: 'MINIMUM_TLS_VERSION',
+            Value: 'TLS1_2'
           }
         }]
       }]
@@ -98,6 +104,13 @@ describe('Mail Construct', () => {
           Name: 'ArchiveAll',
           Conditions: [],
           Actions: [{ Archive: { TargetArchive: Match.anyValue() } }]
+        },
+        {
+          Name: 'DropUnauthenticated',
+          Conditions: ['SPF', 'DKIM'].map((Attribute) => ({
+            VerdictExpression: { Evaluate: { Attribute }, Operator: 'NOT_EQUALS', Values: ['PASS'] }
+          })),
+          Actions: [{ Drop: {} }]
         },
         {
           Name: 'DeliverLayers',
@@ -269,6 +282,19 @@ describe('Mail Construct', () => {
     });
   });
 
+  it('publishes that the receive-only mail domain sends nothing', () => {
+    template.hasResourceProperties('AWS::Route53::RecordSet', {
+      Type: 'TXT',
+      Name: 'mail.map.test.com.',
+      ResourceRecords: ['"v=spf1 -all"']
+    });
+    template.hasResourceProperties('AWS::Route53::RecordSet', {
+      Type: 'TXT',
+      Name: '_dmarc.mail.map.test.com.',
+      ResourceRecords: ['"v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s;"']
+    });
+  });
+
   it('creates MX and DMARC records for the mail domain in the shared zone', () => {
     template.hasResourceProperties('AWS::Route53::RecordSet', {
       Type: 'MX',
@@ -281,7 +307,7 @@ describe('Mail Construct', () => {
       Type: 'TXT',
       Name: '_dmarc.mail.map.test.com.',
       HostedZoneId: 'Z123456789',
-      ResourceRecords: ['"v=DMARC1; p=none;"']
+      ResourceRecords: ['"v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s;"']
     });
   });
 
