@@ -141,7 +141,13 @@ Use CDK's built-in `--context` flag with **flat parameter names** to override an
 
 | Parameter | Description | dev-test | prod |
 |-----------|-------------|----------|------|
-| `pmtilesProvisionedConcurrency` | Provisioned concurrency on the `pmtiles` Lambda `live` alias. Each unit costs about $6.50 a month. `0` disables it. Defaults to `2` (upstream's default) when unset | `2` | `10` |
+| `pmtilesProvisionedConcurrency` | Provisioned concurrency on the `pmtiles` Lambda `live` alias. Each unit costs about $20 a month at 1536 MB. `0` disables it. Defaults to `2` (upstream's default) when unset | `2` | `10` |
+| `pmtilesMemorySize` | Memory of the `pmtiles` Lambda in MB; its CPU grows with it | `1536` | `1536` |
+| `pmtilesTimeoutSeconds` | Timeout of the `pmtiles` Lambda. API Gateway gives up after 30 seconds | `30` | `30` |
+| `pmtilesReservedConcurrency` | Most `pmtiles` Lambdas which may run at once, set aside from the account's concurrency. At least `pmtilesProvisionedConcurrency` | `300` | `300` |
+
+The Lambda runs in the VPC to mount the tile cache (EFS, `/mnt/efs`), so requests to external tile sources leave
+through the NAT gateway.
 
 ### **Inbound Email**
 
@@ -158,7 +164,7 @@ Use CDK's built-in `--context` flag with **flat parameter names** to override an
 | `enablePerformanceInsights` | Enable performance insights | `false` | `true` |
 | `backupRetentionDays` | Backup retention period (days) | `7` | `30` |
 | `deleteProtection` | Enable deletion protection | `false` | `true` |
-| `enableCloudWatchLogs` | Enable PostgreSQL logs export to CloudWatch | `false` | `false` |
+| `enableCloudWatchLogs` | Enable PostgreSQL logs export to CloudWatch. Statements are logged for schema changes only, and without bound values | `true` | `true` |
 
 ### **CloudTAK Configuration**
 | Parameter | Description | dev-test | prod |
@@ -210,8 +216,8 @@ npm run deploy:prod -- \
   --context imageRetentionCount=30 \
   --context scanOnPush=false
 
-# Enable PostgreSQL logs export to CloudWatch
-npm run deploy:dev -- --context enableCloudWatchLogs=true
+# Turn off PostgreSQL logs export to CloudWatch
+npm run deploy:dev -- --context enableCloudWatchLogs=false
 
 # Enable S3 config file loading in development
 npm run deploy:dev -- --context useS3CloudTAKConfigFile=true

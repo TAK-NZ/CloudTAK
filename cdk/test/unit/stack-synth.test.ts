@@ -193,6 +193,134 @@ describe('alarm wiring', () => {
   });
 });
 
+describe('permissions match the names of what they are for', () => {
+  const t = template('dev-test', true);
+  const roles = Object.entries(t.findResources('AWS::IAM::Role')) as [string, any][];
+  const statementsOf = (match: string) => roles
+    .filter(([id]) => id.startsWith(match))
+    .flatMap(([, r]) => r.Properties.Policies ?? [])
+    .flatMap((p: any) => p.PolicyDocument.Statement);
+  const has = (s: any, action: string) => ([] as string[]).concat(s.Action).includes(action);
+  const apiStatements = statementsOf('CloudTakApiTaskRole');
+
+  it('lets the API send to layer queues, which are named after the layer stack', () => {
+    const send = apiStatements.find((s) => has(s, 'sqs:SendMessage'));
+    expect(JSON.stringify(send.Resource)).toContain(':TAK-Dev-CloudTAK-layer-*');
+  });
+
+  it('lets the API hand API Gateway the role of the webhooks stack, whatever it is called', () => {
+    const webhooksRole = roles.find(([id]) => id.startsWith('WebhooksWebhooksAPIGatewayRole'))![1];
+    const pass = apiStatements.find((s) =>
+      has(s, 'iam:PassRole') && s.Condition?.StringEquals?.['iam:PassedToService'] === 'apigateway.amazonaws.com');
+    expect(JSON.stringify(pass.Resource)).toContain(`:role/${webhooksRole.Properties.RoleName}`);
+  });
+
+  it('limits every PassRole of the API to the service which runs as the role', () => {
+    const passes = apiStatements.filter((s) => has(s, 'iam:PassRole'));
+    expect(passes.length).toBe(3);
+    for (const pass of passes) expect(pass.Condition?.StringEquals?.['iam:PassedToService']).toBeDefined();
+  });
+
+  it('reads no secret of another stack by wildcard', () => {
+    for (const role of ['CloudTakApiTaskRole', 'EventsServiceEventsTaskRole', 'RetentionServiceRetentionTaskRole']) {
+      for (const s of statementsOf(role).filter((s) => has(s, 'secretsmanager:Get*'))) {
+        expect(JSON.stringify(s.Resource)).not.toContain(':secret:TAK-Dev-*');
+      }
+    }
+    for (const role of ['EventsServiceEventsTaskRole', 'RetentionServiceRetentionTaskRole']) {
+      expect(statementsOf(role).length).toBeGreaterThan(0);
+      expect(JSON.stringify(statementsOf(role))).not.toContain('secretsmanager:');
+    }
+  });
+
+  it('keeps secrets out of the environment of every task and function', () => {
+    const environments = [
+      ...Object.values(t.findResources('AWS::ECS::TaskDefinition'))
+        .flatMap((r: any) => r.Properties.ContainerDefinitions)
+        .flatMap((c: any) => c.Environment ?? []),
+      ...Object.values(t.findResources('AWS::Lambda::Function'))
+        .flatMap((r: any) => Object.entries(r.Properties.Environment?.Variables ?? {}).map(([Name, Value]) => ({ Name, Value }))),
+    ];
+    expect(environments.length).toBeGreaterThan(0);
+    expect(environments.filter((e: any) => /resolve:secretsmanager/.test(JSON.stringify(e.Value)))).toEqual([]);
+  });
+});
+
+describe('tile service wiring', () => {
+  const t = template('dev-test', true);
+  const tiles = () => Object.values(t.findResources('AWS::Lambda::Function'))
+    .find((r: any) => r.Properties.FunctionName === 'TAK-Dev-CloudTAK-pmtiles') as any;
+
+  it('has API Gateway call the alias, which holds the provisioned concurrency', () => {
+    const [aliasId] = Object.keys(t.findResources('AWS::Lambda::Alias'));
+    t.hasResourceProperties('AWS::ApiGatewayV2::Integration', {
+      IntegrationType: 'AWS_PROXY',
+      PayloadFormatVersion: '1.0',
+      IntegrationUri: { Ref: aliasId },
+    });
+    t.hasResourceProperties('AWS::Lambda::Permission', {
+      Principal: 'apigateway.amazonaws.com',
+      FunctionName: { Ref: aliasId },
+    });
+  });
+
+  it('mounts the tile cache and tells the Lambda to use it', () => {
+    const properties = tiles().Properties;
+    expect(properties.FileSystemConfigs).toEqual([expect.objectContaining({ LocalMountPath: '/mnt/efs' })]);
+    expect(properties.VpcConfig.SubnetIds.length).toBeGreaterThan(0);
+    expect(properties.Environment.Variables.TILE_CACHE_DIR).toBe('/mnt/efs/cache');
+    expect(properties.Environment.Variables).not.toHaveProperty('SigningSecret');
+  });
+
+  it('is sized and limited as cdk.json says', () => {
+    expect(tiles().Properties).toMatchObject({ MemorySize: 1536, Timeout: 30, ReservedConcurrentExecutions: 300 });
+  });
+});
+
+describe('services and network', () => {
+  const t = template('dev-test', true);
+
+  it('rolls back a deployment of any service which does not come up', () => {
+    const services = Object.values(t.findResources('AWS::ECS::Service')) as any[];
+    expect(services).toHaveLength(3);
+    for (const service of services) {
+      expect(service.Properties.DeploymentConfiguration.DeploymentCircuitBreaker).toEqual({ Enable: true, Rollback: true });
+    }
+  });
+
+  it('states no task count for the services autoscaling owns', () => {
+    const counts = (Object.values(t.findResources('AWS::ECS::Service')) as any[]).map((s) => s.Properties.DesiredCount);
+    // Only the single stateful task is stated
+    expect(counts.filter((c) => c !== undefined)).toEqual([1]);
+  });
+
+  it('drops invalid headers at the public load balancer', () => {
+    t.hasResourceProperties('AWS::ElasticLoadBalancingV2::LoadBalancer', {
+      Scheme: 'internet-facing',
+      LoadBalancerAttributes: Match.arrayWith([
+        { Key: 'routing.http.drop_invalid_header_fields.enabled', Value: 'true' },
+      ]),
+    });
+  });
+
+  it('opens the database to the two API tiers only', () => {
+    const rules = (Object.values(t.findResources('AWS::EC2::SecurityGroupIngress')) as any[])
+      .filter((r) => r.Properties.FromPort === 5432);
+    expect(rules).toHaveLength(2);
+    for (const rule of rules) expect(rule.Properties.SourceSecurityGroupId).toBeDefined();
+    const groups = Object.values(t.findResources('AWS::EC2::SecurityGroup')) as any[];
+    const inline = groups.flatMap((g) => g.Properties.SecurityGroupIngress ?? []).filter((r: any) => r.FromPort === 5432);
+    expect(inline).toEqual([]);
+  });
+
+  it('exports database logs, which hold no queries', () => {
+    t.hasResourceProperties('AWS::RDS::DBCluster', { EnableCloudwatchLogsExports: ['postgresql'] });
+    t.hasResourceProperties('AWS::RDS::DBClusterParameterGroup', {
+      Parameters: Match.objectLike({ log_statement: 'ddl', log_parameter_max_length: '0' }),
+    });
+  });
+});
+
 describe('inbound email wiring', () => {
   // Guards the plumbing in cloudtak-stack.ts / cloudtak-api.ts: the Mail
   // construct is only useful if the API, the ETL role and the mail domain all
