@@ -14,6 +14,7 @@ export type CoordMode = string;
 export type CoordSystem = paths['/api/config/coordinate-systems']['get']['responses']['200']['content']['application/json']['crs'][number];
 
 type CoordModeInfo = { value: CoordMode; label: string; title: string };
+type CoordBounds = [west: number, south: number, east: number, north: number];
 
 export const BUILTIN_COORD_MODES: Array<CoordModeInfo> = [
     { value: 'dd',   label: 'DD',   title: 'Decimal Degrees (DD)' },

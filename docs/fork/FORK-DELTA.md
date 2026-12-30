@@ -2017,8 +2017,10 @@ upper bound, hours limits, possible double counting with ArcGIS traffic).
   `GPSPanelCoordinates.vue` and `api/test/config-default-units.srv.test.ts`, and remove `BNG`
   from `Profile_Coordinate` in `api/common/enums.ts`. Our tests use `BNG` as the example of an
   unknown coordinate format (`config-coordinate-systems.srv.test.ts`, `coordinate-systems.test.ts`),
-  so they fail if it is added back. Upstream commit `2dc23196d` is the only one that touches these
-  files for it, so on a later sync keep our side and drop `bng` from `api/derived-types.d.ts`.
+  so they fail if it is added back. On a sync keep BNG out and drop `bng` from `api/derived-types.d.ts`,
+  but **take upstream's other fixes to these files**: v14.23.0 fixed MGRS, UTM, DD, DM and DMS in
+  `coordinateFormat.ts`. Its BNG code also declares things the rest uses, so run `npm run check`
+  (the `CoordBounds` type is declared here for that reason). Leave the BNG cases out of its new tests.
 - The system's `name` is what a profile stores in `display_coordinate`
   (`display::coordinate`), so the API validates against the built-in modes plus the
   loaded names instead of an enum. Removing a system from the file leaves existing
@@ -2588,7 +2590,8 @@ and the settings it reads. It changes no screen that shows a time yet: the scree
 
 ## Markers in video (stages 1 to 4)
 
-Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map work (dfpc-coe/CloudTAK#2221).
+Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on video on the map, which is upstream's since v14.23.0
+(dfpc-coe/CloudTAK#2233).
 
 - **Show markers** in the video window draws the map's points over the picture, with their icons and callsigns, and an
   arrow on the edge for those just outside it. It needs WebRTC playback of a stream with MISB 0601 KLV.
@@ -2628,10 +2631,6 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   decides what the map shows. With no map tab the video plays on and a bar says to open the map. The wall has no
   Align markers. On a sync keep `VideoWall/Tile.vue`, `answerVideoWall()` in `CloudTAK/Map.vue`, the `find`
   argument of `useVideoMarkers()` and the `images` prop of `VideoMarkers.vue`.
-- **The camera's icon on the map** is the one of the stream's source type, as in the video window header, rather than
-  upstream's plain blue dot. `lib/video-source-badge.ts` draws it from the outlines of `VideoLeaseSourceType.vue`,
-  and `lib/video-map.ts` takes the source type as a fourth argument. Upstream's rework (dfpc-coe/CloudTAK#2233)
-  carries both.
 - **Markers move with the picture.** Video and telemetry travel apart, so markers moved by a timer stall on some frames
   and jump two on others. `use-video-markers.ts` follows the video's frame callback and places them by the telemetry
   which had arrived when the frame did, interpolated between packets (`telemetry-history.ts`). Where frames do not say
@@ -2655,12 +2654,11 @@ Upstream feature request: dfpc-coe/CloudTAK#2228. It builds on the video-on-map 
   `wakeLock.hold()` in `stores/device/wake-lock.ts` does this; Go Live holds it the same way, so closing a video cannot
   let the screen sleep under a live stream. On a sync keep `livestream.ts` using `hold()`.
 
-- **Upstream's rework of video on the map is taken early** (dfpc-coe/CloudTAK#2233, not yet merged there):
-  `utils/video-on-map.ts`, `lib/video-map.ts`, `lib/video-source-badge.ts` and the footprint checks in `klv.ts`, with
-  their tests. The fork's one change to `video-on-map.ts` is the `place` option (and `liveMap` in what it returns),
-  through which `FloatingVideo.vue` stands the footprint on the terrain and moves it by the viewer's alignment. The
-  200 ms limit is on the map only: `FloatingVideo.vue` hands every packet to the markers first. On a sync take
-  upstream's files, then put those back.
+- **Video on the map itself is upstream's** since v14.23.0, including **Show on map** closing the menu on a phone and the
+  camera's source type icon. The fork's additions to it are the `place` option of `utils/video-on-map.ts` (and `liveMap`
+  in what it returns), through which `FloatingVideo.vue` stands the footprint on the terrain and moves it by the viewer's
+  alignment, and the `hasStyle()` checks in `lib/video-map.ts` (lost WebGL context). The 200 ms limit is on the map only:
+  `FloatingVideo.vue` hands every packet to the markers first.
 
 ## Connection certificate downloads
 
