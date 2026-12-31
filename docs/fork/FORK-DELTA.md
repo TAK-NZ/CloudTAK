@@ -2762,8 +2762,6 @@ encrypted SRT, using the lease routes.
   leaves Capacitor's web view blank** (ionic-team/capacitor#6974): the plugin's `load()` puts it back. Do not remove
   that call. `go/build-ios.sh` builds `ios/Relay.xcframework`, which **Xcode does
   not do by itself**: run it before opening the project. The app's `Info.plist` describes local network and camera use.
-  **Before a TestFlight or App Store upload, the export compliance answer (`ITSAppUsesNonExemptEncryption`) has to be
-  settled: the app now carries its own SRT and TLS encryption.**
 - **Touched upstream files, to check on a sync:** `plugins/videos/index.ts` and `MenuVideos.vue` (route, map control,
   button), `stores/sharing.ts` (pause stops the relay), `stores/app.ts` (sign out stops it, a renewed token is passed to it), `stores/livestream.ts`
   (no Go Live while the relay uses the position, as a position carries one video), `components/CloudTAK/Map.vue` (picks a relay up after
