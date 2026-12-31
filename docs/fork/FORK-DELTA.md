@@ -2691,10 +2691,17 @@ Users pick a built-in TAK role or a role from an ATAK role file. `api/config/rol
 ## Drone video relay (TAK-NZ/CloudTAK#440)
 
 `app/src-cap/video-relay/` (all ours), `app/src/stores/video-relay.ts`, `app/src/plugins/videos/MenuVideosRelay.vue`,
-`app/src/components/util/QrScanner.vue`
+`app/src/components/util/QrScanner.vue`, `api/stateless/routes/video-drone.ts`, `api/stateless/lib/video-drone.ts`
 
 The Android app pulls a drone controller's RTSP stream (MPEG-TS, so that KLV stays as it is) on the local network and
-sends it to a video lease as encrypted SRT. No API change: it uses the lease routes.
+sends it to a video lease as encrypted SRT, using the lease routes.
+
+- **Drone marker** (`POST /api/video/lease/:lease/drone`, the one new route). The relay reads MISB 0601 from the
+  stream (`go/misb.go`) and posts position fields about once a second, natively, so that it works with the screen off.
+  The server builds an `a-f-A-M-H-Q` marker with the lease's read link and a field of view, addresses it to the
+  lease's channel only, and sends it over the caller's own TAK connection. Height above sea level is converted with
+  EGM96 (`egm96-universal`). No course is set, because maps turn a symbol by it. What the route looked up is cached
+  for 30 seconds.
 
 - The relay is Go (`go/relay.go`), built by `go/build-android.sh`, which Gradle runs. **Every Android build needs Go
   and an NDK.** `go test ./...` in that folder tests it.
@@ -2703,8 +2710,8 @@ sends it to a video lease as encrypted SRT. No API change: it uses the lease rou
 - Only Android. The button shows where the plugin exists, so an older installed app that gets a newer web bundle
   does not offer it. iOS is not built yet.
 - **Touched upstream files, to check on a sync:** `plugins/videos/index.ts` and `MenuVideos.vue` (route, map control,
-  button), `stores/sharing.ts` (pause stops the relay), `stores/app.ts` (sign out stops it), `stores/livestream.ts`
-  (no Go Live while relaying, as a position carries one video), `components/CloudTAK/Map.vue` (picks a relay up after
+  button), `stores/sharing.ts` (pause stops the relay), `stores/app.ts` (sign out stops it, a renewed token is passed to it), `stores/livestream.ts`
+  (no Go Live while the relay uses the position, as a position carries one video), `components/CloudTAK/Map.vue` (picks a relay up after
   a restart), `plugins/index.spec.ts` (control order) and `android/app/build.gradle` (compressed native libraries).
 
 ## Notes for future syncs

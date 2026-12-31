@@ -16,6 +16,7 @@ const plugin = {
     start: vi.fn(async (opts: { source: string; destination: string }) => { calls.push(`relay.start ${opts.destination}`); }),
     stop: vi.fn(async () => { calls.push('relay.stop'); }),
     status: vi.fn(async () => report),
+    setToken: vi.fn(async (opts: { token: string }) => { calls.push(`relay.token ${opts.token}`); }),
     addListener: vi.fn(async (_event: string, handler: (status: RelayStatus) => void) => { listener = handler; }),
 };
 
@@ -55,12 +56,16 @@ vi.mock('@capacitor/core', () => ({
     registerPlugin: () => ({}),
 }));
 vi.mock('@cloudtak/video-relay', () => ({ VideoRelay: plugin }));
-vi.mock('../std.ts', () => ({ server }));
+vi.mock('../std.ts', () => ({
+    server,
+    stdurl: (path: string) => new URL(path, 'https://map.example.com'),
+    getRuntimeToken: async () => 'session-token',
+}));
 vi.mock('./livestream.ts', () => ({ useLivestreamStore: () => ({ active: livestreaming }) }));
 vi.mock('./sharing.ts', () => ({ useSharingStore: () => ({ paused }) }));
 vi.mock('./map.ts', () => ({ useMapStore: () => ({ worker: { profile: { setVideo } } }) }));
 
-const { useVideoRelayStore, SESSION_KEY, SOURCE_KEY } = await import('./video-relay.ts');
+const { useVideoRelayStore, SESSION_KEY, SOURCE_KEY, CHANNEL_KEY } = await import('./video-relay.ts');
 
 const options = {
     source: ' rtsp://192.168.1.10:8554/x10 ',
@@ -68,6 +73,7 @@ const options = {
     duration: 3600,
     publish: true,
     keep: false,
+    droneMarker: true,
     showOnPosition: true,
 };
 
@@ -112,6 +118,40 @@ describe('video relay store', () => {
         expect(server.POST).toHaveBeenCalledWith('/api/video/lease', {
             body: expect.objectContaining({ publish: true, share: true, channel: 'SAR' }),
         });
+    });
+
+    it('asks for the drone marker on the new lease, when it has a channel', async () => {
+        const relay = useVideoRelayStore();
+        await relay.start({ ...options, channel: 'SAR', showOnPosition: false });
+
+        expect(plugin.start).toHaveBeenCalledWith({
+            source: 'rtsp://192.168.1.10:8554/x10',
+            destination,
+            marker: { url: 'https://map.example.com/api/video/lease/7/drone', token: 'session-token' },
+        });
+        expect(prefs.get(CHANNEL_KEY)).toBe('SAR');
+        expect(setVideo).not.toHaveBeenCalled();
+
+        await relay.updateToken('renewed');
+        expect(plugin.setToken).toHaveBeenCalledWith({ token: 'renewed' });
+    });
+
+    it.each([
+        ['without a channel', {}],
+        ['when switched off', { channel: 'SAR', droneMarker: false }],
+    ])('sends no drone marker %s', async (_name, change) => {
+        const relay = useVideoRelayStore();
+        await relay.start({ ...options, ...change });
+
+        expect(plugin.start).toHaveBeenCalledWith({ source: 'rtsp://192.168.1.10:8554/x10', destination });
+        await relay.updateToken('renewed');
+        expect(plugin.setToken).not.toHaveBeenCalled();
+    });
+
+    it('runs beside Go Live when it does not use the position', async () => {
+        livestreaming = true;
+        await useVideoRelayStore().start({ ...options, showOnPosition: false });
+        expect(plugin.start).toHaveBeenCalled();
     });
 
     it('stop ends the relay, withdraws the link and removes the lease', async () => {

@@ -2,8 +2,10 @@
  * TAK.NZ: relay a drone controller's video (Android app only).
  *
  * The native plugin pulls the controller's RTSP stream on the local network and sends it, with its
- * KLV telemetry, to a video lease as encrypted SRT. This store creates that lease, puts its read
- * link on the position report and cleans both up again. See app/src-cap/video-relay.
+ * KLV telemetry, to a video lease as encrypted SRT. It also reports the drone's position from that
+ * telemetry, which the server turns into a marker for the lease's channel. This store creates the
+ * lease, optionally puts its read link on the position report, and cleans up again. See
+ * app/src-cap/video-relay.
  */
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
@@ -11,7 +13,7 @@ import { Preferences } from '@capacitor/preferences';
 import { Capacitor } from '@capacitor/core';
 import { VideoRelay } from '@cloudtak/video-relay';
 import type { RelayStatus } from '@cloudtak/video-relay';
-import { server } from '../std.ts';
+import { server, stdurl, getRuntimeToken } from '../std.ts';
 import { populateProtocolUrl, shareUrl } from '../components/util/video/protocol.ts';
 import { useLivestreamStore } from './livestream.ts';
 import { useSharingStore } from './sharing.ts';
@@ -22,6 +24,8 @@ import type { VideoLease } from '../types.ts';
 export const SESSION_KEY = 'videoRelaySession';
 /** Preferences: the controller address last used */
 export const SOURCE_KEY = 'videoRelaySource';
+/** Preferences: the channel last shared with */
+export const CHANNEL_KEY = 'videoRelayChannel';
 
 export interface RelayOptions {
     source: string;
@@ -32,6 +36,8 @@ export interface RelayOptions {
     channel?: string;
     /** List the stream in the TAK Server video list, which needs a channel */
     publish: boolean;
+    /** Put a drone marker on the map of the channel, from the telemetry. Needs a channel */
+    droneMarker: boolean;
     /** Keep the lease when the relay stops */
     keep: boolean;
     /** Put the read link on the position report */
@@ -43,6 +49,7 @@ export interface RelaySession {
     name: string;
     source: string;
     keep: boolean;
+    droneMarker: boolean;
     /** Set when the link was put on the position report */
     shareUrl?: string;
     started: number;
@@ -130,6 +137,16 @@ export const useVideoRelayStore = defineStore('video-relay', () => {
         return (await Preferences.get({ key: SOURCE_KEY })).value || '';
     }
 
+    async function lastChannel(): Promise<string> {
+        return (await Preferences.get({ key: CHANNEL_KEY })).value || '';
+    }
+
+    /** The session token was renewed: the relay posts the drone marker with its own copy */
+    async function updateToken(token: string): Promise<void> {
+        if (!session.value?.droneMarker) return;
+        await VideoRelay.setToken({ token });
+    }
+
     async function deleteLease(id: number): Promise<void> {
         const res = await server.DELETE('/api/video/lease/{:lease}', {
             params: { path: { ':lease': id } }
@@ -158,7 +175,9 @@ export const useVideoRelayStore = defineStore('video-relay', () => {
     async function start(opts: RelayOptions): Promise<void> {
         if (active.value || starting.value) return;
         const source = opts.source.trim();
-        if (useLivestreamStore().active) throw new Error('Stop Go Live first: your position carries one video at a time');
+        if (opts.showOnPosition && useLivestreamStore().active) {
+            throw new Error('Stop Go Live or turn off "Show on my position": your position carries one video at a time');
+        }
         if (useSharingStore().paused) throw new Error('Resume sharing before you relay video');
         if (!/^rtsps?:\/\/\S+$/i.test(source)) throw new Error('Enter the controller address, which starts with rtsp://');
 
@@ -168,6 +187,7 @@ export const useVideoRelayStore = defineStore('video-relay', () => {
         try {
             await listen();
             await Preferences.set({ key: SOURCE_KEY, value: source });
+            if (opts.channel) await Preferences.set({ key: CHANNEL_KEY, value: opts.channel });
 
             const created = await server.POST('/api/video/lease', {
                 body: {
@@ -202,11 +222,17 @@ export const useVideoRelayStore = defineStore('video-relay', () => {
                 ? shareUrl(protocols, { username: created.data.read_user, password: created.data.read_pass })
                 : undefined;
 
+            const token = await getRuntimeToken();
+            const marker = opts.droneMarker && opts.channel && token
+                ? { url: stdurl(`/api/video/lease/${created.data.id}/drone`).toString(), token }
+                : undefined;
+
             const next: RelaySession = {
                 leaseId: created.data.id,
                 name: created.data.name,
                 source,
                 keep: opts.keep,
+                droneMarker: !!marker,
                 shareUrl: link,
                 started: Date.now(),
             };
@@ -214,7 +240,7 @@ export const useVideoRelayStore = defineStore('video-relay', () => {
             await Preferences.set({ key: SESSION_KEY, value: JSON.stringify(next) });
 
             status.value = { running: true };
-            await VideoRelay.start({ source, destination });
+            await VideoRelay.start({ source, destination, ...(marker && { marker }) });
 
             lease.value = created.data;
             session.value = next;
@@ -302,6 +328,9 @@ export const useVideoRelayStore = defineStore('video-relay', () => {
 
         status.value = report;
         startWatch();
+        // the session may have been renewed while the app was away
+        const token = await getRuntimeToken();
+        if (token) await updateToken(token);
         const res = await server.GET('/api/video/lease/{:lease}', {
             params: { path: { ':lease': saved.leaseId } }
         });
@@ -319,6 +348,8 @@ export const useVideoRelayStore = defineStore('video-relay', () => {
         active,
         detect,
         lastSource,
+        lastChannel,
+        updateToken,
         start,
         stop,
         halt,

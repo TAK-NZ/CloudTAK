@@ -47,14 +47,31 @@
                         :options='Object.keys(DURATIONS)'
                     />
                     <div>
-                        <label class='form-label'>Share with channel (optional)</label>
-                        <div style='height: 20vh; min-height: 200px; overflow-y: auto;'>
+                        <label class='form-label'>Share with channel</label>
+                        <div
+                            v-if='ready'
+                            style='max-height: 30vh; overflow-y: auto;'
+                        >
                             <GroupSelect
                                 v-model='form.channels'
                                 :limit='1'
                                 direction='IN'
                             />
                         </div>
+                    </div>
+                    <TablerToggle
+                        v-model='form.droneMarker'
+                        label='Add drone to map'
+                        :disabled='!form.channels.length'
+                    />
+                    <div class='text-secondary small mt-n2'>
+                        <template v-if='form.channels.length'>
+                            Shows the drone to {{ form.channels[0] }}, from the stream's telemetry. Turn this off if the
+                            controller already sends its own markers to TAK.
+                        </template>
+                        <template v-else>
+                            Choose a channel to put the drone on the map.
+                        </template>
                     </div>
                     <TablerToggle
                         v-model='form.publish'
@@ -67,10 +84,10 @@
                     />
                     <TablerToggle
                         v-model='form.showOnPosition'
-                        label='Also show on my position'
+                        label='Show on my position'
                     />
                     <div class='text-secondary small mt-n2'>
-                        Anyone who sees your position can then watch.
+                        For a stream without telemetry. Anyone who sees your position can then watch.
                     </div>
 
                     <button
@@ -224,6 +241,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
 import GroupSelect from '../../components/util/GroupSelect.vue';
+import GroupManager from '../../base/group.ts';
 import QrScanner from '../../components/util/QrScanner.vue';
 import VideoLeaseModal from './VideoLeaseModal.vue';
 import { useVideoRelayStore } from '../../stores/video-relay.ts';
@@ -266,15 +284,33 @@ const form = ref({
     name: `${useMapStore().callsign} Drone`,
     duration: '12 Hours',
     channels: [] as string[],
+    droneMarker: true,
     publish: false,
     keep: false,
-    showOnPosition: true,
+    showOnPosition: false,
 });
+
+/** The channel list reads its selection once, so it is shown after the default is known */
+const ready = ref(false);
+
+/** The channel used last time if it is still active, or else the only active one */
+async function defaultChannel(): Promise<string[]> {
+    const active = (await GroupManager.list({ active: true, direction: 'IN' })).map((group) => group.name);
+    const last = await relay.lastChannel();
+    if (active.includes(last)) return [last];
+    return active.length === 1 ? active : [];
+}
 
 onMounted(async () => {
     clock = setInterval(() => { now.value = Date.now(); }, 1000);
     await relay.detect();
     form.value.source ||= await relay.lastSource();
+    try {
+        form.value.channels = await defaultChannel();
+    } catch (err) {
+        console.warn('Failed to list channels', err);
+    }
+    ready.value = true;
 });
 
 onBeforeUnmount(() => {
@@ -294,6 +330,7 @@ async function start(): Promise<void> {
             duration: DURATIONS[form.value.duration],
             channel: form.value.channels[0],
             publish: form.value.publish,
+            droneMarker: form.value.droneMarker,
             keep: form.value.keep,
             showOnPosition: form.value.showOnPosition,
         });
@@ -368,10 +405,18 @@ const rows = computed(() => {
     const telemetry = !receiving || !status.telemetry || status.telemetry === 'unknown'
         ? { ok: false, value: 'Waiting for the stream' }
         : {
-            none: { ok: false, value: 'None: video only, no footprint on the map' },
+            none: { ok: false, value: 'None: video only, no drone marker or footprint on the map' },
             'klv-sync': { ok: false, value: 'Synchronous KLV: the server may not pass it on' },
             klv: { ok: true, value: `${status.telemetryPerSecond ?? 0} per second` },
         }[status.telemetry];
+
+    const channel = relay.lease?.channel;
+    const marker = {
+        off: { ok: true, value: 'Off' },
+        waiting: { ok: false, value: 'Waiting for a position in the telemetry' },
+        sending: { ok: true, value: channel ? `On the map for ${channel}` : 'On the map' },
+        failed: { ok: false, value: `Not sent: ${status.markerError || 'unknown error'}` },
+    }[status.marker ?? 'off'];
 
     return [{
         label: 'Controller',
@@ -384,6 +429,9 @@ const rows = computed(() => {
         label: 'Server',
         ok: status.server === 'connected',
         value: status.server === 'connected' ? 'Sending, encrypted' : 'Not connected',
+    }, {
+        label: 'Drone marker',
+        ...marker,
     }];
 });
 

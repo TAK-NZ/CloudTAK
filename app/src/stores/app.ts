@@ -164,6 +164,13 @@ export const useAppStore = defineStore('cloudtak-app', {
             // Native location delivery authenticates with its own copy of the
             // token - keep it current if a watch is already running
             await GeolocationPermission.updateNativeHeaders({ Authorization: `Bearer ${opts.token}` });
+            // TAK-NZ: so does the drone marker of a video relay
+            try {
+                const { useVideoRelayStore } = await import('./video-relay.ts');
+                await useVideoRelayStore().updateToken(opts.token);
+            } catch (err) {
+                console.warn('Failed to give the video relay the new token', err);
+            }
 
             await Preferences.set({
                 key: 'sessionId',

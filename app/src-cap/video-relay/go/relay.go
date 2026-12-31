@@ -59,19 +59,22 @@ type status struct {
 	// Telemetry is "unknown" until the stream tables have arrived, then "none", "klv" or "klv-sync"
 	Telemetry          string `json:"telemetry"`
 	TelemetryPerSecond int    `json:"telemetryPerSecond"`
+	// Marker is "off", "waiting" for a position, "sending" or "failed"
+	Marker      string `json:"marker"`
+	MarkerError string `json:"markerError"`
 }
 
 type relay struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	mu       sync.Mutex
-	status   status
-	scanner  scanner
-	bytesIn  int64
-	lastIn   int64
-	lastKLV  int
-	lastData time.Time
+	mu      sync.Mutex
+	status  status
+	scanner scanner
+	bytesIn int64
+	lastIn  int64
+	lastKLV int
+	token   string // for the drone marker
 }
 
 var (
@@ -80,7 +83,10 @@ var (
 )
 
 // Start relays rtspURL to srtURL until Stop is called. Both sides reconnect by themselves.
-func Start(rtspURL string, srtURL string) error {
+//
+// With a markerURL the drone's position, read from the telemetry, is posted there with the token,
+// about once a second. Empty for no drone marker.
+func Start(rtspURL string, srtURL string, markerURL string, token string) error {
 	u, err := base.ParseURL(rtspURL)
 	if err != nil {
 		return errors.New("the source is not an RTSP address")
@@ -110,7 +116,8 @@ func Start(rtspURL string, srtURL string) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &relay{
 		cancel: cancel,
-		status: status{Running: true, Source: stateConnecting, Server: stateWaiting, Telemetry: "unknown"},
+		status: status{Running: true, Source: stateConnecting, Server: stateWaiting, Telemetry: "unknown", Marker: markerOff},
+		token:  token,
 	}
 	current = r
 
@@ -119,6 +126,11 @@ func Start(rtspURL string, srtURL string) error {
 	go r.readLoop(ctx, u, queue)
 	go r.sendLoop(ctx, address, config, queue)
 	go r.measure(ctx)
+	if markerURL != "" {
+		r.status.Marker = markerWaiting
+		r.wg.Add(1)
+		go r.markLoop(ctx, markerURL)
+	}
 
 	return nil
 }
@@ -142,7 +154,7 @@ func Status() string {
 	r := current
 	mu.Unlock()
 
-	s := status{Source: stateWaiting, Server: stateWaiting, Telemetry: "unknown"}
+	s := status{Source: stateWaiting, Server: stateWaiting, Telemetry: "unknown", Marker: markerOff}
 	if r != nil {
 		r.mu.Lock()
 		s = r.status

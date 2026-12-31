@@ -21,13 +21,21 @@ export interface RelayStatus {
     bytesSent?: number;
     telemetry?: 'unknown' | 'none' | 'klv' | 'klv-sync';
     telemetryPerSecond?: number;
+    /** The drone marker: not asked for, no position yet, being sent, or refused */
+    marker?: 'off' | 'waiting' | 'sending' | 'failed';
+    markerError?: string;
 }
 
 export interface VideoRelayPlugin {
     /** False on processors the relay is not built for */
     isSupported(): Promise<{ supported: boolean }>;
-    /** Pull from `source` (RTSP) and send to `destination` (SRT). Asks for the permissions it needs */
-    start(opts: { source: string; destination: string }): Promise<void>;
+    /**
+     * Pull from `source` (RTSP) and send to `destination` (SRT). Asks for the permissions it needs.
+     * With `marker`, the drone's position from the telemetry is posted to `marker.url` natively
+     */
+    start(opts: { source: string; destination: string; marker?: { url: string; token: string } }): Promise<void>;
+    /** Replace the token the drone marker is posted with, after the session was renewed */
+    setToken(opts: { token: string }): Promise<void>;
     stop(): Promise<void>;
     /** The last report, or `{ running: false }` when the relay is not running */
     status(): Promise<RelayStatus>;

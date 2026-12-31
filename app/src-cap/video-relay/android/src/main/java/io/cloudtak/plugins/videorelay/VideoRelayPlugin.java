@@ -108,10 +108,34 @@ public class VideoRelayPlugin extends Plugin {
         Intent intent = new Intent(getContext(), VideoRelayService.class)
             .putExtra(VideoRelayService.EXTRA_SOURCE, source)
             .putExtra(VideoRelayService.EXTRA_DESTINATION, destination);
+        JSObject marker = call.getObject("marker");
+        if (marker != null) {
+            intent
+                .putExtra(VideoRelayService.EXTRA_MARKER_URL, marker.getString("url"))
+                .putExtra(VideoRelayService.EXTRA_TOKEN, marker.getString("token"));
+        }
         try {
             ContextCompat.startForegroundService(getContext(), intent);
         } catch (RuntimeException e) {
             call.reject("Android did not allow the relay to start: " + e.getMessage());
+            return;
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setToken(PluginCall call) {
+        String token = call.getString("token");
+        if (token == null) {
+            call.reject("token is required");
+            return;
+        }
+        try {
+            getContext().startService(new Intent(getContext(), VideoRelayService.class)
+                .setAction(VideoRelayService.ACTION_TOKEN)
+                .putExtra(VideoRelayService.EXTRA_TOKEN, token));
+        } catch (RuntimeException e) {
+            call.reject("The relay could not take the new token: " + e.getMessage());
             return;
         }
         call.resolve();

@@ -1,5 +1,7 @@
 package relay
 
+import "time"
+
 const (
 	tsPacket = 188
 	tsSync   = 0x47
@@ -16,6 +18,10 @@ type scanner struct {
 	klvType byte
 	haveMap bool
 	units   int // KLV PES packets started
+
+	pes     []byte // the KLV PES packet being put together
+	drone   *Drone // the last position the telemetry gave
+	droneAt time.Time
 }
 
 func (s *scanner) telemetry() string {
@@ -41,9 +47,7 @@ func (s *scanner) scan(data []byte) {
 		pid := int(p[1]&0x1f)<<8 | int(p[2])
 
 		if s.klvPID != 0 && pid == s.klvPID {
-			if start {
-				s.units++
-			}
+			s.collect(payloadOf(p), start)
 			continue
 		}
 		if !start || (pid != 0 && pid != s.pmtPID) {
@@ -61,6 +65,52 @@ func (s *scanner) scan(data []byte) {
 			s.readPMT(section)
 		}
 	}
+}
+
+// payloadOf returns what a TS packet carries after its header and adaptation field.
+func payloadOf(p []byte) []byte {
+	if p[3]&0x10 == 0 {
+		return nil
+	}
+	i := 4
+	if p[3]&0x20 != 0 {
+		i += 1 + int(p[4])
+	}
+	if i >= len(p) {
+		return nil
+	}
+	return p[i:]
+}
+
+// maxPES bounds the memory a damaged stream can take.
+const maxPES = 1 << 16
+
+// collect puts KLV PES packets together and reads each one as it completes.
+func (s *scanner) collect(payload []byte, start bool) {
+	if start {
+		s.units++
+		s.finish() // one that does not state its length ends where the next begins
+		s.pes = append(s.pes[:0], payload...)
+	} else if len(s.pes) > 0 && len(s.pes) < maxPES {
+		s.pes = append(s.pes, payload...)
+	}
+
+	if len(s.pes) >= 6 {
+		if n := int(s.pes[4])<<8 | int(s.pes[5]); n > 0 && len(s.pes) >= 6+n {
+			s.pes = s.pes[:6+n]
+			s.finish()
+		}
+	}
+}
+
+func (s *scanner) finish() {
+	if len(s.pes) == 0 {
+		return
+	}
+	if drone := parseDrone(s.pes); drone != nil {
+		s.drone, s.droneAt = drone, time.Now()
+	}
+	s.pes = s.pes[:0]
 }
 
 // sectionOf returns the table section that starts in a packet, without its CRC, or nil.

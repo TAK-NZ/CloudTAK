@@ -152,7 +152,7 @@ export const useLivestreamStore = defineStore('livestream', () => {
         if (active.value) return;
         if (!supported.value) throw new Error('This device does not support live streaming');
         // TAK-NZ: the position report carries one video link
-        if (useVideoRelayStore().active) throw new Error('Stop the drone video relay first');
+        if (useVideoRelayStore().session?.shareUrl) throw new Error('Stop the drone video relay first');
 
         const mapStore = useMapStore();
 

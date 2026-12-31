@@ -34,6 +34,9 @@ public class VideoRelayService extends Service {
     static final String EXTRA_STATUS = "status";
     static final String EXTRA_SOURCE = "source";
     static final String EXTRA_DESTINATION = "destination";
+    static final String ACTION_TOKEN = "io.cloudtak.plugins.videorelay.TOKEN";
+    static final String EXTRA_MARKER_URL = "markerUrl";
+    static final String EXTRA_TOKEN = "token";
 
     private static final String TAG = "VideoRelay";
     private static final String CHANNEL = "video-relay";
@@ -43,6 +46,7 @@ public class VideoRelayService extends Service {
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
     private boolean stoppedByUser;
+    private boolean relaying;
     private String startError;
 
     private final Runnable report = new Runnable() {
@@ -55,6 +59,15 @@ public class VideoRelayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_TOKEN.equals(intent.getAction())) {
+            if (relaying) {
+                Relay.setToken(intent.getStringExtra(EXTRA_TOKEN));
+            } else {
+                stopSelf();
+            }
+            return START_NOT_STICKY;
+        }
+
         if (intent == null || ACTION_STOP.equals(intent.getAction())) {
             stoppedByUser = intent != null;
             stopSelf();
@@ -70,7 +83,12 @@ public class VideoRelayService extends Service {
         startError = null;
         try {
             Relay.stop();
-            Relay.start(intent.getStringExtra(EXTRA_SOURCE), intent.getStringExtra(EXTRA_DESTINATION));
+            Relay.start(
+                intent.getStringExtra(EXTRA_SOURCE),
+                intent.getStringExtra(EXTRA_DESTINATION),
+                string(intent, EXTRA_MARKER_URL),
+                string(intent, EXTRA_TOKEN));
+            relaying = true;
         } catch (Exception e) {
             // the addresses carry passwords, so only the reason is logged
             Log.e(TAG, "The relay did not start: " + e.getMessage());
@@ -80,6 +98,12 @@ public class VideoRelayService extends Service {
         }
         report.run();
         return START_NOT_STICKY;
+    }
+
+    /** An extra which may be absent, as the empty string the relay expects */
+    private static String string(Intent intent, String name) {
+        String value = intent.getStringExtra(name);
+        return value == null ? "" : value;
     }
 
     @Override

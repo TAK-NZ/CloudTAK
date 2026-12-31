@@ -2214,6 +2214,11 @@
         "query": false,
         "res": true
     },
+    "POST /video/lease/:lease/drone": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
     "PATCH /video/lease/:lease": {
         "body": true,
         "query": false,

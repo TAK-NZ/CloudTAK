@@ -194,7 +194,7 @@ func waitFor(t *testing.T, what string, ok func(status) bool) status {
 
 func start(t *testing.T, from, to string) {
 	t.Helper()
-	if err := Start(from, to); err != nil {
+	if err := Start(from, to, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(Stop)
@@ -279,14 +279,14 @@ func TestServerThatRefusesThePassphrase(t *testing.T) {
 }
 
 func TestStartRefusesBadAddressesAndASecondRelay(t *testing.T) {
-	if Start("http://example.com/stream", "srt://127.0.0.1:1") == nil {
+	if Start("http://example.com/stream", "srt://127.0.0.1:1", "", "") == nil {
 		t.Error("accepted a source that is not RTSP")
 	}
-	if Start("rtsp://127.0.0.1:1/x", "rtmp://127.0.0.1/x") == nil {
+	if Start("rtsp://127.0.0.1:1/x", "rtmp://127.0.0.1/x", "", "") == nil {
 		t.Error("accepted a destination that is not SRT")
 	}
 	start(t, "rtsp://127.0.0.1:1/x", "srt://127.0.0.1:1")
-	if Start("rtsp://127.0.0.1:1/x", "srt://127.0.0.1:1") == nil {
+	if Start("rtsp://127.0.0.1:1/x", "srt://127.0.0.1:1", "", "") == nil {
 		t.Error("started twice")
 	}
 	Stop()
