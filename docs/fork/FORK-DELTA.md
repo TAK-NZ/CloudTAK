@@ -2683,22 +2683,10 @@ Users pick a built-in TAK role or a role from an ATAK role file. `api/config/rol
 
 - `tak_role` keeps the built-in role (the custom role's `fallback`) and `tak_custom_role` its name, so
   code expecting a built-in role is unaffected. Setting a built-in role alone clears the custom one.
-- CoT carries `customRole` and `customRoleAbbreviation` on `<__group>`. node-cot's `from_geojson` keeps
-  only `name` and `role`, so `featureToCot()` writes the two back. Any new path that sends a user's
-  position must use `featureToCot()`, not `CoTParser.from_geojson()`.
+- CoT carries `customRole` and `customRoleAbbreviation` on `<__group>`. node-cot writes them since 14.70.0
+  (dfpc-coe/node-CoT#153), at any length, so `featureToCot()` leaves out one which is empty or longer than 64
+  characters. Send a user's position through `featureToCot()`.
 - `takRole` from Authentik is only the first-login default and is never locked.
-
-## iOS minimum version
-
-`app/ios/App/App.xcodeproj/project.pbxproj`
-
-The app requires iOS 16.4, where upstream says 16.0. The bundle holds regex lookbehinds (in our code, upstream's and
-dependencies), which Safari before 16.4 cannot parse, so the app is not expected to start there (worked out from
-the build, not tried on a device). Every device which runs iOS 16.0
-can update past 16.4. On a sync keep the four `IPHONEOS_DEPLOYMENT_TARGET` lines at 16.4. The Swift packages stay at
-16, since a package may support an older version than the app which uses it.
-
----
 
 ## Notes for future syncs
 
