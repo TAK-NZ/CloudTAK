@@ -668,7 +668,7 @@ export default class AtlasProfile {
                 group: {
                     name: group as string,
                     role: role as string,
-                    ...(customRole && customRoleAbbreviation ? { customRole, customRoleAbbreviation } : {})
+                    ...(customRole && customRoleAbbreviation ? { exrole: customRole, abbr: customRoleAbbreviation } : {})
                 },
                 takv: {
                     device: navigator.userAgent,

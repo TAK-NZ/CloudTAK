@@ -106,8 +106,8 @@ export function selfLocationFeature(
                 name: profile.tak_group || TAKGroup.CYAN,
                 role: profile.tak_role || TAKRole.TEAM_MEMBER,
                 ...(profile.tak_custom_role && profile.tak_custom_role_abbreviation ? {
-                    customRole: profile.tak_custom_role,
-                    customRoleAbbreviation: profile.tak_custom_role_abbreviation,
+                    exrole: profile.tak_custom_role,
+                    abbr: profile.tak_custom_role_abbreviation,
                 } : {}),
             },
         },

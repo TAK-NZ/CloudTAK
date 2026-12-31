@@ -16,12 +16,12 @@ describe('roleLabel', () => {
     });
 
     it('prefers a custom role abbreviation over the fallback role', () => {
-        expect(roleLabel({ role: 'HQ', customRoleAbbreviation: 'SO' })).toBe('SO');
+        expect(roleLabel({ role: 'HQ', abbr: 'SO' })).toBe('SO');
     });
 
     it('uses the role when the abbreviation is blank or not a string', () => {
-        expect(roleLabel({ role: 'HQ', customRoleAbbreviation: '  ' })).toBe('HQ');
-        expect(roleLabel({ role: 'HQ', customRoleAbbreviation: 7 })).toBe('HQ');
+        expect(roleLabel({ role: 'HQ', abbr: '  ' })).toBe('HQ');
+        expect(roleLabel({ role: 'HQ', abbr: 7 })).toBe('HQ');
     });
 
     it('is blank for a missing group or an unknown role', () => {
@@ -32,19 +32,27 @@ describe('roleLabel', () => {
     });
 
     it('cleans and caps the abbreviation, which another client wrote', () => {
-        expect(roleLabel({ customRoleAbbreviation: ' S\u0000 O\u200B\n' })).toBe('SO');
-        expect(roleLabel({ customRoleAbbreviation: 'ABCDEFG' })).toBe('ABC');
-        expect(roleLabel({ customRoleAbbreviation: '🚒🚒🚒🚒' })).toBe('🚒🚒🚒');
+        expect(roleLabel({ abbr: ' S\u0000 O\u200B\n' })).toBe('SO');
+        expect(roleLabel({ abbr: 'ABCDEFG' })).toBe('ABC');
+        expect(roleLabel({ abbr: '🚒🚒🚒🚒' })).toBe('🚒🚒🚒');
+    });
+});
+
+describe('a custom role as ATAK sends it', () => {
+    const group = { exrole: 'Controller', role: 'HQ', name: 'White', abbr: 'IC' };
+    it('shows its letters and name, not the fallback role', () => {
+        expect(roleLabel(group)).toBe('IC');
+        expect(roleName(group)).toBe('Controller');
     });
 });
 
 describe('roleName', () => {
     it('names a custom role rather than its fallback', () => {
-        expect(roleName({ role: 'HQ', customRole: 'Safety' })).toBe('Safety');
+        expect(roleName({ role: 'HQ', exrole: 'Safety' })).toBe('Safety');
     });
 
     it('names the role when there is no custom one', () => {
-        expect(roleName({ role: 'HQ', customRole: ' ' })).toBe('HQ');
+        expect(roleName({ role: 'HQ', exrole: ' ' })).toBe('HQ');
         expect(roleName({})).toBeUndefined();
     });
 });

@@ -2,7 +2,7 @@
  * Roles offered next to the built-in TAK roles, in the format of an ATAK role file
  *
  * ATAK shows a custom role's abbreviation in the team dot and sends it as
- * `<__group role="<fallback>" customRole="<name>" customRoleAbbreviation="<abbreviation>"/>`,
+ * `<__group role="<fallback>" exrole="<name>" abbr="<abbreviation>"/>`,
  * so a client without the file still shows the fallback built-in role.
  *
  * The default file is `api/config/roles.json`, set CLOUDTAK_ROLES_FILE to use a different one.

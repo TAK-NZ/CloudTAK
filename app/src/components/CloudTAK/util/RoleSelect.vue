@@ -75,7 +75,7 @@ const groups = computed(() => {
 
 const letters = computed(() => {
     const role = custom.value.roles.find((r) => r.name === props.customRole);
-    return roleLabel({ role: props.role, customRoleAbbreviation: role?.abbreviation });
+    return roleLabel({ role: props.role, abbr: role?.abbreviation });
 });
 
 onMounted(async () => {
