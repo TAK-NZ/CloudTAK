@@ -46,6 +46,7 @@ const NOW = Date.parse('2026-06-01T12:00:00Z');
 const HOUR = 60 * 60 * 1000;
 
 const PROTOCOLS = {
+    rtsps: { name: 'RTSPS', url: 'rtsps://{{username}}:{{password}}@media.example.com:8555/abc', encrypted: true },
     rtsp: { name: 'RTSP', url: 'rtsp://{{username}}:{{password}}@media.example.com:8554/abc', encrypted: false },
     rtmps: { name: 'RTMPS', url: 'rtmps://media.example.com:1936/abc?user={{username}}&pass={{password}}', encrypted: true },
     srt: { name: 'SRT', url: 'srt://media.example.com:8890?streamid={{mode}}:abc:{{username}}:{{password}}', encrypted: true },
@@ -79,13 +80,18 @@ const stubs = {
         template: '<div class="copy" :data-label="label" :data-value="modelValue" />'
     },
     VideoLeaseSourceType: { template: '<div />' },
+    CopyButton: { template: '<span />' },
 };
+
+type Path = { ready: boolean } | undefined;
+let path: Path;
+let protocols: Record<string, unknown>;
 
 const mounted: Array<{ unmount(): void }> = [];
 
 async function show(stored: ReturnType<typeof lease> | undefined, props: { readOnly?: boolean; isSystemAdmin?: boolean } = {}) {
-    server.GET.mockImplementation(async (path: string) => {
-        if (path.endsWith('/metadata')) return { data: { protocols: PROTOCOLS } };
+    server.GET.mockImplementation(async (url: string) => {
+        if (url.endsWith('/metadata')) return { data: { protocols, path } };
         return { data: stored };
     });
 
@@ -104,10 +110,17 @@ type Wrapper = Awaited<ReturnType<typeof show>>;
 const fields = (wrapper: Wrapper) => wrapper.findAll('.copy').map((c) => [c.attributes('data-label'), c.attributes('data-value')]);
 const button = (wrapper: Wrapper, text: string) => wrapper.findAll('button').find((b) => b.text() === text);
 const expiry = (wrapper: Wrapper) => wrapper.find('[data-testid="lease-expiry"]');
+const address = (wrapper: Wrapper) => wrapper.find('[data-testid="lease-address"]').text();
+const stream = (wrapper: Wrapper) => wrapper.find('[data-testid="lease-stream"]');
+const pill = (wrapper: Wrapper, value: string) => wrapper.find(`[data-pill="${value}"]`).trigger('click');
+const pills = (wrapper: Wrapper) => wrapper.findAll('[data-pill]').map((p) => p.attributes('data-pill'));
+const checkbox = (wrapper: Wrapper, label: string) => wrapper.findAll('label').find((l) => l.text() === label)?.find('input');
 
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     vi.setSystemTime(NOW);
+    path = undefined;
+    protocols = PROTOCOLS;
     server.GET.mockReset();
     server.POST.mockReset().mockResolvedValue({ data: { id: 7 } });
     server.PATCH.mockReset().mockResolvedValue({ data: {} });
@@ -206,27 +219,121 @@ describe('VideoLeaseModal expiry', () => {
 });
 
 describe('VideoLeaseModal addresses', () => {
-    it('keeps every address, HLS included, on the Watch tab', async () => {
+    it('opens on watching, with one encrypted address and the whole list underneath', async () => {
         const wrapper = await show(lease());
 
-        const labels = fields(wrapper).map(([label]) => label);
-        expect(labels).toEqual(['Read Username', 'Read Password', 'RTSP', 'RTMPS', 'SRT', 'HLS', 'WebRTC']);
+        expect(pills(wrapper)).toEqual(['publish', 'read', 'rtsp', 'rtmp', 'srt', 'hls', 'webrtc']);
+        expect(address(wrapper)).toBe('rtsps://read7:rpass@media.example.com:8555/abc');
+        expect(fields(wrapper).map(([label]) => label)).toEqual(['RTSPS', 'RTSP', 'RTMPS', 'SRT', 'HLS', 'WebRTC']);
     });
 
-    it('lists what to publish with, best first, with WHIP in place of the viewing page', async () => {
+    it('warns once encryption is turned off', async () => {
         const wrapper = await show(lease());
-        await wrapper.find('[data-pill="publish"]').trigger('click');
+        expect(wrapper.text()).not.toContain('unprotected');
 
-        const shown = fields(wrapper);
-        expect(shown.map(([label]) => label)).toEqual([
-            'Write Username', 'Write Password', 'SRT', 'RTMPS', 'WebRTC (WHIP)', 'WHIP Bearer Token (OBS)', 'RTSP'
-        ]);
-        expect(shown).toContainEqual(['WebRTC (WHIP)', 'https://media.example.com:8889/abc/whip']);
-        expect(shown).toContainEqual(['WHIP Bearer Token (OBS)', 'write7:wpass']);
-        expect(shown).toContainEqual(['SRT', 'srt://media.example.com:8890?streamid=publish:abc:write7:wpass']);
+        await checkbox(wrapper, 'Use encryption')!.setValue(false);
 
-        const link = wrapper.find('a[target="_blank"]');
-        expect(link.attributes('href')).toBe('https://media.example.com:8889/abc/publish?video-codec=h264/90000');
+        expect(address(wrapper)).toBe('rtsp://read7:rpass@media.example.com:8554/abc');
+        expect(wrapper.text()).toContain('unprotected');
+    });
+
+    it('offers no encryption switch where the media server has no plain address', async () => {
+        protocols = { rtsps: PROTOCOLS.rtsps, srt: PROTOCOLS.srt };
+        const wrapper = await show(lease());
+
+        expect(checkbox(wrapper, 'Use encryption')).toBeUndefined();
+        expect(address(wrapper)).toContain('rtsps://');
+    });
+
+    it('gives the login apart from the address when asked', async () => {
+        const wrapper = await show(lease());
+
+        await checkbox(wrapper, 'Put the username and password in the address')!.setValue(false);
+
+        expect(address(wrapper)).toBe('rtsps://media.example.com:8555/abc');
+        expect(fields(wrapper)).toContainEqual(['Username', 'read7']);
+        expect(fields(wrapper)).toContainEqual(['Password', 'rpass']);
+    });
+
+    it('starts sending on SRT, orders the list best first and goes back to RTSP to watch', async () => {
+        const wrapper = await show(lease());
+        await pill(wrapper, 'publish');
+
+        expect(pills(wrapper)).toEqual(['publish', 'read', 'srt', 'rtsp', 'rtmp', 'webrtc']);
+        expect(address(wrapper)).toBe('srt://media.example.com:8890?streamid=publish:abc:write7:wpass');
+        expect(fields(wrapper).map(([label]) => label)).toEqual(['SRT', 'RTSPS', 'RTMPS', 'WebRTC (WHIP)', 'RTSP']);
+
+        await pill(wrapper, 'read');
+        expect(address(wrapper)).toContain('rtsps://read7');
+    });
+
+    it('sends WebRTC to the WHIP address, with a token and the browser page', async () => {
+        const wrapper = await show(lease());
+        await pill(wrapper, 'publish');
+        await pill(wrapper, 'webrtc');
+
+        expect(address(wrapper)).toBe('https://media.example.com:8889/abc/whip');
+        expect(fields(wrapper)).toContainEqual(['WHIP Bearer Token (OBS)', 'write7:wpass']);
+        expect(checkbox(wrapper, 'Put the username and password in the address')).toBeUndefined();
+        expect(wrapper.find('a[target="_blank"]').attributes('href')).toBe('https://media.example.com:8889/abc/publish?video-codec=h264/90000');
+    });
+
+    it('shows an outside source and only ways to watch it', async () => {
+        protocols = { hls: PROTOCOLS.hls };
+        const wrapper = await show(lease({ proxy: 'https://camera.example.com/live.m3u8', stream_user: null, stream_pass: null, read_user: null, read_pass: null }));
+
+        expect(pills(wrapper)).toEqual(['hls']);
+        expect(fields(wrapper)).toContainEqual(['External Stream URL', 'https://camera.example.com/live.m3u8']);
+        expect(address(wrapper)).toContain('/stream/abc/index.m3u8');
+    });
+});
+
+describe('VideoLeaseModal stream badge', () => {
+    it('follows the camera while the lease is open', async () => {
+        path = { ready: false };
+        const wrapper = await show(lease());
+        expect(stream(wrapper).text()).toBe('Waiting for video');
+
+        path = { ready: true };
+        await vi.advanceTimersByTimeAsync(10 * 1000);
+        expect(stream(wrapper).text()).toBe('Live');
+    });
+
+    it('says nothing once the media server can\'t be asked', async () => {
+        path = { ready: true };
+        const wrapper = await show(lease());
+
+        server.GET.mockRejectedValue(new Error('offline'));
+        await vi.advanceTimersByTimeAsync(10 * 1000);
+        expect(stream(wrapper).exists()).toBe(false);
+    });
+
+    it('stops asking once the lease is being edited', async () => {
+        const wrapper = await show(lease());
+        await wrapper.find('[data-title="Edit"]').trigger('click');
+        const calls = server.GET.mock.calls.length;
+
+        await vi.advanceTimersByTimeAsync(30 * 1000);
+        expect(server.GET.mock.calls.length).toBe(calls);
+    });
+
+    it('does not wait for an outside source, which is only pulled when watched', async () => {
+        path = { ready: false };
+        const rtsp = await show(lease({ proxy: 'rtsp://camera.example.com/live' }));
+        expect(stream(rtsp).exists()).toBe(false);
+
+        // The media server reports an outside HLS source as ready whether it is or not
+        path = { ready: true };
+        const hls = await show(lease({ proxy: 'https://camera.example.com/live.m3u8' }));
+        expect(stream(hls).exists()).toBe(false);
+    });
+
+    it('is not shown on an expired lease', async () => {
+        path = { ready: false };
+        const wrapper = await show(lease({ expiration: new Date(NOW - HOUR).toISOString() }));
+
+        expect(stream(wrapper).exists()).toBe(false);
+        expect(wrapper.find('[data-testid="lease-address"]').exists()).toBe(false);
     });
 });
 
@@ -252,8 +359,8 @@ describe('VideoLeaseModal form', () => {
 
     it('creates a lease secured and not recording', async () => {
         const wrapper = await show(undefined);
-        server.GET.mockImplementation(async (path: string) => {
-            if (path.endsWith('/metadata')) return { data: { protocols: PROTOCOLS } };
+        server.GET.mockImplementation(async (url: string) => {
+            if (url.endsWith('/metadata')) return { data: { protocols: PROTOCOLS } };
             return { data: lease() };
         });
 
