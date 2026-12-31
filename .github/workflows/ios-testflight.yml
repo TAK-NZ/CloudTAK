@@ -58,6 +58,14 @@ jobs:
           cd api
           WEB_PLUGINS="$PLUGINS" node bin/plugin.ts
 
+      # The drone video relay in app/src-cap/video-relay is Go. Xcode cannot build it by itself, and
+      # needs the framework to be there when it resolves the packages
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: app/src-cap/video-relay/go/go.mod
+          cache-dependency-path: app/src-cap/video-relay/go/go.sum
+      - name: Build the video relay framework
+        run: app/src-cap/video-relay/go/build-ios.sh
       - name: Install dependencies
         working-directory: app
         run: npm ci

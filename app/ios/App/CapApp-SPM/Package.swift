@@ -30,7 +30,8 @@ let package = Package(
         .package(name: "CapgoCapacitorCompass", path: "../../../node_modules/@capgo/capacitor-compass"),
         .package(name: "CapgoCapacitorDownloader", path: "../../../node_modules/@capgo/capacitor-downloader"),
         .package(name: "CapacitorFilesystem", path: "../../../node_modules/@capacitor/filesystem"),
-        .package(name: "CloudtakShareIntake", path: "../../../node_modules/@cloudtak/share-intake")
+        .package(name: "CloudtakShareIntake", path: "../../../node_modules/@cloudtak/share-intake"),
+        .package(name: "CloudtakVideoRelay", path: "../../../node_modules/@cloudtak/video-relay")
     ],
     targets: [
         .target(
@@ -55,7 +56,8 @@ let package = Package(
                 .product(name: "CapgoCapacitorCompass", package: "CapgoCapacitorCompass"),
                 .product(name: "CapgoCapacitorDownloader", package: "CapgoCapacitorDownloader"),
                 .product(name: "CapacitorFilesystem", package: "CapacitorFilesystem"),
-                .product(name: "CloudtakShareIntake", package: "CloudtakShareIntake")
+                .product(name: "CloudtakShareIntake", package: "CloudtakShareIntake"),
+                .product(name: "CloudtakVideoRelay", package: "CloudtakVideoRelay")
             ]
         )
     ]

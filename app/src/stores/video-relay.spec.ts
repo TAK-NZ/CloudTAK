@@ -280,8 +280,13 @@ describe('video relay store', () => {
         expect(calls).toEqual([`video ${share}`]);
     });
 
+    it.each(['android', 'ios'])('is offered in the %s app', async (name) => {
+        platform = name;
+        expect(await useVideoRelayStore().detect()).toBe(true);
+    });
+
     it('is not offered on other platforms', async () => {
-        platform = 'ios';
+        platform = 'web';
         expect(await useVideoRelayStore().detect()).toBe(false);
     });
 });

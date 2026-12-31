@@ -24,6 +24,8 @@ export interface RelayStatus {
     /** The drone marker: not asked for, no position yet, being sent, or refused */
     marker?: 'off' | 'waiting' | 'sending' | 'failed';
     markerError?: string;
+    /** iOS: false without location permission, so that the relay only runs while the app is open */
+    background?: boolean;
 }
 
 export interface VideoRelayPlugin {

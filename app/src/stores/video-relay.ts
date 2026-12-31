@@ -1,5 +1,5 @@
 /**
- * TAK.NZ: relay a drone controller's video (Android app only).
+ * TAK.NZ: relay a drone controller's video (Android and iOS apps).
  *
  * The native plugin pulls the controller's RTSP stream on the local network and sends it, with its
  * KLV telemetry, to a video lease as encrypted SRT. It also reports the drone's position from that
@@ -76,10 +76,10 @@ export const useVideoRelayStore = defineStore('video-relay', () => {
     let watch: ReturnType<typeof setInterval> | undefined;
     let misses = 0;
 
-    /** Whether this app can relay at all: the Android app, built with the plugin */
+    /** Whether this app can relay at all: the Android or iOS app, built with the plugin */
     async function detect(): Promise<boolean> {
         // An updated web bundle can run inside a native app that predates the plugin
-        if (Capacitor.getPlatform() !== 'android' || !Capacitor.isPluginAvailable('VideoRelay')) return false;
+        if (!['android', 'ios'].includes(Capacitor.getPlatform()) || !Capacitor.isPluginAvailable('VideoRelay')) return false;
         try {
             supported.value = (await VideoRelay.isSupported()).supported;
         } catch (err) {

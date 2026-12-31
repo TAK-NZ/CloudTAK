@@ -2693,7 +2693,7 @@ Users pick a built-in TAK role or a role from an ATAK role file. `api/config/rol
 `app/src-cap/video-relay/` (all ours), `app/src/stores/video-relay.ts`, `app/src/plugins/videos/MenuVideosRelay.vue`,
 `app/src/components/util/QrScanner.vue`, `api/stateless/routes/video-drone.ts`, `api/stateless/lib/video-drone.ts`
 
-The Android app pulls a drone controller's RTSP stream (MPEG-TS, so that KLV stays as it is) on the local network and
+The Android and iOS apps pull a drone controller's RTSP stream (MPEG-TS, so that KLV stays as it is) on the local network and
 sends it to a video lease as encrypted SRT, using the lease routes.
 
 - **Drone marker** (`POST /api/video/lease/:lease/drone`, the one new route). The relay reads MISB 0601 from the
@@ -2707,8 +2707,13 @@ sends it to a video lease as encrypted SRT, using the lease routes.
   and an NDK.** `go test ./...` in that folder tests it.
 - It runs in a foreground service in its own process (`:relay`) and reports by broadcast, so the app's process never
   loads the Go code.
-- Only Android. The button shows where the plugin exists, so an older installed app that gets a newer web bundle
-  does not offer it. iOS is not built yet.
+- Android and iOS. The button shows where the plugin exists, so an older installed app that gets a newer web
+  bundle does not offer it.
+- **iOS** (`ios/Sources/VideoRelayPlugin`): the relay runs in the app's process, and `RelayController` holds a location
+  session so that iOS does not suspend the app. `go/build-ios.sh` builds `ios/Relay.xcframework`, which **Xcode does
+  not do by itself**: run it before opening the project. The app's `Info.plist` describes local network and camera use.
+  **Before a TestFlight or App Store upload, the export compliance answer (`ITSAppUsesNonExemptEncryption`) has to be
+  settled: the app now carries its own SRT and TLS encryption.**
 - **Touched upstream files, to check on a sync:** `plugins/videos/index.ts` and `MenuVideos.vue` (route, map control,
   button), `stores/sharing.ts` (pause stops the relay), `stores/app.ts` (sign out stops it, a renewed token is passed to it), `stores/livestream.ts`
   (no Go Live while the relay uses the position, as a position carries one video), `components/CloudTAK/Map.vue` (picks a relay up after

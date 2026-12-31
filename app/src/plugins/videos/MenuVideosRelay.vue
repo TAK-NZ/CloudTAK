@@ -4,7 +4,7 @@
             <div class='col-12 d-flex flex-column gap-3 px-2 py-3'>
                 <TablerNone
                     v-if='!relay.supported'
-                    label='Relaying drone video needs the Android app'
+                    label='Relaying drone video needs the Android or iOS app'
                     :create='false'
                 />
                 <template v-else-if='!relay.session'>
@@ -212,7 +212,16 @@
                         />
                         Stop Relay
                     </button>
-                    <div class='text-secondary small'>
+                    <div
+                        v-if='relay.status.background === false'
+                        class='text-yellow small'
+                    >
+                        Runs only while the app is open. Allow location access to keep it running with the screen locked.
+                    </div>
+                    <div
+                        v-else
+                        class='text-secondary small'
+                    >
                         Keeps running with the screen locked. Pausing location sharing stops it.
                     </div>
                 </template>
@@ -247,6 +256,7 @@ import VideoLeaseModal from './VideoLeaseModal.vue';
 import { useVideoRelayStore } from '../../stores/video-relay.ts';
 import { useFloatStore } from '../../stores/float.ts';
 import { useMapStore } from '../../stores/map.ts';
+import { isIOSPlatform } from '../../utils/capacitor.ts';
 import {
     TablerAlert,
     TablerEnum,
@@ -358,6 +368,8 @@ const CONTROLLER_HINTS = [
     'Is the controller joined to this phone\'s hotspot, or to the same Wi-Fi?',
     'Is RTSP streaming on, under Internal?',
     'Did its address change? Stop, then scan the QR code again.',
+    // iOS asks once, and refusing looks the same as an absent controller
+    ...(isIOSPlatform() ? ['Is Local Network on for this app, in the iPhone\'s Settings?'] : []),
 ];
 
 const problem = computed(() => {
