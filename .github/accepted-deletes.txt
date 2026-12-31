@@ -9,3 +9,6 @@
 #
 # Example:
 # SomeRetiredResourceAB12CD34  # removed with the retired X path, PR #123
+
+# The API Gateway grant on the tile Lambda moves to its live alias, PR #438
+LambdaFunctionsPMTilesLambdaPMTilesAPIPermissionD2904A37
