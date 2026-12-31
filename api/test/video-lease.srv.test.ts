@@ -234,8 +234,8 @@ test('PATCH: api/video/lease/:lease - an edit keeps the expiry and Channel it is
     const media = agent.get('http://media-server:9997');
     media.intercept({ path: `/path/${leasePath}`, method: 'GET' })
         .reply(200, { name: leasePath, confName: leasePath, source: null, ready: false, readyTime: null, tracks: [], bytesReceived: 0, bytesSent: 0, readers: [] })
-        .times(5);
-    media.intercept({ path: `/path/${leasePath}`, method: 'PATCH' }).reply(200, {}).times(5);
+        .times(6);
+    media.intercept({ path: `/path/${leasePath}`, method: 'PATCH' }).reply(200, {}).times(6);
 
     // Later tests use this lease, so it is put back as it was found
     const before = await flight.config!.models.VideoLease.from(leaseId);
@@ -268,6 +268,7 @@ test('PATCH: api/video/lease/:lease - an edit keeps the expiry and Channel it is
     const permanent = await edit({ permanent: true });
     assert.equal(permanent.expiration, null);
     assert.equal((await edit({ name: 'Still permanent' })).expiration, null, 'A permanent lease stays permanent');
+    assert.ok((await edit({ duration: 60 * 60 })).expiration, 'A permanent lease can be given an end time');
 
     await flight.config!.models.VideoLease.commit(leaseId, {
         name: before.name,

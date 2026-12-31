@@ -142,11 +142,33 @@ describe('VideoLeaseModal expiry', () => {
         expect(fields(wrapper)).toEqual([]);
     });
 
-    it('offers no Renew for a permanent lease', async () => {
+    it('offers nothing to renew on a permanent lease', async () => {
         const wrapper = await show(lease({ expiration: null }));
 
         expect(expiry(wrapper).text()).toContain('Permanent');
-        expect(button(wrapper, 'Renew')).toBeUndefined();
+        expect(expiry(wrapper).findAll('button')).toEqual([]);
+    });
+
+    it('lets a system admin give a permanent lease an end time', async () => {
+        const wrapper = await show(lease({ expiration: null }), { isSystemAdmin: true });
+
+        await button(wrapper, 'Set end time')!.trigger('click');
+        const select = wrapper.find('select[data-label="Ends after"]');
+        expect(select.findAll('option').map((o) => o.text())).not.toContain('Permanent');
+
+        await select.setValue('6 Hours');
+        expect(expiry(wrapper).text()).toContain('New end: 2026-06-01 18:00 UTC');
+
+        await button(wrapper, 'Set end time')!.trigger('click');
+        await flushPromises();
+
+        expect(server.PATCH.mock.calls[0][1].body).toEqual({ duration: 6 * 60 * 60 });
+    });
+
+    it('offers no end time on a read only permanent lease, also to a system admin', async () => {
+        const wrapper = await show(lease({ expiration: null }), { isSystemAdmin: true, readOnly: true });
+
+        expect(expiry(wrapper).findAll('button')).toEqual([]);
     });
 
     it('offers no Renew, and does not mention it, on a read only lease', async () => {

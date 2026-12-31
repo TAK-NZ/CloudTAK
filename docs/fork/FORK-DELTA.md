@@ -2162,8 +2162,8 @@ cover at all.
   (`null` or `''` takes it out of the Channel). Upstream defaults `duration` to one hour and reads a
   missing `channel` as none, so an edit reset the expiry and the renewal in `VideoPlayer.vue` dropped
   the Channel. Keep ours on a sync.
-- The dialog shows the time left at the top with a **Renew** button. Duration is chosen only when a
-  lease is made. Saving an edit sends neither `duration` nor `permanent`.
+- The dialog shows the time left at the top with a **Renew** button (**Set end time** on a permanent
+  lease, for system admins only). Duration is chosen only when a lease is made. Saving an edit sends neither `duration` nor `permanent`.
 - The Publish tab lists SRT, RTSPS, RTMPS, WebRTC (WHIP), RTSP and RTMP, without HLS, which is only
   for watching. It shows the WHIP address and bearer token and links to MediaMTX's browser publishing
   page. The Watch tab lists every protocol.

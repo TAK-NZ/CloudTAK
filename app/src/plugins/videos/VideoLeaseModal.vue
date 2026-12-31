@@ -82,13 +82,14 @@
                                     v-text='status.detail'
                                 />
                             </div>
+                            <!-- Only a system admin may change a permanent lease's expiry -->
                             <button
-                                v-if='editLease.expiration && !readOnly && !renewing'
+                                v-if='(editLease.expiration || isSystemAdmin) && !readOnly && !renewing'
                                 type='button'
                                 class='btn btn-primary ms-auto'
                                 @click='renewing = true'
                             >
-                                Renew
+                                {{ editLease.expiration ? 'Renew' : 'Set end time' }}
                             </button>
                         </div>
                         <div
@@ -97,8 +98,8 @@
                         >
                             <TablerEnum
                                 v-model='renewFor'
-                                label='Renew for'
-                                :options='durations'
+                                :label='editLease.expiration ? "Renew for" : "Ends after"'
+                                :options='renewDurations'
                                 style='width: 190px;'
                             />
                             <div class='text-secondary small pb-2'>
@@ -117,7 +118,7 @@
                                     class='btn btn-primary'
                                     @click='renewLease'
                                 >
-                                    Renew lease
+                                    {{ editLease.expiration ? 'Renew lease' : 'Set end time' }}
                                 </button>
                             </div>
                         </div>
@@ -652,6 +653,11 @@ const status = computed(() => {
         detail: detail('Renewing keeps the same addresses'),
         colour: left < HOUR ? 'yellow' : 'green'
     };
+});
+
+// A permanent lease can't be made permanent again
+const renewDurations = computed(() => {
+    return durations.value.filter((duration) => editLease.value.expiration || duration !== 'Permanent');
 });
 
 const newEnd = computed(() => {
