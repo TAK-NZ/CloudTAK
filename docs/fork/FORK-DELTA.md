@@ -2710,7 +2710,9 @@ sends it to a video lease as encrypted SRT, using the lease routes.
 - Android and iOS. The button shows where the plugin exists, so an older installed app that gets a newer web
   bundle does not offer it.
 - **iOS** (`ios/Sources/VideoRelayPlugin`): the relay runs in the app's process, and `RelayController` holds a location
-  session so that iOS does not suspend the app. `go/build-ios.sh` builds `ios/Relay.xcframework`, which **Xcode does
+  session so that iOS does not suspend the app. **Linking Go changes the app's working directory at launch, which
+  leaves Capacitor's web view blank** (ionic-team/capacitor#6974): the plugin's `load()` puts it back. Do not remove
+  that call. `go/build-ios.sh` builds `ios/Relay.xcframework`, which **Xcode does
   not do by itself**: run it before opening the project. The app's `Info.plist` describes local network and camera use.
   **Before a TestFlight or App Store upload, the export compliance answer (`ITSAppUsesNonExemptEncryption`) has to be
   settled: the app now carries its own SRT and TLS encryption.**

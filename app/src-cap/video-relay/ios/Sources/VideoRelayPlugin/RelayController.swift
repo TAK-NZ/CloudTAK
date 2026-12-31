@@ -12,6 +12,15 @@ import Relay
 final class RelayController: NSObject, CLLocationManagerDelegate {
     static let shared = RelayController()
 
+    /// Go's runtime for iOS starts with the app, and changes the working directory to the app
+    /// bundle when it does. Capacitor resolves the web app's files against the working directory
+    /// (ionic-team/capacitor#6974), so the web view would stay blank. Asking Go for anything waits
+    /// until it has started, after which the directory is put back to where iOS had it.
+    static func restoreWorkingDirectory() {
+        _ = RelayStatus()
+        FileManager.default.changeCurrentDirectoryPath("/")
+    }
+
     /// Receives the status once a second while the relay runs
     var onStatus: (([String: Any]) -> Void)?
 

@@ -18,6 +18,8 @@ public class VideoRelayPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     override public func load() {
+        // without this the whole app stays blank. Plugins load before the web view does
+        RelayController.restoreWorkingDirectory()
         RelayController.shared.onStatus = { [weak self] status in
             self?.notifyListeners("status", data: status)
         }
