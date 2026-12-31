@@ -1,0 +1,61 @@
+ext {
+    androidxCoreVersion = rootProject.hasProperty('androidxCoreVersion') ? rootProject.ext.androidxCoreVersion : '1.19.1'
+}
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:9.4.1'
+    }
+}
+
+apply plugin: 'com.android.library'
+
+android {
+    namespace = "io.cloudtak.plugins.videorelay"
+    compileSdk = rootProject.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 37
+    defaultConfig {
+        minSdkVersion rootProject.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 26
+    }
+    lintOptions {
+        abortOnError = false
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    sourceSets {
+        main {
+            jniLibs.srcDirs += 'libs/jni'
+        }
+    }
+}
+
+// The relay itself is Go, built by ../go/build-android.sh when its sources change
+def buildRelay = tasks.register('buildRelay', Exec) {
+    inputs.files(fileTree('../go') {
+        include '*.go', 'go.mod', 'go.sum', 'build-android.sh'
+        exclude '*_test.go'
+    })
+    outputs.dir('libs')
+    environment 'ANDROID_HOME', androidComponents.sdkComponents.sdkDirectory.get().asFile.absolutePath
+    commandLine 'bash', file('../go/build-android.sh').absolutePath
+}
+
+tasks.named('preBuild') {
+    dependsOn buildRelay
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    implementation "androidx.core:core:$androidxCoreVersion"
+    implementation files('libs/relay.jar').builtBy(buildRelay)
+}

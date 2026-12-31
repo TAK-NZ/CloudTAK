@@ -297,6 +297,7 @@ import ProfileConfig from '../../base/profile.ts';
 import { cutOverlayFeature } from './util/featureCut.ts';
 import { isIOSPlatform, isNativePlatform, addAppLifecycleListeners } from '../../utils/capacitor.ts';
 import { addSharedFilesListener, type SharedFile } from '@cloudtak/share-intake';
+import { useVideoRelayStore } from '../../stores/video-relay.ts';
 import { TimeoutError } from '../../utils/async.ts';
 import { nextBootStep } from '../../utils/boot-retry.ts';
 import { copyFeatureToClipboard, readFeatureFromClipboard } from '../../stores/device/clipboard.ts';
@@ -584,6 +585,11 @@ onMounted(async () => {
         if (dt && dt.types && (dt.types.indexOf ? dt.types.indexOf('Files') != -1 : dt.types.includes('Files'))) {
             upload.value = { ...upload.value, shown: true, dragging: true };
         }
+    });
+
+    // TAK-NZ: a drone video relay outlives a restart of the web view
+    useVideoRelayStore().restore().catch((err: unknown) => {
+        console.warn('Failed to restore the video relay', err);
     });
 
     const removeShared = await addSharedFilesListener((files) => {

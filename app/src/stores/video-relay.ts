@@ -1,0 +1,327 @@
+/**
+ * TAK.NZ: relay a drone controller's video (Android app only).
+ *
+ * The native plugin pulls the controller's RTSP stream on the local network and sends it, with its
+ * KLV telemetry, to a video lease as encrypted SRT. This store creates that lease, puts its read
+ * link on the position report and cleans both up again. See app/src-cap/video-relay.
+ */
+import { defineStore } from 'pinia';
+import { computed, ref, shallowRef } from 'vue';
+import { Preferences } from '@capacitor/preferences';
+import { Capacitor } from '@capacitor/core';
+import { VideoRelay } from '@cloudtak/video-relay';
+import type { RelayStatus } from '@cloudtak/video-relay';
+import { server } from '../std.ts';
+import { populateProtocolUrl, shareUrl } from '../components/util/video/protocol.ts';
+import { useLivestreamStore } from './livestream.ts';
+import { useSharingStore } from './sharing.ts';
+import { useMapStore } from './map.ts';
+import type { VideoLease } from '../types.ts';
+
+/** Preferences: the running relay, so that it can be picked up or cleaned up after a restart */
+export const SESSION_KEY = 'videoRelaySession';
+/** Preferences: the controller address last used */
+export const SOURCE_KEY = 'videoRelaySource';
+
+export interface RelayOptions {
+    source: string;
+    name: string;
+    /** Seconds until the lease expires */
+    duration: number;
+    /** Channel the lease is shared with */
+    channel?: string;
+    /** List the stream in the TAK Server video list, which needs a channel */
+    publish: boolean;
+    /** Keep the lease when the relay stops */
+    keep: boolean;
+    /** Put the read link on the position report */
+    showOnPosition: boolean;
+}
+
+export interface RelaySession {
+    leaseId: number;
+    name: string;
+    source: string;
+    keep: boolean;
+    /** Set when the link was put on the position report */
+    shareUrl?: string;
+    started: number;
+}
+
+/** A final report of an earlier relay may arrive just after a start, and is ignored */
+const START_GRACE_MS = 5000;
+const WATCH_INTERVAL_MS = 2000;
+/** Missed reports in a row, with the app in front, before the relay is taken to be gone */
+const WATCH_MISSES = 3;
+
+export const useVideoRelayStore = defineStore('video-relay', () => {
+    const supported = ref(false);
+    const starting = ref(false);
+    const session = ref<RelaySession | undefined>();
+    const lease = shallowRef<VideoLease | undefined>();
+    const status = ref<RelayStatus>({ running: false });
+    const error = ref<string | undefined>();
+
+    const active = computed(() => !!session.value);
+
+    let listening = false;
+    let stopping: Promise<void> | undefined;
+    let watch: ReturnType<typeof setInterval> | undefined;
+    let misses = 0;
+
+    /** Whether this app can relay at all: the Android app, built with the plugin */
+    async function detect(): Promise<boolean> {
+        // An updated web bundle can run inside a native app that predates the plugin
+        if (Capacitor.getPlatform() !== 'android' || !Capacitor.isPluginAvailable('VideoRelay')) return false;
+        try {
+            supported.value = (await VideoRelay.isSupported()).supported;
+        } catch (err) {
+            console.warn('Failed to query the video relay', err);
+        }
+        return supported.value;
+    }
+
+    async function listen(): Promise<void> {
+        if (listening) return;
+        listening = true;
+        await VideoRelay.addListener('status', onStatus);
+    }
+
+    function onStatus(next: RelayStatus): void {
+        status.value = next;
+        misses = 0;
+        if (next.running || !session.value || stopping) return;
+
+        if (next.stoppedByUser) {
+            void stop();
+        } else if (next.startError) {
+            void stop(`The relay could not start: ${next.startError}`);
+        } else if (Date.now() - session.value.started > START_GRACE_MS) {
+            void stop('Android stopped the relay');
+        }
+    }
+
+    /** Notice a relay that went away without a word, such as one whose process crashed */
+    function startWatch(): void {
+        stopWatch();
+        misses = 0;
+        watch = setInterval(async () => {
+            const current = session.value;
+            // reports are held back while the app is not in front
+            if (!current || document.visibilityState !== 'visible' || Date.now() - current.started < START_GRACE_MS) {
+                misses = 0;
+                return;
+            }
+            const report = await VideoRelay.status();
+            if (report.running) {
+                misses = 0;
+            } else if (++misses >= WATCH_MISSES && session.value === current) {
+                await stop('The relay stopped unexpectedly');
+            }
+        }, WATCH_INTERVAL_MS);
+    }
+
+    function stopWatch(): void {
+        if (watch) clearInterval(watch);
+        watch = undefined;
+    }
+
+    async function lastSource(): Promise<string> {
+        return (await Preferences.get({ key: SOURCE_KEY })).value || '';
+    }
+
+    async function deleteLease(id: number): Promise<void> {
+        const res = await server.DELETE('/api/video/lease/{:lease}', {
+            params: { path: { ':lease': id } }
+        });
+        if (res.error) console.warn('Failed to delete the relay lease', res.error.message);
+    }
+
+    /** Take the link off the position report and remove a lease that was not to be kept */
+    async function cleanup(ended: RelaySession): Promise<void> {
+        if (ended.shareUrl) {
+            try {
+                await useMapStore().worker.profile.setVideo(null);
+            } catch (err) {
+                console.warn('Failed to withdraw the relay from the position report', err);
+            }
+        }
+        if (!ended.keep) {
+            try {
+                await deleteLease(ended.leaseId);
+            } catch (err) {
+                console.warn('Failed to delete the relay lease', err);
+            }
+        }
+    }
+
+    async function start(opts: RelayOptions): Promise<void> {
+        if (active.value || starting.value) return;
+        const source = opts.source.trim();
+        if (useLivestreamStore().active) throw new Error('Stop Go Live first: your position carries one video at a time');
+        if (useSharingStore().paused) throw new Error('Resume sharing before you relay video');
+        if (!/^rtsps?:\/\/\S+$/i.test(source)) throw new Error('Enter the controller address, which starts with rtsp://');
+
+        starting.value = true;
+        error.value = undefined;
+        let createdId: number | undefined;
+        try {
+            await listen();
+            await Preferences.set({ key: SOURCE_KEY, value: source });
+
+            const created = await server.POST('/api/video/lease', {
+                body: {
+                    name: opts.name.trim() || 'Drone',
+                    ephemeral: false,
+                    duration: opts.duration,
+                    permanent: false,
+                    recording: false,
+                    publish: !!opts.channel && opts.publish,
+                    share: !!opts.channel,
+                    channel: opts.channel || null,
+                    secure: true,
+                    source_type: 'uas-rotor',
+                }
+            });
+            if (created.error) throw new Error(created.error.message);
+            createdId = created.data.id;
+
+            const metadata = await server.GET('/api/video/lease/{:lease}/metadata', {
+                params: { path: { ':lease': created.data.id } }
+            });
+            if (metadata.error) throw new Error(metadata.error.message);
+            const { protocols } = metadata.data;
+            if (!protocols.srt) throw new Error('The media server does not have SRT enabled');
+
+            const destination = populateProtocolUrl(protocols.srt.url, {
+                mode: 'publish',
+                username: created.data.stream_user,
+                password: created.data.stream_pass,
+            });
+            const link = opts.showOnPosition
+                ? shareUrl(protocols, { username: created.data.read_user, password: created.data.read_pass })
+                : undefined;
+
+            const next: RelaySession = {
+                leaseId: created.data.id,
+                name: created.data.name,
+                source,
+                keep: opts.keep,
+                shareUrl: link,
+                started: Date.now(),
+            };
+            // saved before the relay runs, so that a crash from here on still gets cleaned up
+            await Preferences.set({ key: SESSION_KEY, value: JSON.stringify(next) });
+
+            status.value = { running: true };
+            await VideoRelay.start({ source, destination });
+
+            lease.value = created.data;
+            session.value = next;
+            startWatch();
+            if (link) await useMapStore().worker.profile.setVideo({ url: link });
+        } catch (err) {
+            if (session.value) {
+                await stop();
+            } else {
+                await Preferences.remove({ key: SESSION_KEY });
+                if (createdId !== undefined) await deleteLease(createdId);
+                status.value = { running: false };
+            }
+            throw err;
+        } finally {
+            starting.value = false;
+        }
+    }
+
+    async function stop(reason?: string): Promise<void> {
+        if (stopping) return stopping;
+        const ended = session.value;
+        if (!ended) return;
+
+        error.value = reason;
+        stopping = (async () => {
+            stopWatch();
+            try {
+                await VideoRelay.stop();
+            } catch (err) {
+                console.warn('Failed to stop the video relay', err);
+            }
+            await cleanup(ended);
+            await Preferences.remove({ key: SESSION_KEY });
+            session.value = undefined;
+            lease.value = undefined;
+            status.value = { running: false };
+        })();
+        try {
+            await stopping;
+        } finally {
+            stopping = undefined;
+        }
+    }
+
+    /**
+     * Stop sending without calling the server, for a session that can no longer do so. What was
+     * saved stays, and restore() cleans it up after the next sign in
+     */
+    async function halt(): Promise<void> {
+        stopWatch();
+        session.value = undefined;
+        lease.value = undefined;
+        status.value = { running: false };
+        if (supported.value) await VideoRelay.stop();
+    }
+
+    /** After the app or its web view restarted: pick up a relay that still runs, or clean up after it */
+    async function restore(): Promise<void> {
+        if (session.value || !await detect()) return;
+        const { value } = await Preferences.get({ key: SESSION_KEY });
+        if (!value) return;
+
+        let saved: RelaySession;
+        try {
+            saved = JSON.parse(value) as RelaySession;
+        } catch {
+            await Preferences.remove({ key: SESSION_KEY });
+            return;
+        }
+
+        await listen();
+        let report = await VideoRelay.status();
+        if (!report.running) {
+            // a running relay reports once a second
+            await new Promise((resolve) => setTimeout(resolve, 2500));
+            report = await VideoRelay.status();
+        }
+
+        session.value = saved;
+        if (!report.running) {
+            await stop();
+            return;
+        }
+
+        status.value = report;
+        startWatch();
+        const res = await server.GET('/api/video/lease/{:lease}', {
+            params: { path: { ':lease': saved.leaseId } }
+        });
+        if (!res.error) lease.value = res.data;
+        if (saved.shareUrl) await useMapStore().worker.profile.setVideo({ url: saved.shareUrl });
+    }
+
+    return {
+        supported,
+        starting,
+        session,
+        lease,
+        status,
+        error,
+        active,
+        detect,
+        lastSource,
+        start,
+        stop,
+        halt,
+        restore,
+    };
+});

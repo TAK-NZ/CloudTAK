@@ -9,6 +9,7 @@ import type { CameraSensor } from '../components/util/video/sensor.ts';
 import { populateProtocolUrl, shareUrl, splitCredentials, whipUrl } from '../components/util/video/protocol.ts';
 import { useMapStore } from './map.ts';
 import { useDeviceStore } from './device.ts';
+import { useVideoRelayStore } from './video-relay.ts';
 import { addBackgroundStateListener } from '../utils/capacitor.ts';
 import type { VideoLease } from '../types.ts';
 
@@ -150,6 +151,8 @@ export const useLivestreamStore = defineStore('livestream', () => {
     async function start(): Promise<void> {
         if (active.value) return;
         if (!supported.value) throw new Error('This device does not support live streaming');
+        // TAK-NZ: the position report carries one video link
+        if (useVideoRelayStore().active) throw new Error('Stop the drone video relay first');
 
         const mapStore = useMapStore();
 

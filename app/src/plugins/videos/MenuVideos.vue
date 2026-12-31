@@ -54,6 +54,23 @@
                 </button>
             </div>
 
+            <div
+                v-if='videoRelayStore.supported'
+                class='col-12 pb-2'
+            >
+                <button
+                    class='btn w-100 d-flex align-items-center justify-content-center gap-2'
+                    :class='videoRelayStore.active ? "btn-danger" : "btn-primary"'
+                    @click='router.push(`/menu/videos/relay`)'
+                >
+                    <IconDrone
+                        :size='20'
+                        stroke='1'
+                    />
+                    <span>{{ videoRelayStore.active ? 'Relaying Drone Video' : 'Relay Drone Video' }}</span>
+                </button>
+            </div>
+
             <TablerLoading
                 v-if='loading.main'
                 desc='Loading Videos'
@@ -290,6 +307,7 @@ import type { VideoLease, VideoLeaseList, VideoConnectionList } from '../../type
 import { useMapStore } from '../../stores/map.ts';
 import { useFloatStore } from '../../stores/float.ts';
 import { useLivestreamStore } from '../../stores/livestream.ts';
+import { useVideoRelayStore } from '../../stores/video-relay.ts';
 import {
     TablerNone,
     TablerInput,
@@ -323,6 +341,7 @@ const router = useRouter();
 const mapStore = useMapStore();
 const floatStore = useFloatStore();
 const livestreamStore = useLivestreamStore();
+const videoRelayStore = useVideoRelayStore();
 
 const connectionFilter = ref('');
 const leasePaging = ref({
@@ -378,6 +397,8 @@ watch(mode, async () => {
 });
 
 onMounted(async () => {
+    void videoRelayStore.detect();
+
     const isSysAdmin = await ProfileConfig.get('system_admin');
     if (isSysAdmin && isSysAdmin.value) {
         isSystemAdmin.value = true;

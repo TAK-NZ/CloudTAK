@@ -1,0 +1,37 @@
+import { registerPlugin } from '@capacitor/core';
+import type { PluginListenerHandle } from '@capacitor/core';
+
+export type RelayLink = 'waiting' | 'connecting' | 'connected' | 'reconnecting';
+
+export type RelayError = '' | 'unreachable' | 'refused' | 'format' | 'lost';
+
+/** What the relay reports once a second. */
+export interface RelayStatus {
+    running: boolean;
+    /** The user stopped the relay from its notification */
+    stoppedByUser?: boolean;
+    /** The relay could not be started at all */
+    startError?: string;
+    source?: RelayLink;
+    sourceError?: RelayError;
+    server?: RelayLink;
+    serverError?: RelayError;
+    detail?: string;
+    bitsPerSecond?: number;
+    bytesSent?: number;
+    telemetry?: 'unknown' | 'none' | 'klv' | 'klv-sync';
+    telemetryPerSecond?: number;
+}
+
+export interface VideoRelayPlugin {
+    /** False on processors the relay is not built for */
+    isSupported(): Promise<{ supported: boolean }>;
+    /** Pull from `source` (RTSP) and send to `destination` (SRT). Asks for the permissions it needs */
+    start(opts: { source: string; destination: string }): Promise<void>;
+    stop(): Promise<void>;
+    /** The last report, or `{ running: false }` when the relay is not running */
+    status(): Promise<RelayStatus>;
+    addListener(eventName: 'status', handler: (status: RelayStatus) => void): Promise<PluginListenerHandle>;
+}
+
+export const VideoRelay = registerPlugin<VideoRelayPlugin>('VideoRelay');

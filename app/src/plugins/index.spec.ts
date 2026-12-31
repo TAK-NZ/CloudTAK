@@ -34,9 +34,9 @@ describe('corePlugins', () => {
 
     it('register the map controls in display order in the map group', () => {
         expect(controls.map((control) => control.key)).toEqual([
-            'search', 'compass', 'pitch', 'zoom-in', 'zoom-out', 'terrain', 'lock', 'livestream'
+            'search', 'compass', 'pitch', 'zoom-in', 'zoom-out', 'terrain', 'lock', 'livestream', 'video-relay'
         ]);
-        expect(controls.map((control) => control.order)).toEqual([100, 200, 300, 400, 500, 600, 700, 800]);
+        expect(controls.map((control) => control.order)).toEqual([100, 200, 300, 400, 500, 600, 700, 800, 801]);
         expect(controls.every((control) => control.group === 'map')).toBe(true);
     });
 

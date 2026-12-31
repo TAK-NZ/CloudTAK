@@ -29,6 +29,9 @@ exists), all iOS work, and CI.
 
 - Node, a JDK and the Android SDK. Set `ANDROID_HOME`, or add `sdk.dir` to
   `app/android/local.properties`.
+- Go and an Android NDK (`sdkmanager "ndk;29.0.14206865"`), for the drone video relay in
+  `app/src-cap/video-relay`. Gradle builds it, and Go downloads the version `go.mod` names if the installed one is
+  older.
 - The server URL at first run. Pick one from the list (see section 5) or use the manual
   URL entry.
 

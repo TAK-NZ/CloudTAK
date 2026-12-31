@@ -2688,6 +2688,25 @@ Users pick a built-in TAK role or a role from an ATAK role file. `api/config/rol
   characters. Send a user's position through `featureToCot()`.
 - `takRole` from Authentik is only the first-login default and is never locked.
 
+## Drone video relay (TAK-NZ/CloudTAK#440)
+
+`app/src-cap/video-relay/` (all ours), `app/src/stores/video-relay.ts`, `app/src/plugins/videos/MenuVideosRelay.vue`,
+`app/src/components/util/QrScanner.vue`
+
+The Android app pulls a drone controller's RTSP stream (MPEG-TS, so that KLV stays as it is) on the local network and
+sends it to a video lease as encrypted SRT. No API change: it uses the lease routes.
+
+- The relay is Go (`go/relay.go`), built by `go/build-android.sh`, which Gradle runs. **Every Android build needs Go
+  and an NDK.** `go test ./...` in that folder tests it.
+- It runs in a foreground service in its own process (`:relay`) and reports by broadcast, so the app's process never
+  loads the Go code.
+- Only Android. The button shows where the plugin exists, so an older installed app that gets a newer web bundle
+  does not offer it. iOS is not built yet.
+- **Touched upstream files, to check on a sync:** `plugins/videos/index.ts` and `MenuVideos.vue` (route, map control,
+  button), `stores/sharing.ts` (pause stops the relay), `stores/app.ts` (sign out stops it), `stores/livestream.ts`
+  (no Go Live while relaying, as a position carries one video), `components/CloudTAK/Map.vue` (picks a relay up after
+  a restart), `plugins/index.spec.ts` (control order) and `android/app/build.gradle` (compressed native libraries).
+
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit
