@@ -61,7 +61,71 @@
         <TablerLoading v-if='loading' />
         <template v-else-if='disabled'>
             <div class='modal-body row'>
-                <template v-if='Object.keys(protocols).length'>
+                <div
+                    v-if='editLease.id'
+                    class='col-12 mb-3'
+                    data-testid='lease-expiry'
+                >
+                    <div
+                        class='border rounded px-3 py-2'
+                        :class='`border-${status.colour}`'
+                    >
+                        <div class='d-flex align-items-center gap-2'>
+                            <div>
+                                <div
+                                    class='fw-bold'
+                                    :class='`text-${status.colour}`'
+                                    v-text='status.title'
+                                />
+                                <div
+                                    class='text-secondary small'
+                                    v-text='status.detail'
+                                />
+                            </div>
+                            <button
+                                v-if='editLease.expiration && !readOnly && !renewing'
+                                type='button'
+                                class='btn btn-primary ms-auto'
+                                @click='renewing = true'
+                            >
+                                Renew
+                            </button>
+                        </div>
+                        <div
+                            v-if='renewing'
+                            class='d-flex flex-wrap align-items-end gap-2 pt-2'
+                        >
+                            <TablerEnum
+                                v-model='renewFor'
+                                label='Renew for'
+                                :options='durations'
+                                style='width: 190px;'
+                            />
+                            <div class='text-secondary small pb-2'>
+                                New end: {{ newEnd }}
+                            </div>
+                            <div class='ms-auto btn-list pb-1'>
+                                <button
+                                    type='button'
+                                    class='btn btn-secondary'
+                                    @click='renewing = false'
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type='button'
+                                    class='btn btn-primary'
+                                    @click='renewLease'
+                                >
+                                    Renew lease
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- An expired lease takes no video, so its addresses wait until it is renewed -->
+                <template v-if='Object.keys(protocols).length && !isExpired'>
                     <div class='col-12 d-flex align-items-center'>
                         <div class='subheader user-select-none'>
                             Video Streaming Protocols
@@ -86,15 +150,15 @@
                                 <TablerPillGroup
                                     v-model='mode'
                                     :options='[
-                                        { value: "read", label: secure ? "Read User" : "Read" },
-                                        { value: "publish", label: secure ? "Write User" : "Publish" }
+                                        { value: "read", label: "Watch" },
+                                        { value: "publish", label: "Publish" }
                                     ]'
                                     padding='p-1'
                                 >
                                     <template #option='{ option }'>
                                         <span
                                             v-if='option.value === "read"'
-                                            :title='secure ? "Read User" : "Read"'
+                                            title='Watch'
                                         >
                                             <IconBook2
                                                 :size='24'
@@ -103,7 +167,7 @@
                                         </span>
                                         <span
                                             v-else
-                                            :title='secure ? "Write User" : "Publish"'
+                                            title='Publish'
                                         >
                                             <IconPencil
                                                 :size='24'
@@ -116,121 +180,88 @@
                             </div>
                         </div>
                     </div>
-                    <template v-if='expired(editLease.expiration)'>
-                        <TablerAlert
-                            title='Expired Lease'
-                            :err='new Error("Renew the lease to continue using the video stream")'
-                            :advanced='false'
-                        />
-
-                        <div class='col-12 d-flex justify-content-center pb-3'>
-                            <TablerEnum
-                                v-model='editLease.duration'
-                                :options='durations'
-                                style='width: 300px;'
-                            />
-                        </div>
-                        <div class='col-12 d-flex justify-content-center'>
-                            <button
-                                class='btn btn-primary'
-                                style='width: 280px'
-                                @click='saveLease'
-                            >
-                                Renew Lease
-                            </button>
-                        </div>
-                    </template>
-                    <template v-else>
-                        <template v-if='secure && mode === "publish"'>
-                            <div class='col-md-6'>
-                                <CopyField
-                                    label='Write Username'
-                                    :model-value='editLease.stream_user || ""'
-                                />
-                            </div>
-                            <div class='col-md-6'>
-                                <CopyField
-                                    label='Write Password'
-                                    :model-value='editLease.stream_pass || ""'
-                                />
-                            </div>
-                        </template>
-                        <template v-else-if='secure && mode === "read"'>
-                            <div class='col-12 col-md-6'>
-                                <CopyField
-                                    label='Read Username'
-                                    :model-value='editLease.read_user || ""'
-                                />
-                            </div>
-                            <div class='col-12 col-md-6'>
-                                <CopyField
-                                    label='Read Password'
-                                    :model-value='editLease.read_pass || ""'
-                                />
-                            </div>
-                        </template>
-                        <div
-                            v-for='protocol in protocols'
-                            class='pt-2'
-                        >
-                            <template v-if='protocol'>
-                                <CopyField
-                                    :label='protocol.name'
-                                    :model-value='protocolUrl(protocol.url)'
-                                >
-                                    <template #label>
-                                        <span
-                                            v-if='protocol.encrypted !== undefined'
-                                            class='me-1'
-                                            :class='protocol.encrypted ? "text-success" : "text-warning"'
-                                            role='img'
-                                            :title='protocolLockTitle(protocol)'
-                                            :aria-label='protocolLockTitle(protocol)'
-                                        >
-                                            <IconLock
-                                                v-if='protocol.encrypted'
-                                                :size='16'
-                                                stroke='1'
-                                            />
-                                            <IconLockOpen
-                                                v-else
-                                                :size='16'
-                                                stroke='1'
-                                            />
-                                        </span>
-                                        <span v-text='protocol.name' />
-                                    </template>
-                                </CopyField>
-                            </template>
-                        </div>
-                    </template>
-
-                    <div
-                        v-if='disabled'
-                        class='col-12 pt-2'
-                    >
-                        <div class='col-12 d-flex align-items-center mb-1'>
-                            <label>Expiration</label>
-
-                            <div class='ms-auto'>
-                                <span
-                                    v-if='expired(editLease.expiration)'
-                                    class='badge bg-red text-white mt-2'
-                                >Expired</span>
-                                <span
-                                    v-else-if='editLease.expiration === null'
-                                    class='badge bg-blue text-white mt-2'
-                                >Permanent</span>
-                            </div>
-                        </div>
-
-                        <div class='col-12'>
+                    <template v-if='secure && mode === "publish"'>
+                        <div class='col-md-6'>
                             <CopyField
-                                v-if='editLease.expiration'
-                                :model-value='editLease.expiration'
+                                label='Write Username'
+                                :model-value='editLease.stream_user || ""'
                             />
                         </div>
-                    </div>
+                        <div class='col-md-6'>
+                            <CopyField
+                                label='Write Password'
+                                :model-value='editLease.stream_pass || ""'
+                            />
+                        </div>
+                    </template>
+                    <template v-else-if='secure && mode === "read"'>
+                        <div class='col-12 col-md-6'>
+                            <CopyField
+                                label='Read Username'
+                                :model-value='editLease.read_user || ""'
+                            />
+                        </div>
+                        <div class='col-12 col-md-6'>
+                            <CopyField
+                                label='Read Password'
+                                :model-value='editLease.read_pass || ""'
+                            />
+                        </div>
+                    </template>
+
+                    <template
+                        v-for='protocol in shownProtocols'
+                        :key='protocol.key'
+                    >
+                        <div class='pt-2'>
+                            <CopyField
+                                :label='protocol.name'
+                                :model-value='protocol.value'
+                            >
+                                <template #label>
+                                    <span
+                                        v-if='protocol.encrypted !== undefined'
+                                        class='me-1'
+                                        :class='protocol.encrypted ? "text-success" : "text-warning"'
+                                        role='img'
+                                        :title='protocolLockTitle(protocol)'
+                                        :aria-label='protocolLockTitle(protocol)'
+                                    >
+                                        <IconLock
+                                            v-if='protocol.encrypted'
+                                            :size='16'
+                                            stroke='1'
+                                        />
+                                        <IconLockOpen
+                                            v-else
+                                            :size='16'
+                                            stroke='1'
+                                        />
+                                    </span>
+                                    <span v-text='protocol.name' />
+                                </template>
+                            </CopyField>
+                        </div>
+                        <template v-if='protocol.publishPage'>
+                            <div
+                                v-if='secure'
+                                class='pt-2'
+                            >
+                                <CopyField
+                                    label='WHIP Bearer Token (OBS)'
+                                    :model-value='`${editLease.stream_user}:${editLease.stream_pass}`'
+                                />
+                            </div>
+                            <div class='pt-2'>
+                                <a
+                                    class='btn btn-secondary'
+                                    :href='protocol.publishPage'
+                                    target='_blank'
+                                    rel='noopener noreferrer'
+                                >Publish from this browser</a>
+                            </div>
+                        </template>
+                    </template>
                 </template>
 
                 <div
@@ -286,7 +317,10 @@
                         </template>
                     </TablerPillGroup>
                 </div>
-                <div class='col-12 col-md-8'>
+                <div
+                    class='col-12'
+                    :class='{ "col-md-8": !editLease.id }'
+                >
                     <TablerInput
                         v-model='editLease.name'
                         description='The human readable name of the Lease'
@@ -295,7 +329,10 @@
                         label='Name'
                     />
                 </div>
-                <div class='col-12 col-md-4'>
+                <div
+                    v-if='!editLease.id'
+                    class='col-12 col-md-4'
+                >
                     <TablerEnum
                         v-model='editLease.duration'
                         :options='durations'
@@ -345,39 +382,35 @@
                         description='Pull media into the Video Manager from an existing URL.'
                     />
                 </div>
+                <div
+                    v-if='typeof editLease.proxy !== "string"'
+                    class='col-12'
+                >
+                    <div class='row'>
+                        <div class='col-12 col-md-6'>
+                            <TablerToggle
+                                v-model='secure'
+                                label='Read/Write Security'
+                                :disabled='disabled'
+                                description='Create separate users for watching and publishing, so that only those with the publish password can send video'
+                            />
+                        </div>
+                    </div>
+                </div>
                 <div class='col-12 col-md-6'>
                     <TablerToggle
                         v-model='editLease.publish'
-                        label='Publish to TAK Server'
+                        label='Show in Streams'
                         :disabled='disabled'
-                        description='Publish the non-geolocated Video Stream to the Video Manager'
+                        description='List this video under Streams for the Channel, without a location'
                     />
                 </div>
                 <div class='col-12 col-md-6'>
                     <TablerToggle
-                        v-model='editLease.recording'
-                        label='Record Stream'
-                        :disabled='disabled'
-                        description='Record stream when it is broadcasting'
-                    />
-                </div>
-                <div
-                    v-if='typeof editLease.proxy !== "string"'
-                    class='col-12 col-md-6'
-                >
-                    <TablerToggle
-                        v-model='secure'
-                        label='Read/Write Security'
-                        :disabled='disabled'
-                        description='Create a seperate Read/Write user to ensure unauthorized users cannot publish to a stream'
-                    />
-                </div>
-                <div class='col-12'>
-                    <TablerToggle
                         v-model='editLease.share'
-                        description='By default only the user that created a Lease can manage it. If you are operating as part of an agency, turn on Lease Sharing to allow all users in your Channel to manage the lease'
-                        :disabled='disabled'
                         label='Shared Lease'
+                        :disabled='disabled'
+                        description='By default only you can manage this Lease. Turn on to let everyone in your Channel manage it'
                     />
                 </div>
                 <div
@@ -409,7 +442,7 @@
                 <button
                     v-if='!disabled'
                     class='btn btn-secondary'
-                    @click='emit("close")'
+                    @click='close'
                 >
                     Cancel
                 </button>
@@ -425,7 +458,7 @@
                     <button
                         v-if='disabled'
                         class='btn btn-primary'
-                        @click='emit("close")'
+                        @click='close'
                     >
                         Done
                     </button>
@@ -439,7 +472,9 @@
 import { server } from '../../std.ts';
 import { validateURL } from '../../utils/validators.ts';
 import CopyField from '../../components/CloudTAK/util/CopyField.vue';
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { useFormatTime } from '../../utils/time-settings.ts';
+import { splitCredentials, whipUrl } from '../../components/util/video/protocol.ts';
 import type { paths } from '@cloudtak/api-types';
 import type { VideoLease, VideoLeaseProtocols } from '../../types.ts';
 import VideoLeaseSourceType from '../../components/CloudTAK/util/VideoLeaseSourceType.vue'
@@ -458,7 +493,6 @@ import {
     TablerIconButton,
     TablerLoading,
     TablerToggle,
-    TablerAlert,
     TablerModal,
     TablerInput,
     TablerEnum,
@@ -480,7 +514,8 @@ const emit = defineEmits([ 'close', 'refresh' ])
 
 const mode = ref('read');
 const loading = ref(true);
-const secure = ref(false);
+// A new lease starts secured: without this anyone with the address can publish to it
+const secure = ref(!props.lease.id);
 const disabled = ref(true);
 const protocols = ref<VideoLeaseProtocols>({});
 
@@ -507,9 +542,53 @@ function protocolLockTitle(protocol: VideoProtocol): string {
     return protocol.note || (protocol.encrypted ? 'Encrypted' : 'Not encrypted');
 }
 
+type ShownProtocol = VideoProtocol & {
+    key: string;
+    value: string;
+    /** The media server's page that publishes the browser's camera to this lease */
+    publishPage?: string;
+};
+
+// What to publish with, best first. HLS is only for watching
+const PUBLISH_ORDER = ['srt', 'rtsps', 'rtmps', 'webrtc', 'rtsp', 'rtmp'] as const;
+
+const shownProtocols = computed<ShownProtocol[]>(() => {
+    const publishing = mode.value === 'publish';
+    const keys = publishing ? PUBLISH_ORDER : Object.keys(protocols.value) as Array<keyof VideoLeaseProtocols>;
+
+    return keys.flatMap((key) => {
+        const protocol = protocols.value[key];
+        if (!protocol) return [];
+
+        const value = protocolUrl(protocol.url);
+        if (!publishing || key !== 'webrtc') return [{ ...protocol, key, value }];
+
+        // Publishers use WHIP, and take the login apart from the address
+        const base = splitCredentials(value).url;
+        const page = new URL(base);
+        page.pathname = page.pathname.replace(/\/?$/, '/publish');
+        // H.264 is what TAK clients and HLS viewers can play
+        page.search = '?video-codec=h264/90000';
+
+        return [{ ...protocol, key, name: 'WebRTC (WHIP)', value: whipUrl(base), publishPage: page.toString() }];
+    });
+});
+
 const channels = ref<string[]>([]);
 
 const durations = ref<Array<string>>(["16 Hours", "12 Hours", "6 Hours", "1 Hour"]);
+
+const HOUR = 60 * 60 * 1000;
+const formatTime = useFormatTime();
+
+// Ticks so that the time left stays true while the lease is open
+const now = ref(Date.now());
+let clock: ReturnType<typeof setInterval> | undefined;
+
+const renewing = ref(false);
+const renewFor = ref('16 Hours');
+/** Set once the lease is saved or renewed, as the list behind the dialog is then out of date */
+const changed = ref(false);
 
 type VideoLeaseCreateBody = paths['/api/video/lease']['post']['requestBody']['content']['application/json'];
 type VideoLeaseUpdateBody = paths['/api/video/lease/{:lease}']['patch']['requestBody']['content']['application/json'];
@@ -546,7 +625,45 @@ const editLease = ref<{
     read_pass: ''
 });
 
+const isExpired = computed(() => {
+    const end = editLease.value.expiration;
+    return !!end && +new Date(end) < now.value;
+});
+
+const status = computed(() => {
+    const end = editLease.value.expiration;
+    if (!end) return { title: 'Permanent', detail: 'This lease does not expire', colour: 'blue' };
+
+    const left = +new Date(end) - now.value;
+    const when = formatTime(end, 'full');
+    // Someone who can't renew here is not told about renewing
+    const detail = (hint: string) => props.readOnly ? when : `${when}. ${hint}`;
+
+    if (left < 0) {
+        return {
+            title: `Expired ${formatTime(end, 'relative')}`,
+            detail: detail('Renew to use it again, at the same addresses'),
+            colour: 'red'
+        };
+    }
+
+    return {
+        title: `Ends ${formatTime(end, 'relative')}`,
+        detail: detail('Renewing keeps the same addresses'),
+        colour: left < HOUR ? 'yellow' : 'green'
+    };
+});
+
+const newEnd = computed(() => {
+    if (renewFor.value === 'Permanent') return 'never';
+    return formatTime(now.value + durationSeconds(renewFor.value) * 1000, 'full');
+});
+
+onBeforeUnmount(() => clearInterval(clock));
+
 onMounted(async () => {
+    clock = setInterval(() => { now.value = Date.now(); }, 30 * 1000);
+
     if (props.isSystemAdmin) {
         durations.value.push('Permanent');
     }
@@ -565,15 +682,14 @@ onMounted(async () => {
     loading.value = false
 });
 
-function expired(expiration?: string | null) {
-    if (!expiration) return false;
-    return +new Date(expiration) < +new Date();
+function close() {
+    if (changed.value) emit('refresh');
+    else emit('close');
 }
 
-function leaseDurationSeconds(): number {
-    if (editLease.value.duration === 'Permanent') return 0;
-
-    return parseInt(editLease.value.duration.split(' ')[0]) * 60 * 60;
+function durationSeconds(duration: string): number {
+    if (duration === 'Permanent') return 0;
+    return parseInt(duration.split(' ')[0]) * 60 * 60;
 }
 
 function leaseProxy(): string | undefined {
@@ -596,9 +712,10 @@ async function fetchLease() {
     });
     if (res.error) throw new Error(res.error.message);
 
+    now.value = Date.now();
     editLease.value = {
         ...res.data,
-        duration: res.data.expiration ? '16 Hours' : 'Permanent'
+        duration: '16 Hours'
     }
 
     if (editLease.value.stream_user && editLease.value.read_user) {
@@ -626,6 +743,33 @@ async function fetchLease() {
 
     disabled.value = true;
     loading.value = false;
+}
+
+async function renewLease() {
+    loading.value = true;
+
+    try {
+        // Only the expiry is sent: the rest of the lease stays as it is
+        const res = await server.PATCH('/api/video/lease/{:lease}', {
+            params: {
+                path: {
+                    ':lease': editLease.value.id as number
+                }
+            },
+            body: renewFor.value === 'Permanent'
+                ? { permanent: true }
+                : { duration: durationSeconds(renewFor.value) }
+        });
+        if (res.error) throw new Error(res.error.message);
+
+        renewing.value = false;
+        changed.value = true;
+
+        await fetchLease();
+    } catch (err) {
+        loading.value = false;
+        throw err;
+    }
 }
 
 async function deleteLease() {
@@ -660,8 +804,6 @@ async function saveLease() {
                 secure: secure.value,
                 proxy: leaseProxy(),
                 channel: channels.value.length ? channels.value[0] : null,
-                duration: leaseDurationSeconds(),
-                permanent: editLease.value.duration === 'Permanent',
                 recording: editLease.value.recording,
                 publish: editLease.value.publish,
                 share: editLease.value.share,
@@ -682,10 +824,10 @@ async function saveLease() {
             const body: VideoLeaseCreateBody = {
                 name: editLease.value.name,
                 ephemeral: false,
-                secure: secure.value,
+                secure: leaseProxy() === undefined && secure.value,
                 channel: channels.value.length ? channels.value[0] : null,
                 proxy: leaseProxy(),
-                duration: leaseDurationSeconds(),
+                duration: durationSeconds(editLease.value.duration),
                 permanent: editLease.value.duration === 'Permanent',
                 recording: editLease.value.recording,
                 publish: editLease.value.publish,
@@ -700,6 +842,8 @@ async function saveLease() {
             if (res.error) throw new Error(res.error.message);
             editLease.value.id = res.data.id;
         }
+
+        changed.value = true;
 
         await fetchLease();
     } catch (err) {

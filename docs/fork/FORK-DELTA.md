@@ -2153,6 +2153,29 @@ cover at all.
   notifications with that tag. Android only: iOS reports no tag. Reading the chat on another device
   does not clear the phone's notification.
 ---
+## Video leases: renewing and the lease dialog
+`api/stateless/routes/video-lease.ts`, `api/derived-types.d.ts`,
+`app/src/plugins/videos/{VideoLeaseModal,MenuVideos}.vue`, `app/src/timediff.ts`
+
+- **A lease update changes only what it is given.** `PATCH /api/video/lease/:lease` keeps the expiry
+  when `duration` and `permanent` are left out, and keeps the Channel when `channel` is left out
+  (`null` or `''` takes it out of the Channel). Upstream defaults `duration` to one hour and reads a
+  missing `channel` as none, so an edit reset the expiry and the renewal in `VideoPlayer.vue` dropped
+  the Channel. Keep ours on a sync.
+- The dialog shows the time left at the top with a **Renew** button. Duration is chosen only when a
+  lease is made. Saving an edit sends neither `duration` nor `permanent`.
+- The Publish tab lists SRT, RTSPS, RTMPS, WebRTC (WHIP), RTSP and RTMP, without HLS, which is only
+  for watching. It shows the WHIP address and bearer token and links to MediaMTX's browser publishing
+  page. The Watch tab lists every protocol.
+- New hosted leases have Read/Write Security on.
+- **Record Stream is hidden.** It records only while a lease is watched or published and there is no
+  way to play or download a recording. The `recording` field and the API are unchanged, and an edit
+  sends the stored value back.
+- "Publish to TAK Server" is labelled "Show in Streams".
+- Times go through `useFormatTime()`. `timediff.ts` says "in 1 hour", not "in 1 hours".
+
+---
+
 ## Data Sync writes: CoTs go on the TAK stream, not in a Mission Package
 `api/stateless/lib/mission-package.ts`, `api/stateless/lib/control/mission.ts`,
 `api/stateless/routes/marti-mission.ts`, `api/stateless/routes/marti-package.ts`,
