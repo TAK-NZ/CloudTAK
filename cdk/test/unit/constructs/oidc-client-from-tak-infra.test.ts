@@ -35,6 +35,13 @@ describe('OIDC client ID and secret from TakInfra', () => {
     expect(JSON.stringify(env.CLIENT_SECRET_ARN)).toContain('-TakInfra-CloudTakOidcClientSecretArn');
   });
 
+  it('launches the application at the web root, which starts SSO with a challenge of its own', () => {
+    const { env } = oidcLambda(template);
+    expect(env.LAUNCH_URL).toEqual({
+      'Fn::Join': ['', ['https://map.', { 'Fn::ImportValue': 'TAK-Dev-BaseInfra-HostedZoneName' }, '/']],
+    });
+  });
+
   it('creates no secret of its own for the client secret any more', () => {
     const secrets = template.findResources('AWS::SecretsManager::Secret');
     const names = Object.values(secrets).map((s: any) => JSON.stringify(s.Properties.Name ?? ''));

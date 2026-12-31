@@ -23,11 +23,11 @@ export default function(updated: string | number): string {
     } else {
         const elapsed = updated - now;
 
-        if (elapsed < msPerMinute) return 'in ' + Math.round(elapsed/1000) + ' seconds';
-        if (elapsed < msPerHour) return 'in ' + Math.round(elapsed/msPerMinute) + ' minutes';
-        if (elapsed < msPerDay ) return 'in ' + Math.round(elapsed/msPerHour ) + ' hours';
-        if (elapsed < msPerMonth) return 'in ~' + Math.round(elapsed/msPerDay) + ' days';
-        if (elapsed < msPerYear) return 'in ~' + Math.round(elapsed/msPerMonth) + ' months';
+        if (elapsed < msPerMinute) return 'in ' + Math.round(elapsed/1000) + ` second${Math.round(elapsed/1000) === 1 ? '' : 's'}`;
+        if (elapsed < msPerHour) return 'in ' + Math.round(elapsed/msPerMinute) + ` minute${Math.round(elapsed/msPerMinute) === 1 ? '' : 's'}`;
+        if (elapsed < msPerDay ) return 'in ' + Math.round(elapsed/msPerHour) + ` hour${Math.round(elapsed/msPerHour) === 1 ? '' : 's'}`;
+        if (elapsed < msPerMonth) return 'in ~' + Math.round(elapsed/msPerDay) + ` day${Math.round(elapsed/msPerDay) === 1 ? '' : 's'}`;
+        if (elapsed < msPerYear) return 'in ~' + Math.round(elapsed/msPerMonth) + ` month${Math.round(elapsed/msPerMonth) === 1 ? '' : 's'}`;
         return 'in ~' + Math.round(elapsed/msPerYear ) + ' years';
     }
 }

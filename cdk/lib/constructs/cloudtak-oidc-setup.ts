@@ -94,7 +94,9 @@ export class CloudTakOidcSetup extends Construct {
         // CloudTAK performs the OIDC Authorization Code flow itself (no ALB
         // OIDC listener action) - the IdP redirects back to our own callback route.
         REDIRECT_URIS: JSON.stringify([`${props.cloudtakUrl}/api/login/oidc/callback`]),
-        LAUNCH_URL: `${props.cloudtakUrl}/api/login/oidc`,
+        // Where Authentik's "Log back into CloudTAK" link and application tile go. The web root, not /api/login/oidc:
+        // that route needs a `challenge` which only the CloudTAK login page can make, so a plain link to it is a 400.
+        LAUNCH_URL: `${props.cloudtakUrl}/`,
         GROUP_NAME: 'Team Awareness Kit',
         ...(this.scimToken && {
           SCIM_TOKEN_SECRET_ARN: this.scimToken.secretArn,

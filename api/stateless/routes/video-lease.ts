@@ -503,11 +503,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         body: Type.Object({
             name: Type.Optional(Type.String()),
-            duration: Type.Integer({
+            duration: Type.Optional(Type.Integer({
                 minimum: 0,
-                default: 60 * 60,
-                description: 'Duration in Seconds',
-            }),
+                description: 'Renew the lease for this many seconds from now - the expiry is kept when left out',
+            })),
             source_id: Type.Optional(Type.Union([Type.Null(), Type.String()])),
             source_type: Type.Optional(Type.Enum(VideoLease_SourceType)),
             source_model: Type.Optional(Type.String()),
@@ -535,12 +534,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const lease = await videoControl.commit(req.params.lease, {
                 name: req.body.name,
-                channel: req.body.channel ? req.body.channel : null,
+                // Left out, the Channel is kept. null or '' takes the lease out of its Channel
+                channel: req.body.channel === undefined ? undefined : req.body.channel || null,
                 share: req.body.share,
                 secure: req.body.secure,
                 recording: req.body.recording,
                 publish: req.body.publish,
-                expiration: ECSVideoControl.expiration(req.body, user.is_admin()) ?? null,
+                expiration: ECSVideoControl.expiration(req.body, user.is_admin()),
                 source_id: req.body.source_id,
                 source_type: req.body.source_type,
                 source_model: req.body.source_model,

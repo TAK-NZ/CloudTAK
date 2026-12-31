@@ -75,7 +75,7 @@
                     </div>
                     <TablerToggle
                         v-model='form.publish'
-                        label='Publish to TAK Server'
+                        label='Show in Streams'
                         :disabled='!form.channels.length'
                     />
                     <TablerToggle

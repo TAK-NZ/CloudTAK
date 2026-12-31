@@ -230,6 +230,53 @@ test('PATCH: api/video/lease/:lease - Update Lease', async () => {
     }
 });
 
+test('PATCH: api/video/lease/:lease - an edit keeps the expiry and Channel it is not given', async () => {
+    const media = agent.get('http://media-server:9997');
+    media.intercept({ path: `/path/${leasePath}`, method: 'GET' })
+        .reply(200, { name: leasePath, confName: leasePath, source: null, ready: false, readyTime: null, tracks: [], bytesReceived: 0, bytesSent: 0, readers: [] })
+        .times(6);
+    media.intercept({ path: `/path/${leasePath}`, method: 'PATCH' }).reply(200, {}).times(6);
+
+    // Later tests use this lease, so it is put back as it was found
+    const before = await flight.config!.models.VideoLease.from(leaseId);
+
+    const expiration = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString();
+    await flight.config!.models.VideoLease.commit(leaseId, { expiration });
+
+    const edit = async (body: object) => {
+        const res = await flight.fetch(`/api/video/lease/${leaseId}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.admin },
+            body,
+        }, true);
+        assert.equal(res.status, 200);
+        return flight.config!.models.VideoLease.from(leaseId);
+    };
+
+    const renamed = await edit({ name: 'Renamed' });
+    assert.equal(+new Date(renamed.expiration!), +new Date(expiration), 'Expiry kept');
+
+    await flight.config!.models.VideoLease.commit(leaseId, { channel: 'Kept Channel' });
+    const renewed = await edit({ duration: 2 * 60 * 60 });
+    const minutes = (+new Date(renewed.expiration!) - Date.now()) / 60000;
+    assert.ok(minutes > 119 && minutes <= 120, `Renewed from now, got ${minutes} minutes`);
+    assert.equal(renewed.channel, 'Kept Channel', 'Channel kept');
+
+    const left = await edit({ channel: null });
+    assert.equal(left.channel, null, 'null takes the lease out of its Channel');
+
+    const permanent = await edit({ permanent: true });
+    assert.equal(permanent.expiration, null);
+    assert.equal((await edit({ name: 'Still permanent' })).expiration, null, 'A permanent lease stays permanent');
+    assert.ok((await edit({ duration: 60 * 60 })).expiration, 'A permanent lease can be given an end time');
+
+    await flight.config!.models.VideoLease.commit(leaseId, {
+        name: before.name,
+        channel: before.channel,
+        expiration: before.expiration,
+    });
+});
+
 test('PATCH: api/video/lease/:lease - proxy must be a supported stream URL', async () => {
     try {
         for (const proxy of ['file:///etc/passwd', 'gopher://169.254.169.254/', 'not a url', 'HTTP://example.com/live.m3u8', 'Rtsp://example.com/live', ' https://example.com/live.m3u8']) {

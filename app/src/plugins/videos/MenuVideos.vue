@@ -334,7 +334,8 @@ import {
     IconDeviceDesktop,
 } from '@tabler/icons-vue';
 
-import { ref, watch, onMounted, computed } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount, computed } from 'vue'
+import { useFormatTime } from '../../utils/time-settings.ts';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
@@ -396,8 +397,18 @@ watch(mode, async () => {
     }
 });
 
+const formatTime = useFormatTime();
+
+// Ticks so that the time left on each lease stays true while the list is open
+const now = ref(Date.now());
+let clock: ReturnType<typeof setInterval> | undefined;
+
+onBeforeUnmount(() => clearInterval(clock));
+
 onMounted(async () => {
     void videoRelayStore.detect();
+
+    clock = setInterval(() => { now.value = Date.now(); }, 30 * 1000);
 
     const isSysAdmin = await ProfileConfig.get('system_admin');
     if (isSysAdmin && isSysAdmin.value) {
@@ -416,12 +427,13 @@ onMounted(async () => {
 
 function expired(expiration: string | null): boolean {
     if (!expiration) return false;
-    return +new Date(expiration) < +new Date();
+    return +new Date(expiration) < now.value;
 }
 
 async function fetchLeases(): Promise<void> {
     try {
         lease.value = undefined;
+        now.value = Date.now();
         loading.value.leases = true;
         error.value = undefined;
 
@@ -491,15 +503,14 @@ function getLeasePlayTitle(lease: VideoLeaseList['items'][number]): string {
 }
 
 function getLeaseDescription(lease: VideoLease): string {
-    if (expired(lease.expiration)) return 'Expired Lease';
     if (lease.expiration === null) return 'Permanent';
-    return lease.expiration;
+    return `${expired(lease.expiration) ? 'Expired' : 'Ends'} ${formatTime(lease.expiration, 'relative')}`;
 }
 
 function getLeaseDescriptionClass(lease: VideoLease): string {
     if (expired(lease.expiration)) return 'text-red';
     if (lease.expiration === null) return 'text-blue';
-    return '';
+    return +new Date(lease.expiration) - now.value < 60 * 60 * 1000 ? 'text-yellow' : '';
 }
 
 </script>
