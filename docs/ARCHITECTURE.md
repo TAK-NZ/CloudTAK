@@ -159,7 +159,8 @@ The infrastructure implements a layered security model with dedicated security g
 - **Dualstack Support**: Internet-facing services support both IPv4 and IPv6
 
 ### 2. Encryption
-- **In Transit**: TLS 1.2+ for all communications
+- **In Transit**: TLS 1.2+ for all communications. The public load balancer accepts TLS 1.3 only
+  (`ELBSecurityPolicy-TLS13-1-3-FIPS-PQ-2025-09`).
 - **At Rest**: ECS task encryption and secure environment variables
 - **Key Management**: Imported KMS keys from base infrastructure
 

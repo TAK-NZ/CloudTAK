@@ -46,10 +46,10 @@ export class LoadBalancer extends Construct {
       port: 443,
       protocol: elbv2.ApplicationProtocol.HTTPS,
       certificates: [certificate],
-      // TLS 1.2 (restricted suites) and 1.3 only, with hybrid post-quantum key exchange (ML-KEM) for TLS 1.3 clients
-      // that offer it. Without sslPolicy AWS applies ELBSecurityPolicy-2016-08, which still allows TLS 1.0 and 1.1 and
-      // CBC suites.
-      sslPolicy: elbv2.SslPolicy.TLS13_12_RES_PQ
+      // TLS 1.3 only, FIPS variant, with hybrid post-quantum key exchange (ML-KEM) for clients that offer it. The same
+      // policy as upstream. Without sslPolicy AWS applies ELBSecurityPolicy-2016-08, which still allows TLS 1.0 and 1.1
+      // and CBC suites.
+      sslPolicy: elbv2.SslPolicy.FIPS_TLS13_13_PQ
     });
 
     this.alb.addListener('HTTPListener', {
