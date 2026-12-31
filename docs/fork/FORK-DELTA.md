@@ -2728,8 +2728,14 @@ Users pick a built-in TAK role or a role from an ATAK role file. `api/config/rol
 `app/src-cap/video-relay/` (all ours), `app/src/stores/video-relay.ts`, `app/src/plugins/videos/MenuVideosRelay.vue`,
 `app/src/components/util/QrScanner.vue`, `api/stateless/routes/video-drone.ts`, `api/stateless/lib/video-drone.ts`
 
-The Android and iOS apps pull a drone controller's RTSP stream (MPEG-TS, so that KLV stays as it is) on the local network and
-sends it to a video lease as encrypted SRT, using the lease routes.
+The Android and iOS apps pull a drone controller's RTSP stream on the local network and send it to a video lease as
+encrypted SRT, using the lease routes.
+
+- **Two kinds of source.** MPEG-TS over RTSP (Skydio) is passed through untouched, so that KLV stays as it is. H.264 as a
+  track of its own (DJI) is put into MPEG-TS by `go/remux.go` without encoding it again, and a separate KLV track (RFC 6597)
+  goes with it as asynchronous KLV. Audio is left out. Other video codecs, H.265 included, are refused.
+- **DJI is untested on hardware.** A controller's address carries a user name and password, like
+  `rtsp://name:password@<controller>:8554/streaming/live/1`; the live screen leaves them out.
 
 - **Existing leases:** hosted ones the user owns, or shared with a channel they can send to. An expired one is
   renewed for 12 hours on start, and it is never removed on stop. `VideoLeaseModal.vue` has the button

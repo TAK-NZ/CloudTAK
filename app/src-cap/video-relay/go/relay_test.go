@@ -259,9 +259,9 @@ func TestUnreachableSourceLeavesTheServerAlone(t *testing.T) {
 	}
 }
 
-func TestSourceWithoutTransportStream(t *testing.T) {
+func TestSourceWithoutSupportedVideo(t *testing.T) {
 	to, _ := receive(t)
-	start(t, serve(t, make([]byte, 4000), &format.H264{PayloadTyp: 96, PacketizationMode: 1}), to)
+	start(t, serve(t, make([]byte, 4000), &format.H265{PayloadTyp: 96}), to)
 
 	waitFor(t, "the format error", func(s status) bool { return s.SourceError == errFormat })
 }

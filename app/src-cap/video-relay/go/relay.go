@@ -1,5 +1,8 @@
-// Package relay pulls MPEG-TS over RTSP and sends the transport stream on over SRT without
-// demultiplexing it, so that KLV telemetry arrives as the source wrote it.
+// Package relay pulls video over RTSP and sends it on over SRT as MPEG-TS.
+//
+// A source which sends MPEG-TS is passed through without demultiplexing it, so that KLV telemetry
+// arrives as the source wrote it. For one which sends H.264 as a track of its own the transport
+// stream is made here, see remux.
 //
 // The exported functions only use types that gomobile can bind.
 package relay
@@ -15,6 +18,7 @@ import (
 
 	"github.com/bluenviron/gortsplib/v5"
 	"github.com/bluenviron/gortsplib/v5/pkg/base"
+	"github.com/bluenviron/gortsplib/v5/pkg/description"
 	"github.com/bluenviron/gortsplib/v5/pkg/format"
 	srt "github.com/datarhei/gosrt"
 	"github.com/pion/rtp"
@@ -39,7 +43,7 @@ const (
 const (
 	errUnreachable = "unreachable" // nothing answers at the address
 	errRefused     = "refused"     // it answered and turned the relay away
-	errFormat      = "format"      // the source does not send MPEG-TS over RTSP
+	errFormat      = "format"      // the source sends neither MPEG-TS nor H.264
 	errLost        = "lost"        // the connection worked and then ended
 	errReplaced    = "replaced"    // somebody else is publishing to the lease
 )
@@ -77,7 +81,7 @@ func (y *yielding) closed(now time.Time, held time.Duration) bool {
 	return y.quick >= 2 && now.Sub(y.first) > youngFor
 }
 
-var errNotMPEGTS = errors.New("the source does not send MPEG-TS over RTSP")
+var errUnsupported = errors.New("the source sends neither MPEG-TS nor H.264 video")
 
 type status struct {
 	Running     bool   `json:"running"`
@@ -99,8 +103,9 @@ type status struct {
 }
 
 type relay struct {
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	cancel  context.CancelFunc
+	wg      sync.WaitGroup
+	started time.Time
 
 	mu      sync.Mutex
 	status  status
@@ -150,9 +155,10 @@ func Start(rtspURL string, srtURL string, markerURL string, token string) error 
 
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &relay{
-		cancel: cancel,
-		status: status{Running: true, Source: stateConnecting, Server: stateWaiting, Telemetry: "unknown", Marker: markerOff},
-		token:  token,
+		cancel:  cancel,
+		started: time.Now(),
+		status:  status{Running: true, Source: stateConnecting, Server: stateWaiting, Telemetry: "unknown", Marker: markerOff},
+		token:   token,
 	}
 	current = r
 
@@ -239,7 +245,7 @@ func pause(ctx context.Context) {
 
 // classify names the cause of a connection error.
 func classify(err error, wasConnected bool) string {
-	if errors.Is(err, errNotMPEGTS) {
+	if errors.Is(err, errUnsupported) {
 		return errFormat
 	}
 	if wasConnected {
@@ -297,42 +303,123 @@ func (r *relay) read(ctx context.Context, u *base.URL, queue chan<- []byte) (boo
 		return false, err
 	}
 
-	var forma *format.MPEGTS
-	media := desc.FindFormat(&forma)
-	if media == nil {
-		return false, errNotMPEGTS
-	}
-	if _, err := client.Setup(desc.BaseURL, media, 0, 0); err != nil {
-		return false, err
-	}
-
-	client.OnPacketRTP(media, forma, func(pkt *rtp.Packet) {
-		data := pkt.Payload
-
-		r.mu.Lock()
-		r.bytesIn += int64(len(data))
-		r.scanner.scan(data)
-		r.status.Telemetry = r.scanner.telemetry()
-		r.status.Source = stateConnected
-		r.status.SourceError = ""
-		r.mu.Unlock()
-
-		for len(data) > 0 {
-			n := min(len(data), srtPayload)
-			chunk := append([]byte(nil), data[:n]...)
-			data = data[n:]
-			select {
-			case queue <- chunk:
-			default: // the server side cannot keep up, the newest data is dropped
-			}
+	var ts *format.MPEGTS
+	var avc *format.H264
+	if media := desc.FindFormat(&ts); media != nil {
+		if err := r.pass(client, desc, media, ts, queue); err != nil {
+			return false, err
 		}
-	})
+	} else if media := desc.FindFormat(&avc); media != nil {
+		if err := r.repackage(client, desc, media, avc, queue); err != nil {
+			return false, err
+		}
+	} else {
+		return false, errUnsupported
+	}
 
 	if _, err := client.Play(nil); err != nil {
 		return false, err
 	}
 
 	return true, client.Wait()
+}
+
+// pass sends a source's own transport stream on as it is.
+func (r *relay) pass(client *gortsplib.Client, desc *description.Session, media *description.Media,
+	forma *format.MPEGTS, queue chan<- []byte) error {
+	if _, err := client.Setup(desc.BaseURL, media, 0, 0); err != nil {
+		return err
+	}
+	client.OnPacketRTP(media, forma, func(pkt *rtp.Packet) {
+		r.received(len(pkt.Payload))
+		r.forward(pkt.Payload, queue)
+	})
+	return nil
+}
+
+// repackage puts a source's H.264 track, and its KLV track if it has one, into a transport stream.
+func (r *relay) repackage(client *gortsplib.Client, desc *description.Session, media *description.Media,
+	forma *format.H264, queue chan<- []byte) error {
+	var klv *format.KLV
+	klvMedia := desc.FindFormat(&klv)
+
+	sps, pps := forma.SafeParams()
+	mux, err := newRemux(sps, pps, klvMedia != nil, r.started, func(data []byte) { r.forward(data, queue) })
+	if err != nil {
+		return err
+	}
+
+	pictures, err := forma.CreateDecoder()
+	if err != nil {
+		return err
+	}
+	if _, err := client.Setup(desc.BaseURL, media, 0, 0); err != nil {
+		return err
+	}
+	client.OnPacketRTP(media, forma, func(pkt *rtp.Packet) {
+		r.received(len(pkt.Payload))
+		pts, ok := client.PacketPTS(media, pkt)
+		if !ok {
+			return
+		}
+		au, timestamp, err := pictures.Decode2(pkt)
+		if err != nil {
+			return // the picture needs more packets, or one was lost
+		}
+		// the picture's own time, which need not be that of the packet which completed it
+		pts -= int64(int32(pkt.Timestamp - timestamp))
+		if err := mux.picture(au, pts); err != nil {
+			r.update(func(s *status) { s.Detail = "source: " + err.Error() })
+		}
+	})
+
+	if klvMedia == nil {
+		return nil
+	}
+	units, err := klv.CreateDecoder()
+	if err != nil {
+		return err
+	}
+	if _, err := client.Setup(desc.BaseURL, klvMedia, 0, 0); err != nil {
+		return err
+	}
+	client.OnPacketRTP(klvMedia, klv, func(pkt *rtp.Packet) {
+		r.received(len(pkt.Payload))
+		unit, err := units.Decode(pkt)
+		if err != nil {
+			return
+		}
+		if err := mux.telemetry(unit); err != nil {
+			r.update(func(s *status) { s.Detail = "source: " + err.Error() })
+		}
+	})
+	return nil
+}
+
+// received counts what the source sent.
+func (r *relay) received(n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.bytesIn += int64(n)
+	r.status.Source = stateConnected
+	r.status.SourceError = ""
+}
+
+// forward queues a piece of the transport stream for the server, in pieces SRT can carry.
+func (r *relay) forward(data []byte, queue chan<- []byte) {
+	r.mu.Lock()
+	r.scanner.scan(data)
+	r.status.Telemetry = r.scanner.telemetry()
+	r.mu.Unlock()
+	for len(data) > 0 {
+		n := min(len(data), srtPayload)
+		chunk := append([]byte(nil), data[:n]...)
+		data = data[n:]
+		select {
+		case queue <- chunk:
+		default: // the server side cannot keep up, the newest data is dropped
+		}
+	}
 }
 
 // sendLoop connects to the server once there is something to send, so that a source which cannot

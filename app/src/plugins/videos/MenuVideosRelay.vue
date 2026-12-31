@@ -201,7 +201,7 @@
                             class='badge text-white'
                             :class='live ? "bg-red" : "bg-yellow"'
                         >{{ badge }}</span>
-                        <span class='text-secondary small ms-auto text-truncate'>{{ relay.session.source }}</span>
+                        <span class='text-secondary small ms-auto text-truncate'>{{ shownSource }}</span>
                     </div>
 
                     <div class='subheader'>
@@ -490,6 +490,8 @@ async function start(): Promise<void> {
     }
 }
 
+// a password in the address is not for whoever looks over the operator's shoulder
+const shownSource = computed(() => relay.session?.source.replace(/\/\/[^/]*@/, '//'));
 const live = computed(() => relay.status.source === 'connected' && relay.status.server === 'connected');
 
 const badge = computed(() => {
@@ -506,8 +508,8 @@ const badge = computed(() => {
 
 const CONTROLLER_HINTS = [
     'Is the controller joined to this phone\'s hotspot, or to the same Wi-Fi?',
-    'Is RTSP streaming on, under Internal?',
-    'Did its address change? Stop, then scan the QR code again.',
+    'Is RTSP streaming on? On a Skydio controller it is under Internal.',
+    'Did its address change? Stop, then enter it or scan the QR code again.',
     // iOS asks once, and refusing looks the same as an absent controller
     ...(isIOSPlatform() ? ['Is Local Network on for this app, in the iPhone\'s Settings?'] : []),
 ];
@@ -523,12 +525,15 @@ const problem = computed(() => {
             case 'refused':
                 return {
                     title: 'The controller refused the request',
-                    hints: ['Check the stream name at the end of the address: scan the QR code again.'],
+                    hints: [
+                        'Check the stream name at the end of the address, or scan the QR code again.',
+                        'If the controller has a user name and password, put them in the address: rtsp://name:password@192.168.1.10:8554/…',
+                    ],
                 };
             case 'format':
                 return {
                     title: 'This source cannot be relayed',
-                    hints: ['It does not send MPEG-TS over RTSP, which the relay needs to carry the telemetry.'],
+                    hints: ['It sends neither H.264 video nor MPEG-TS. If the controller has a video codec setting, choose H.264.'],
                 };
         }
     }
