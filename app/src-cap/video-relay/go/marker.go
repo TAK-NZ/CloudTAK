@@ -55,6 +55,12 @@ func (r *relay) markLoop(ctx context.Context, url string) {
 		}
 
 		r.mu.Lock()
+		if r.yielded {
+			// whoever took the lease over says where its drone is
+			r.status.Marker, r.status.MarkerError = markerOff, ""
+			r.mu.Unlock()
+			return
+		}
 		drone, at, token := r.scanner.drone, r.scanner.droneAt, r.token
 		if drone == nil || time.Since(at) > telemetryMaxAge {
 			r.status.Marker, r.status.MarkerError = markerWaiting, ""

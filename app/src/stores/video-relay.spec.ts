@@ -34,8 +34,17 @@ const protocols = {
     rtsps: { name: 'RTSPS', url: 'rtsps://{{username}}:{{password}}@media.example.com:8555/abc' },
 };
 
+type Lease = typeof lease & Record<string, unknown>;
+
 const server = {
-    POST: vi.fn(async (): Promise<{ data?: typeof lease; error?: { message: string } }> => ({ data: lease })),
+    // as the server does, the created lease carries the channel asked for
+    POST: vi.fn(async (_path: string, opts: { body: { channel: string | null } }): Promise<{ data?: Lease; error?: { message: string } }> => {
+        return { data: { ...lease, channel: opts.body.channel, proxy: null, expiration: null } };
+    }),
+    PATCH: vi.fn(async (_path: string, opts: { body: { duration: number } }) => {
+        calls.push(`lease.renew ${opts.body.duration}`);
+        return { data: { ...lease, channel: 'SAR', proxy: null, expiration: '2099-01-01T00:00:00Z' } };
+    }),
     GET: vi.fn(async (path: string): Promise<{ data?: unknown; error?: { message: string } }> => {
         return path.endsWith('metadata') ? { data: { protocols } } : { data: lease };
     }),
@@ -61,6 +70,8 @@ vi.mock('../std.ts', () => ({
     stdurl: (path: string) => new URL(path, 'https://map.example.com'),
     getRuntimeToken: async () => 'session-token',
 }));
+vi.mock('./app.ts', () => ({ useAppStore: () => ({ getUsername: async () => 'me@example.com' }) }));
+vi.mock('../base/group.ts', () => ({ default: { list: async () => [{ name: 'SAR' }] } }));
 vi.mock('./livestream.ts', () => ({ useLivestreamStore: () => ({ active: livestreaming }) }));
 vi.mock('./sharing.ts', () => ({ useSharingStore: () => ({ paused }) }));
 vi.mock('./map.ts', () => ({ useMapStore: () => ({ worker: { profile: { setVideo } } }) }));
@@ -283,6 +294,83 @@ describe('video relay store', () => {
     it.each(['android', 'ios'])('is offered in the %s app', async (name) => {
         platform = name;
         expect(await useVideoRelayStore().detect()).toBe(true);
+    });
+
+    it('lists the hosted leases this user can send to', async () => {
+        const item = (id: number, change: Record<string, unknown>) => ({
+            id, proxy: null, username: 'other@example.com', share: true, channel: 'SAR', ...change
+        });
+        server.GET.mockResolvedValueOnce({
+            data: {
+                total: 5,
+                items: [
+                    item(1, { username: 'me@example.com', share: false, channel: null }),
+                    item(2, {}),
+                    item(3, { channel: 'Watch only' }),
+                    item(4, { share: false }),
+                    item(5, { username: 'me@example.com', proxy: 'rtsp:' }),
+                ]
+            }
+        });
+
+        const found = await useVideoRelayStore().publishableLeases('');
+
+        expect(found.map((l) => l.id)).toEqual([1, 2]);
+    });
+
+    const theirs = (change: Record<string, unknown>) => ({
+        ...lease, id: 9, name: 'SAR Drone 1', channel: 'SAR', proxy: null, expiration: '2099-01-01T00:00:00Z', ...change
+    });
+
+    it('relays into an existing lease, shows the drone to its channel and leaves the lease alone', async () => {
+        server.GET.mockResolvedValueOnce({ data: theirs({}) });
+        const relay = useVideoRelayStore();
+        await relay.start({ ...options, leaseId: 9, showOnPosition: false, keep: false });
+
+        expect(server.POST).not.toHaveBeenCalled();
+        expect(server.PATCH).not.toHaveBeenCalled();
+        expect(plugin.start).toHaveBeenCalledWith(expect.objectContaining({
+            destination,
+            marker: { url: 'https://map.example.com/api/video/lease/9/drone', token: 'session-token' },
+        }));
+        expect(relay.session?.name).toBe('SAR Drone 1');
+
+        calls.length = 0;
+        await relay.stop();
+        expect(calls).toEqual(['relay.stop']);
+    });
+
+    it('renews an expired lease before sending to it', async () => {
+        server.GET.mockResolvedValueOnce({ data: theirs({ expiration: '2000-01-01T00:00:00Z' }) });
+        await useVideoRelayStore().start({ ...options, leaseId: 9 });
+
+        expect(calls[0]).toBe(`lease.renew ${12 * 60 * 60}`);
+        expect(plugin.start).toHaveBeenCalled();
+    });
+
+    it.each([
+        ['which is only there to watch', { stream_user: null, stream_pass: null }, /cannot send/],
+        ['which pulls from elsewhere', { proxy: 'rtsp:' }, /external source/],
+    ])('refuses a lease %s, and does not remove it', async (_name, change, message) => {
+        server.GET.mockResolvedValueOnce({ data: theirs(change) });
+
+        await expect(useVideoRelayStore().start({ ...options, leaseId: 9 })).rejects.toThrow(message);
+
+        expect(plugin.start).not.toHaveBeenCalled();
+        expect(server.DELETE).not.toHaveBeenCalled();
+    });
+
+    it('stops, and keeps the lease, when somebody else takes it over', async () => {
+        const relay = useVideoRelayStore();
+        await relay.start(options);
+        calls.length = 0;
+
+        listener?.({ running: true, server: 'waiting', serverError: 'replaced' });
+        await vi.runOnlyPendingTimersAsync();
+
+        expect(relay.active).toBe(false);
+        expect(relay.error).toMatch(/Somebody else/);
+        expect(server.DELETE).not.toHaveBeenCalled();
     });
 
     it('is not offered on other platforms', async () => {

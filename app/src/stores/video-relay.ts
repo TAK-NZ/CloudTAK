@@ -4,8 +4,8 @@
  * The native plugin pulls the controller's RTSP stream on the local network and sends it, with its
  * KLV telemetry, to a video lease as encrypted SRT. It also reports the drone's position from that
  * telemetry, which the server turns into a marker for the lease's channel. This store creates the
- * lease, optionally puts its read link on the position report, and cleans up again. See
- * app/src-cap/video-relay.
+ * lease, or takes an existing one, optionally puts its read link on the position report, and cleans
+ * up again. See app/src-cap/video-relay.
  */
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
@@ -18,7 +18,9 @@ import { populateProtocolUrl, shareUrl } from '../components/util/video/protocol
 import { useLivestreamStore } from './livestream.ts';
 import { useSharingStore } from './sharing.ts';
 import { useMapStore } from './map.ts';
-import type { VideoLease } from '../types.ts';
+import { useAppStore } from './app.ts';
+import GroupManager from '../base/group.ts';
+import type { VideoLease, VideoLeaseList } from '../types.ts';
 
 /** Preferences: the running relay, so that it can be picked up or cleaned up after a restart */
 export const SESSION_KEY = 'videoRelaySession';
@@ -27,8 +29,18 @@ export const SOURCE_KEY = 'videoRelaySource';
 /** Preferences: the channel last shared with */
 export const CHANNEL_KEY = 'videoRelayChannel';
 
+/** How long an expired lease is renewed for */
+export const RENEW_SECONDS = 12 * 60 * 60;
+
+export type RelayLease = VideoLeaseList['items'][number];
+
 export interface RelayOptions {
     source: string;
+    /**
+     * Relay into this lease instead of a new one. Its name, sharing and expiry are its own, so
+     * `name`, `duration`, `channel`, `publish` and `keep` then have no effect
+     */
+    leaseId?: number;
     name: string;
     /** Seconds until the lease expires */
     duration: number;
@@ -97,7 +109,15 @@ export const useVideoRelayStore = defineStore('video-relay', () => {
     function onStatus(next: RelayStatus): void {
         status.value = next;
         misses = 0;
-        if (next.running || !session.value || stopping) return;
+        if (!session.value || stopping) return;
+
+        if (next.serverError === 'replaced') {
+            // the lease is in use: leave it to whoever has it now
+            session.value = { ...session.value, keep: true };
+            void stop('Somebody else is now sending to this lease, so this relay stopped');
+            return;
+        }
+        if (next.running) return;
 
         if (next.stoppedByUser) {
             void stop();
@@ -131,6 +151,71 @@ export const useVideoRelayStore = defineStore('video-relay', () => {
     function stopWatch(): void {
         if (watch) clearInterval(watch);
         watch = undefined;
+    }
+
+    /**
+     * The leases this user can relay into: hosted ones they own, or which are shared with a channel
+     * they can send to
+     */
+    async function publishableLeases(filter: string): Promise<RelayLease[]> {
+        const res = await server.GET('/api/video/lease', {
+            params: {
+                query: { filter, expired: 'all', ephemeral: 'false', order: 'desc', sort: 'created', limit: 100, page: 0 }
+            }
+        });
+        if (res.error) throw new Error(res.error.message);
+
+        const username = await useAppStore().getUsername();
+        const writable = new Set((await GroupManager.list({ direction: 'IN' })).map((group) => group.name));
+
+        return res.data.items.filter((item) => {
+            // a lease which pulls from somewhere else takes no video
+            if (item.proxy !== null) return false;
+            return item.username === username || (item.share && !!item.channel && writable.has(item.channel));
+        });
+    }
+
+    /** An existing lease, renewed if it has expired, and fit to be published to */
+    async function existingLease(id: number): Promise<VideoLease> {
+        const found = await server.GET('/api/video/lease/{:lease}', {
+            params: { path: { ':lease': id } }
+        });
+        if (found.error) throw new Error(found.error.message);
+        let item = found.data;
+
+        if (item.proxy !== null) throw new Error('This lease pulls from an external source, so it takes no video');
+        // the server leaves the write login out for those who may only watch
+        if (item.read_user && !item.stream_user) throw new Error('You cannot send video to this lease');
+
+        if (item.expiration && +new Date(item.expiration) <= Date.now()) {
+            const renewed = await server.PATCH('/api/video/lease/{:lease}', {
+                params: { path: { ':lease': id } },
+                body: { duration: RENEW_SECONDS }
+            });
+            if (renewed.error) throw new Error(renewed.error.message);
+            item = renewed.data;
+        }
+
+        return item;
+    }
+
+    async function newLease(opts: RelayOptions): Promise<VideoLease> {
+        const created = await server.POST('/api/video/lease', {
+            body: {
+                name: opts.name.trim() || 'Drone',
+                ephemeral: false,
+                duration: opts.duration,
+                permanent: false,
+                recording: false,
+                publish: !!opts.channel && opts.publish,
+                share: !!opts.channel,
+                channel: opts.channel || null,
+                secure: true,
+                source_type: 'uas-rotor',
+            }
+        });
+        if (created.error) throw new Error(created.error.message);
+        return created.data;
     }
 
     async function lastSource(): Promise<string> {
@@ -183,31 +268,24 @@ export const useVideoRelayStore = defineStore('video-relay', () => {
 
         starting.value = true;
         error.value = undefined;
+        /** A lease made here, which has to go again if the relay does not start */
         let createdId: number | undefined;
         try {
             await listen();
             await Preferences.set({ key: SOURCE_KEY, value: source });
-            if (opts.channel) await Preferences.set({ key: CHANNEL_KEY, value: opts.channel });
 
-            const created = await server.POST('/api/video/lease', {
-                body: {
-                    name: opts.name.trim() || 'Drone',
-                    ephemeral: false,
-                    duration: opts.duration,
-                    permanent: false,
-                    recording: false,
-                    publish: !!opts.channel && opts.publish,
-                    share: !!opts.channel,
-                    channel: opts.channel || null,
-                    secure: true,
-                    source_type: 'uas-rotor',
-                }
-            });
-            if (created.error) throw new Error(created.error.message);
-            createdId = created.data.id;
+            const existing = opts.leaseId !== undefined;
+            let target: VideoLease;
+            if (opts.leaseId !== undefined) {
+                target = await existingLease(opts.leaseId);
+            } else {
+                if (opts.channel) await Preferences.set({ key: CHANNEL_KEY, value: opts.channel });
+                target = await newLease(opts);
+                createdId = target.id;
+            }
 
             const metadata = await server.GET('/api/video/lease/{:lease}/metadata', {
-                params: { path: { ':lease': created.data.id } }
+                params: { path: { ':lease': target.id } }
             });
             if (metadata.error) throw new Error(metadata.error.message);
             const { protocols } = metadata.data;
@@ -215,23 +293,25 @@ export const useVideoRelayStore = defineStore('video-relay', () => {
 
             const destination = populateProtocolUrl(protocols.srt.url, {
                 mode: 'publish',
-                username: created.data.stream_user,
-                password: created.data.stream_pass,
+                username: target.stream_user,
+                password: target.stream_pass,
             });
             const link = opts.showOnPosition
-                ? shareUrl(protocols, { username: created.data.read_user, password: created.data.read_pass })
+                ? shareUrl(protocols, { username: target.read_user, password: target.read_pass })
                 : undefined;
 
             const token = await getRuntimeToken();
-            const marker = opts.droneMarker && opts.channel && token
-                ? { url: stdurl(`/api/video/lease/${created.data.id}/drone`).toString(), token }
+            // the drone is shown to the channel of the lease
+            const marker = opts.droneMarker && target.channel && token
+                ? { url: stdurl(`/api/video/lease/${target.id}/drone`).toString(), token }
                 : undefined;
 
             const next: RelaySession = {
-                leaseId: created.data.id,
-                name: created.data.name,
+                leaseId: target.id,
+                name: target.name,
                 source,
-                keep: opts.keep,
+                // a lease which was there before is never removed
+                keep: existing || opts.keep,
                 droneMarker: !!marker,
                 shareUrl: link,
                 started: Date.now(),
@@ -242,7 +322,7 @@ export const useVideoRelayStore = defineStore('video-relay', () => {
             status.value = { running: true };
             await VideoRelay.start({ source, destination, ...(marker && { marker }) });
 
-            lease.value = created.data;
+            lease.value = target;
             session.value = next;
             startWatch();
             if (link) await useMapStore().worker.profile.setVideo({ url: link });
@@ -349,6 +429,7 @@ export const useVideoRelayStore = defineStore('video-relay', () => {
         detect,
         lastSource,
         lastChannel,
+        publishableLeases,
         updateToken,
         start,
         stop,

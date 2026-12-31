@@ -10,7 +10,9 @@
                 <template v-else-if='!relay.session'>
                     <TablerAlert
                         v-if='relay.error'
+                        title='The relay is not running'
                         :err='new Error(relay.error)'
+                        :advanced='false'
                     />
 
                     <div class='subheader'>
@@ -37,51 +39,139 @@
                     <div class='subheader pt-2'>
                         2. Video lease to send to
                     </div>
-                    <TablerInput
-                        v-model='form.name'
-                        label='Name'
-                    />
-                    <TablerEnum
-                        v-model='form.duration'
-                        label='Duration'
-                        :options='Object.keys(DURATIONS)'
-                    />
-                    <div>
-                        <label class='form-label'>Share with channel</label>
+                    <TablerPillGroup
+                        v-model='choice'
+                        :options='[{ value: "new", label: "New lease" }, { value: "existing", label: "Existing lease" }]'
+                    >
+                        <template #option='{ option }'>
+                            <span>{{ option.label }}</span>
+                        </template>
+                    </TablerPillGroup>
+
+                    <template v-if='choice === "existing"'>
+                        <TablerInput
+                            v-model='leaseFilter'
+                            icon='search'
+                            placeholder='Lease Search'
+                        />
+                        <TablerLoading v-if='loadingLeases' />
+                        <TablerAlert
+                            v-else-if='leaseError'
+                            :err='leaseError'
+                        />
+                        <TablerNone
+                            v-else-if='!leases.length'
+                            label='No lease you can send to'
+                            :create='false'
+                        />
                         <div
-                            v-if='ready'
-                            style='max-height: 30vh; overflow-y: auto;'
+                            v-else
+                            class='d-flex flex-column gap-2'
+                            style='max-height: 40vh; overflow-y: auto;'
                         >
-                            <GroupSelect
-                                v-model='form.channels'
-                                :limit='1'
-                                direction='IN'
-                            />
+                            <StandardItem
+                                v-for='item in leases'
+                                :key='item.id'
+                                class='d-flex align-items-center gap-3 p-2 cursor-pointer'
+                                :class='{ "border border-blue": item.id === selected?.id }'
+                                style='flex: none; height: auto;'
+                                :aria-pressed='item.id === selected?.id'
+                                @click='selected = item'
+                            >
+                                <div
+                                    class='d-flex align-items-center justify-content-center rounded-circle bg-black bg-opacity-25'
+                                    style='width: 3rem; height: 3rem; min-width: 3rem;'
+                                >
+                                    <IconDrone
+                                        :size='24'
+                                        stroke='1'
+                                    />
+                                </div>
+                                <div class='d-flex flex-column text-truncate'>
+                                    <div class='fw-bold text-truncate'>
+                                        {{ item.name }}
+                                    </div>
+                                    <div
+                                        class='small'
+                                        :class='item.active ? "text-yellow" : "text-secondary"'
+                                    >
+                                        {{ describe(item) }}
+                                    </div>
+                                </div>
+                                <IconCircleCheck
+                                    v-if='item.id === selected?.id'
+                                    :size='24'
+                                    stroke='1.5'
+                                    class='ms-auto text-blue flex-shrink-0'
+                                />
+                            </StandardItem>
                         </div>
-                    </div>
-                    <TablerToggle
-                        v-model='form.droneMarker'
-                        label='Add drone to map'
-                        :disabled='!form.channels.length'
-                    />
-                    <div class='text-secondary small mt-n2'>
-                        <template v-if='form.channels.length'>
-                            Shows the drone to {{ form.channels[0] }}, from the stream's telemetry. Turn this off if the
-                            controller already sends its own markers to TAK.
-                        </template>
-                        <template v-else>
-                            Choose a channel to put the drone on the map.
-                        </template>
-                    </div>
-                    <TablerToggle
-                        v-model='form.publish'
-                        label='Show in Streams'
-                        :disabled='!form.channels.length'
-                    />
-                    <TablerToggle
-                        v-model='form.keep'
-                        label='Keep lease after stopping'
-                    />
+                        <div class='text-secondary small'>
+                            Lists leases you own, and shared leases of channels you can send to.
+                        </div>
+                        <TablerToggle
+                            v-model='form.droneMarker'
+                            label='Add drone to map'
+                            :disabled='!selected?.channel'
+                        />
+                        <div class='text-secondary small mt-n2'>
+                            <template v-if='selected?.channel'>
+                                Shows the drone to {{ selected.channel }}, the lease's channel, from the stream's telemetry.
+                                Turn this off if the controller already sends its own markers to TAK.
+                            </template>
+                            <template v-else>
+                                {{ selected ? 'This lease has no channel to show the drone to.' : 'Choose a lease first.' }}
+                            </template>
+                        </div>
+                    </template>
+
+                    <template v-else>
+                        <TablerInput
+                            v-model='form.name'
+                            label='Name'
+                        />
+                        <TablerEnum
+                            v-model='form.duration'
+                            label='Duration'
+                            :options='Object.keys(DURATIONS)'
+                        />
+                        <div>
+                            <label class='form-label'>Share with channel</label>
+                            <div
+                                v-if='ready'
+                                style='max-height: 30vh; overflow-y: auto;'
+                            >
+                                <GroupSelect
+                                    v-model='form.channels'
+                                    :limit='1'
+                                    direction='IN'
+                                />
+                            </div>
+                        </div>
+                        <TablerToggle
+                            v-model='form.droneMarker'
+                            label='Add drone to map'
+                            :disabled='!form.channels.length'
+                        />
+                        <div class='text-secondary small mt-n2'>
+                            <template v-if='form.channels.length'>
+                                Shows the drone to {{ form.channels[0] }}, from the stream's telemetry. Turn this off if the
+                                controller already sends its own markers to TAK.
+                            </template>
+                            <template v-else>
+                                Choose a channel to put the drone on the map.
+                            </template>
+                        </div>
+                        <TablerToggle
+                            v-model='form.publish'
+                            label='Show in Streams'
+                            :disabled='!form.channels.length'
+                        />
+                        <TablerToggle
+                            v-model='form.keep'
+                            label='Keep lease after stopping'
+                        />
+                    </template>
                     <TablerToggle
                         v-model='form.showOnPosition'
                         label='Show on my position'
@@ -93,7 +183,7 @@
                     <button
                         type='button'
                         class='btn btn-primary w-100'
-                        :disabled='relay.starting || !form.source.trim()'
+                        :disabled='relay.starting || !form.source.trim() || (choice === "existing" && !selected)'
                         @click='start'
                     >
                         <IconBroadcast
@@ -246,7 +336,8 @@
 </template>
 
 <script setup lang='ts'>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
 import GroupSelect from '../../components/util/GroupSelect.vue';
@@ -254,6 +345,8 @@ import GroupManager from '../../base/group.ts';
 import QrScanner from '../../components/util/QrScanner.vue';
 import VideoLeaseModal from './VideoLeaseModal.vue';
 import { useVideoRelayStore } from '../../stores/video-relay.ts';
+import type { RelayLease } from '../../stores/video-relay.ts';
+import { useFormatTime } from '../../utils/time-settings.ts';
 import { useFloatStore } from '../../stores/float.ts';
 import { useMapStore } from '../../stores/map.ts';
 import { isIOSPlatform } from '../../utils/capacitor.ts';
@@ -261,7 +354,9 @@ import {
     TablerAlert,
     TablerEnum,
     TablerInput,
+    TablerLoading,
     TablerNone,
+    TablerPillGroup,
     TablerToggle,
 } from '@tak-ps/vue-tabler';
 import {
@@ -283,6 +378,49 @@ const DURATIONS: Record<string, number> = {
 
 const relay = useVideoRelayStore();
 const floatStore = useFloatStore();
+const formatTime = useFormatTime();
+const route = useRoute();
+
+// "Relay a drone into this lease" on a lease opens this page with it
+const wanted = Number(route.query.lease) || undefined;
+const choice = ref<'new' | 'existing'>(wanted ? 'existing' : 'new');
+const leases = ref<RelayLease[]>([]);
+const selected = ref<RelayLease | undefined>();
+const leaseFilter = ref('');
+const loadingLeases = ref(false);
+const leaseError = ref<Error | undefined>();
+
+/** Answers may come back out of order, only the last one asked for counts */
+let asked = 0;
+
+async function listLeases(): Promise<void> {
+    const request = ++asked;
+    loadingLeases.value = true;
+    leaseError.value = undefined;
+    try {
+        const found = await relay.publishableLeases(leaseFilter.value);
+        if (request !== asked) return;
+        leases.value = found;
+        selected.value = found.find((item) => item.id === (selected.value?.id ?? wanted));
+    } catch (err) {
+        if (request !== asked) return;
+        leaseError.value = err instanceof Error ? err : new Error(String(err));
+    }
+    loadingLeases.value = false;
+}
+
+// also after a relay ended, which may have renewed a lease, or lost one to somebody else
+watch([choice, leaseFilter, () => !relay.session], () => {
+    if (choice.value === 'existing' && relay.supported && !relay.session) void listLeases();
+});
+
+function describe(item: RelayLease): string {
+    if (item.active) return 'Live now: starting takes it over';
+    const end = item.expiration;
+    if (end && +new Date(end) <= now.value) return 'Expired: renewed when you start';
+    const shared = item.share && item.channel ? `Shared with ${item.channel}` : 'Only yours';
+    return end ? `${shared} · ends ${formatTime(end, 'relative')}` : `${shared} · permanent`;
+}
 
 const scanning = ref(false);
 const showLease = ref(false);
@@ -321,6 +459,7 @@ onMounted(async () => {
         console.warn('Failed to list channels', err);
     }
     ready.value = true;
+    if (choice.value === 'existing' && relay.supported) await listLeases();
 });
 
 onBeforeUnmount(() => {
@@ -336,6 +475,7 @@ async function start(): Promise<void> {
     try {
         await relay.start({
             source: form.value.source,
+            leaseId: choice.value === 'existing' ? selected.value?.id : undefined,
             name: form.value.name,
             duration: DURATIONS[form.value.duration],
             channel: form.value.channels[0],

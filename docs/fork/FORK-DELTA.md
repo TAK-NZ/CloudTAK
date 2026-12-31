@@ -2723,6 +2723,13 @@ Users pick a built-in TAK role or a role from an ATAK role file. `api/config/rol
 The Android and iOS apps pull a drone controller's RTSP stream (MPEG-TS, so that KLV stays as it is) on the local network and
 sends it to a video lease as encrypted SRT, using the lease routes.
 
+- **Existing leases:** hosted ones the user owns, or shared with a channel they can send to. An expired one is
+  renewed for 12 hours on start, and it is never removed on stop. `VideoLeaseModal.vue` has the button
+  "Relay a drone into this lease" behind a `canRelay` prop, which `MenuVideos.vue` sets.
+- **Two phones on one lease:** the media server gives the path to whoever published last, so two relays would take it
+  from each other for ever. The one which was there first gives way (`yielding` in `go/relay.go`): it stops sending,
+  and the app says so and ends the relay without removing the lease.
+
 - **Drone marker** (`POST /api/video/lease/:lease/drone`, the one new route). The relay reads MISB 0601 from the
   stream (`go/misb.go`) and posts position fields about once a second, natively, so that it works with the screen off.
   The server builds an `a-f-A-M-H-Q` marker with the lease's read link and a field of view, addresses it to the

@@ -289,6 +289,8 @@
         v-if='lease'
         :lease='lease'
         :is-system-admin='isSystemAdmin'
+        :can-relay='videoRelayStore.supported && !videoRelayStore.active'
+        @relay='router.push(`/menu/videos/relay?lease=${$event}`)'
         @close='lease = false'
         @refresh='fetchLeases'
     />

@@ -3,7 +3,8 @@ import type { PluginListenerHandle } from '@capacitor/core';
 
 export type RelayLink = 'waiting' | 'connecting' | 'connected' | 'reconnecting';
 
-export type RelayError = '' | 'unreachable' | 'refused' | 'format' | 'lost';
+/** `replaced`: somebody else is publishing to the lease, and the relay has stopped sending */
+export type RelayError = '' | 'unreachable' | 'refused' | 'format' | 'lost' | 'replaced';
 
 /** What the relay reports once a second. */
 export interface RelayStatus {

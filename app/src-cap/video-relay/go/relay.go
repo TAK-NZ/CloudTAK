@@ -41,7 +41,41 @@ const (
 	errRefused     = "refused"     // it answered and turned the relay away
 	errFormat      = "format"      // the source does not send MPEG-TS over RTSP
 	errLost        = "lost"        // the connection worked and then ended
+	errReplaced    = "replaced"    // somebody else is publishing to the lease
 )
+
+// A media server gives a path to whoever published last. Two publishers which both reconnect would
+// take it from each other for ever, so the one which was there first gives way: it has been sending
+// for longer than youngFor, and is closed again within quickClose of connecting, twice.
+var (
+	youngFor   = 30 * time.Second
+	quickClose = 10 * time.Second
+	closeSpan  = 30 * time.Second // closes further apart than this are unrelated
+)
+
+// yielding tells whether the server's closing of connections means somebody else has the lease.
+type yielding struct {
+	first time.Time // when the relay first reached the server
+	last  time.Time // when the server last closed a connection
+	quick int
+}
+
+func (y *yielding) connected(now time.Time) {
+	if y.first.IsZero() {
+		y.first = now
+	}
+}
+
+func (y *yielding) closed(now time.Time, held time.Duration) bool {
+	if now.Sub(y.last) > closeSpan {
+		y.quick = 0
+	}
+	y.last = now
+	if held < quickClose {
+		y.quick++
+	}
+	return y.quick >= 2 && now.Sub(y.first) > youngFor
+}
 
 var errNotMPEGTS = errors.New("the source does not send MPEG-TS over RTSP")
 
@@ -75,6 +109,7 @@ type relay struct {
 	lastIn  int64
 	lastKLV int
 	token   string // for the drone marker
+	yielded bool   // the lease is somebody else's now, nothing more is sent
 }
 
 var (
@@ -306,6 +341,7 @@ func (r *relay) sendLoop(ctx context.Context, address string, config srt.Config,
 	defer r.wg.Done()
 
 	var pending []byte
+	var y yielding
 	for ctx.Err() == nil {
 		if pending == nil {
 			select {
@@ -336,11 +372,22 @@ func (r *relay) sendLoop(ctx context.Context, address string, config srt.Config,
 			continue
 		}
 		r.update(func(s *status) { s.Server, s.ServerError = stateConnected, "" })
+		connectedAt := time.Now()
+		y.connected(connectedAt)
 
 		err = r.send(ctx, conn, pending, queue)
 		pending = nil
 		_ = conn.Close()
 		if ctx.Err() != nil {
+			return
+		}
+		// EOF is the server closing the connection, a lost network times out instead
+		if strings.Contains(err.Error(), "EOF") && y.closed(time.Now(), time.Since(connectedAt)) {
+			r.mu.Lock()
+			r.yielded = true
+			r.status.Server, r.status.ServerError = stateWaiting, errReplaced
+			r.status.Detail = "server: the lease was taken over"
+			r.mu.Unlock()
 			return
 		}
 		r.update(func(s *status) {
