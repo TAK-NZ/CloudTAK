@@ -126,6 +126,10 @@ as a reason to start over, not as an error: it discards the code and redirects t
 `challenge` (and `app`). The IdP session the person has just made answers at once, so there is no second sign-in.
 Upstream returns "The login took too long" instead. A state with another signature or kind, or an `error` from
 the IdP, still fails as before.
+**The Authentik launch URL is the web root.** `/login/oidc` needs a `challenge`, which only the client that begins
+the login can make, so nothing outside CloudTAK can link to it. The setup Lambda's `LAUNCH_URL` (Authentik's "Log
+back into CloudTAK" link and application tile) is therefore `{API_URL}/`, and the login page starts SSO from there.
+
 **Old app builds.** `GET /login/oidc` also takes `app_challenge` (and ignores `redirect`): builds before v14.20.0
 send it, and a build only changes when it is republished. The scheme is `nz.tak.app` (`APP_SCHEME` in `sso.ts`,
 `custom_url_scheme`, `CFBundleURLSchemes`), not upstream's `io.cloudtak.app`. The app sends it as `scheme`, which
