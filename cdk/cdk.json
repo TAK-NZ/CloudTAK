@@ -29,7 +29,7 @@
         "monitoringInterval": 0,
         "backupRetentionDays": 7,
         "deleteProtection": false,
-        "enableCloudWatchLogs": false
+        "enableCloudWatchLogs": true
       },
       "ecs": {
         "taskCpu": 1024,
@@ -58,6 +58,9 @@
         "mobileAppSchemes": ["nz.tak.app", "io.cloudtak.app"],
         "webPlugins": "https://github.com/TAK-NZ/cloudtak-plugin-rubbersheet.git,https://github.com/TAK-NZ/cloudtak-plugin-weather.git,https://github.com/TAK-NZ/cloudtak-plugin-sar.git,https://github.com/TAK-NZ/cloudtak-plugin-wasp.git,https://github.com/TAK-NZ/cloudtak-plugin-floodhub.git,https://github.com/TAK-NZ/cloudtak-plugin-avalanche.git,https://github.com/TAK-NZ/cloudtak-plugin-capnz.git,https://github.com/TAK-NZ/cloudtak-plugin-excheck.git",
         "pmtilesProvisionedConcurrency": 2,
+        "pmtilesMemorySize": 512,
+        "pmtilesTimeoutSeconds": 30,
+        "pmtilesReservedConcurrency": 300,
         "enableInboundMail": false,
         "breakGlass": {
           "sealed": false,
@@ -95,7 +98,7 @@
         "monitoringInterval": 60,
         "backupRetentionDays": 30,
         "deleteProtection": true,
-        "enableCloudWatchLogs": false
+        "enableCloudWatchLogs": true
       },
       "ecs": {
         "taskCpu": 4096,
@@ -124,6 +127,9 @@
         "mobileAppSchemes": ["nz.tak.app", "io.cloudtak.app"],
         "webPlugins": "https://github.com/TAK-NZ/cloudtak-plugin-rubbersheet.git,https://github.com/TAK-NZ/cloudtak-plugin-weather.git,https://github.com/TAK-NZ/cloudtak-plugin-sar.git,https://github.com/TAK-NZ/cloudtak-plugin-wasp.git,https://github.com/TAK-NZ/cloudtak-plugin-floodhub.git,https://github.com/TAK-NZ/cloudtak-plugin-avalanche.git,https://github.com/TAK-NZ/cloudtak-plugin-capnz.git,https://github.com/TAK-NZ/cloudtak-plugin-excheck.git",
         "pmtilesProvisionedConcurrency": 10,
+        "pmtilesMemorySize": 512,
+        "pmtilesTimeoutSeconds": 30,
+        "pmtilesReservedConcurrency": 300,
         "enableInboundMail": true,
         "breakGlass": {
           "sealed": true,

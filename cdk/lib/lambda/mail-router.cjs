@@ -10,8 +10,10 @@ const lambda = new LambdaClient({});
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // Senders are an address or an @domain, matched against the From header
-function allowed(senders, mail) {
+function allowed(senders, mail, receipt) {
     if (!senders.length) return true;
+    // An allow-list is matched on the From header, which a sender chooses. DMARC says when it was not theirs to choose
+    if (receipt.dmarcVerdict && receipt.dmarcVerdict.status === 'FAIL') return false;
 
     const from = (mail.commonHeaders && mail.commonHeaders.from) || [];
 
@@ -41,7 +43,7 @@ async function deliver(uuid, mail, receipt) {
         return;
     }
 
-    if (!allowed(layer.senders || [], mail)) {
+    if (!allowed(layer.senders || [], mail, receipt)) {
         console.log(`ok - sender of ${mail.messageId} not allowed for ${uuid}`);
         return;
     }

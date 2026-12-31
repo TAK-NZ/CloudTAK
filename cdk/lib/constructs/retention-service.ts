@@ -35,7 +35,6 @@ export interface RetentionServiceProps {
   retentionImageAsset?: ecrAssets.DockerImageAsset;
   assetBucketName: string;
   serviceUrl: string;
-  connectionStringSecret: secretsmanager.ISecret;
   signingSecret: secretsmanager.ISecret;
   kmsKey: kms.IKey;
 }
@@ -57,7 +56,6 @@ export class RetentionService extends Construct {
       retentionImageAsset,
       assetBucketName,
       serviceUrl,
-      connectionStringSecret,
       signingSecret,
       kmsKey,
     } = props;
@@ -71,7 +69,7 @@ export class RetentionService extends Construct {
         : cdk.RemovalPolicy.RETAIN,
     });
 
-    // Task role — S3 delete + Secrets Manager read
+    // Task role: deletes expired objects. Its secret is injected by ECS, and it reaches CloudTAK through the API
     const taskRole = new iam.Role(this, 'RetentionTaskRole', {
       assumedBy: new iam.ServicePrincipal('ecs-tasks.amazonaws.com'),
       inlinePolicies: {
@@ -83,22 +81,6 @@ export class RetentionService extends Construct {
               resources: [
                 `arn:${cdk.Stack.of(this).partition}:s3:::${assetBucketName}/*`,
               ],
-            }),
-            new iam.PolicyStatement({
-              effect: iam.Effect.ALLOW,
-              actions: [
-                'secretsmanager:Describe*',
-                'secretsmanager:Get*',
-                'secretsmanager:List*',
-              ],
-              resources: [
-                `arn:${cdk.Stack.of(this).partition}:secretsmanager:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:secret:TAK-${envConfig.stackName}-*`,
-              ],
-            }),
-            new iam.PolicyStatement({
-              effect: iam.Effect.ALLOW,
-              actions: ['kms:Decrypt', 'kms:GenerateDataKey'],
-              resources: [kmsKey.keyArn],
             }),
           ],
         }),
@@ -115,9 +97,8 @@ export class RetentionService extends Construct {
       ],
     });
 
-    connectionStringSecret.grantRead(executionRole);
     signingSecret.grantRead(executionRole);
-    // The secrets above are encrypted with the stack's KMS key, whose key policy only delegates to
+    // The secret above is encrypted with the stack's KMS key, whose key policy only delegates to
     // IAM. Without this ECS cannot inject them, so the task never starts and never logs anything
     executionRole.addToPrincipalPolicy(
       new iam.PolicyStatement({
@@ -184,7 +165,6 @@ export class RetentionService extends Construct {
           : `https://${serviceUrl}`,
       },
       secrets: {
-        POSTGRES: ecs.Secret.fromSecretsManager(connectionStringSecret),
         SigningSecret: ecs.Secret.fromSecretsManager(signingSecret),
       },
       logging: ecs.LogDrivers.awsLogs({

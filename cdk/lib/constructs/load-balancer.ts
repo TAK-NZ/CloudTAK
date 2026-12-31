@@ -34,6 +34,7 @@ export class LoadBalancer extends Construct {
     
     // Enable access logging to S3 bucket (matches CloudFormation)
     this.alb.setAttribute('idle_timeout.timeout_seconds', '4000');
+    this.alb.setAttribute('routing.http.drop_invalid_header_fields.enabled', 'true');
     this.alb.setAttribute('access_logs.s3.enabled', 'true');
     this.alb.setAttribute('access_logs.s3.bucket', logsBucket.bucketName);
     this.alb.setAttribute('access_logs.s3.prefix', `TAK-${envConfig.stackName}-CloudTAK`);
@@ -70,7 +71,7 @@ export class LoadBalancer extends Construct {
         path: '/api',
         healthyHttpCodes: '200,202,302,304',
         interval: cdk.Duration.seconds(30),
-        timeout: cdk.Duration.seconds(5),
+        timeout: cdk.Duration.seconds(10),
         healthyThresholdCount: 2,
         unhealthyThresholdCount: 5
       }

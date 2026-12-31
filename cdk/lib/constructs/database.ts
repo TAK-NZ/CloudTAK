@@ -158,7 +158,10 @@ export class Database extends Construct {
       description: `${id} cluster parameter group`,
       parameters: {
         'shared_preload_libraries': 'pg_stat_statements',
-        'log_statement': 'all',
+        // Schema changes only: these logs are exported to CloudWatch, where queries would carry users' data
+        'log_statement': 'ddl',
+        // Nor the values bound to a slow statement
+        'log_parameter_max_length': '0',
         'log_min_duration_statement': '1000',
         // PG18 changed log_connections from a boolean to a list of connection
         // stages ('1' is no longer an allowed value); 'all' is the PG18 superset

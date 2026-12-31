@@ -157,13 +157,13 @@ export class CloudTakApi extends Construct {
             new cdk.aws_iam.PolicyStatement({
               effect: cdk.aws_iam.Effect.ALLOW,
               actions: ['sqs:PurgeQueue', 'sqs:SendMessage', 'sqs:SendMessageBatch', 'sqs:ChangeMessageVisibility', 'sqs:GetQueueUrl', 'sqs:GetQueueAttributes', 'sqs:DeleteMessage'],
-              resources: [`arn:${cdk.Stack.of(this).partition}:sqs:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:tak-cloudtak-${environment}-layer-*`]
+              resources: [`arn:${cdk.Stack.of(this).partition}:sqs:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:TAK-${envConfig.stackName}-CloudTAK-layer-*`]
             }),
             // Secrets Manager access
             new cdk.aws_iam.PolicyStatement({
               effect: cdk.aws_iam.Effect.ALLOW,
               actions: ['secretsmanager:Describe*', 'secretsmanager:Get*', 'secretsmanager:List*'],
-              resources: [`arn:${cdk.Stack.of(this).partition}:secretsmanager:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:secret:TAK-${envConfig.stackName}-*`]
+              resources: [`arn:${cdk.Stack.of(this).partition}:secretsmanager:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:secret:TAK-${envConfig.stackName}-CloudTAK/*`]
             }),
 
             // Lambda permissions for layer management
@@ -205,15 +205,31 @@ export class CloudTakApi extends Construct {
                 `arn:${cdk.Stack.of(this).partition}:ecs:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:task-definition/TAK-${envConfig.stackName}-media`
               ]
             }),
+            // Each role can be handed only to the service that runs as it
             new cdk.aws_iam.PolicyStatement({
               effect: cdk.aws_iam.Effect.ALLOW,
               actions: ['iam:PassRole'],
               resources: [
                 `arn:${cdk.Stack.of(this).partition}:iam::${cdk.Stack.of(this).account}:role/TAK-${envConfig.stackName}-media-*`,
-                `arn:${cdk.Stack.of(this).partition}:iam::${cdk.Stack.of(this).account}:role/service-role/TAK-${envConfig.stackName}-media-*`,
+                `arn:${cdk.Stack.of(this).partition}:iam::${cdk.Stack.of(this).account}:role/service-role/TAK-${envConfig.stackName}-media-*`
+              ],
+              conditions: { StringEquals: { 'iam:PassedToService': 'ecs-tasks.amazonaws.com' } }
+            }),
+            new cdk.aws_iam.PolicyStatement({
+              effect: cdk.aws_iam.Effect.ALLOW,
+              actions: ['iam:PassRole'],
+              resources: [
                 `arn:${cdk.Stack.of(this).partition}:iam::${cdk.Stack.of(this).account}:role/TAK-${envConfig.stackName}-CloudTAK-etl`,
                 `arn:${cdk.Stack.of(this).partition}:iam::${cdk.Stack.of(this).account}:role/service-role/TAK-${envConfig.stackName}-CloudTAK-etl`
-              ]
+              ],
+              conditions: { StringEquals: { 'iam:PassedToService': 'lambda.amazonaws.com' } }
+            }),
+            // A layer with a webhook has its stack give API Gateway this role to invoke the layer with
+            new cdk.aws_iam.PolicyStatement({
+              effect: cdk.aws_iam.Effect.ALLOW,
+              actions: ['iam:PassRole'],
+              resources: [`arn:${cdk.Stack.of(this).partition}:iam::${cdk.Stack.of(this).account}:role/${cdk.Stack.of(this).stackName}-webhooks-apigw`],
+              conditions: { StringEquals: { 'iam:PassedToService': 'apigateway.amazonaws.com' } }
             }),
             // EC2 permissions for VPC operations
             new cdk.aws_iam.PolicyStatement({
@@ -285,7 +301,7 @@ export class CloudTakApi extends Construct {
             // API Gateway permissions for webhook functionality
             new cdk.aws_iam.PolicyStatement({
               effect: cdk.aws_iam.Effect.ALLOW,
-              actions: ['apigateway:POST', 'apigateway:DELETE', 'apigateway:GET', 'apigateway:PUT'],
+              actions: ['apigateway:POST', 'apigateway:DELETE', 'apigateway:GET', 'apigateway:PUT', 'apigateway:PATCH'],
               resources: [`arn:${cdk.Stack.of(this).partition}:apigateway:${cdk.Stack.of(this).region}::/apis/*/routes*`, `arn:${cdk.Stack.of(this).partition}:apigateway:${cdk.Stack.of(this).region}::/apis/*/integrations*`]
             }),
             // Inbound email: the API registers each layer's email address with the
@@ -305,9 +321,21 @@ export class CloudTakApi extends Construct {
               resources: [`arn:${cdk.Stack.of(this).partition}:ssm:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:parameter${mailLayerPrefix(cdk.Stack.of(this).stackName)}*`]
             }),
             // Lambda event source mapping permissions
+            // Mappings have no ARN to name, so they are limited by the function they feed. Permissions on layer
+            // functions come from the lambda:* statement above
             new cdk.aws_iam.PolicyStatement({
               effect: cdk.aws_iam.Effect.ALLOW,
-              actions: ['lambda:CreateEventSourceMapping', 'lambda:UpdateEventSourceMapping', 'lambda:GetEventSourceMapping', 'lambda:DeleteEventSourceMapping', 'lambda:AddPermission', 'lambda:RemovePermission'],
+              actions: ['lambda:CreateEventSourceMapping', 'lambda:UpdateEventSourceMapping', 'lambda:DeleteEventSourceMapping'],
+              resources: ['*'],
+              conditions: {
+                ArnLike: {
+                  'lambda:FunctionArn': `arn:${cdk.Stack.of(this).partition}:lambda:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:function:TAK-${envConfig.stackName}-CloudTAK-layer-*`
+                }
+              }
+            }),
+            new cdk.aws_iam.PolicyStatement({
+              effect: cdk.aws_iam.Effect.ALLOW,
+              actions: ['lambda:GetEventSourceMapping'],
               resources: ['*']
             }),
             // SQS queue management permissions
@@ -631,7 +659,9 @@ export class CloudTakApi extends Construct {
       // half capacity. That is not an outage with desiredCount 2, but it made
       // dev-test a weaker rehearsal for prod than it should be.
       minHealthyPercent: 100,
-      maxHealthyPercent: 200
+      maxHealthyPercent: 200,
+      // A deployment whose tasks do not come up healthy returns to the last one which did
+      circuitBreaker: { rollback: true }
     });
 
     // Attach service to ALB target group for load balancing
@@ -658,6 +688,9 @@ export class CloudTakApi extends Construct {
         scaleInCooldown: cdk.Duration.seconds(300),
         scaleOutCooldown: cdk.Duration.seconds(60)
       });
+
+      // Autoscaling owns the count: stating one would reset a scaled service on every deployment
+      (this.service.node.defaultChild as ecs.CfnService).addPropertyDeletionOverride('DesiredCount');
     }
 
     // Export API URL for Lambda layer imports

@@ -684,7 +684,7 @@ upstream on each sync**. Differences from upstream are all naming: the router ma
 invoke `TAK-<Env>-CloudTAK-layer-*` (not `tak-cloudtak-<env>-layer-*`), the layer
 prefix is `/TAK-<Env>-CloudTAK/mail/layer/`, and the ETL grant is attached to
 `TAK-<Env>-CloudTAK-etl` from the stack. It creates DNS records
-`MX mail.<hostname>.<zone>` and `TXT _dmarc.mail.<hostname>.<zone>`. See
+`MX mail.<hostname>.<zone>`, `TXT mail.<hostname>.<zone>` (SPF) and `TXT _dmarc.mail.<hostname>.<zone>`. See
 [`../EMAIL.md`](../EMAIL.md) for the flow and security notes (the ingress point is
 a public, OPEN SMTP endpoint).
 The Mail Manager archive has no fixed name and uses `RETAIN_ON_UPDATE_OR_DELETE`

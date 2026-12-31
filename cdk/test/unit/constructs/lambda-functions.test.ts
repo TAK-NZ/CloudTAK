@@ -5,6 +5,14 @@ import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import { LambdaFunctions } from '../../../lib/constructs/lambda-functions';
 import { CDKTestHelper } from '../../__helpers__/cdk-test-utils';
 import { MOCK_CONFIGS } from '../../__fixtures__/mock-configs';
+import * as ec2 from 'aws-cdk-lib/aws-ec2';
+import * as kms from 'aws-cdk-lib/aws-kms';
+import { PMTilesEfs } from '../../../lib/constructs/pmtiles-efs';
+
+function tileNetwork(stack: Stack, kmsKey: kms.IKey) {
+  const vpc = new ec2.Vpc(stack, 'TileVpc');
+  return { vpc, tileCache: new PMTilesEfs(stack, 'TileCache', { envConfig: MOCK_CONFIGS.DEV_TEST, vpc, kmsKey }) };
+}
 
 // The "creates an image-package Lambda" restatement was removed — the
 // full-stack synth exercises the PMTiles Lambda. What remains is the PMTiles
@@ -33,6 +41,7 @@ describe('LambdaFunctions Construct', () => {
       serviceUrl: 'https://test.example.com',
       assetBucketName: 'test-bucket',
       signingSecret,
+      ...tileNetwork(stack, kmsKey),
     });
 
     const template = Template.fromStack(stack);
@@ -68,6 +77,7 @@ describe('LambdaFunctions Construct', () => {
         serviceUrl: 'https://test.example.com',
         assetBucketName: 'test-bucket',
         signingSecret,
+        ...tileNetwork(stack, kmsKey),
       });
       return Template.fromStack(stack);
     }

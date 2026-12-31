@@ -143,6 +143,12 @@ export class Mail extends Construct {
             operator: 'ENDS_WITH',
             values: [`@${this.mailDomain}`]
           }
+        }, {
+          tlsExpression: {
+            evaluate: { attribute: 'TLS_PROTOCOL' },
+            operator: 'MINIMUM_TLS_VERSION',
+            value: 'TLS1_2'
+          }
         }]
       }]
     });
@@ -271,6 +277,17 @@ export class Mail extends Construct {
           archive: { targetArchive: this.archive.attrArchiveId }
         }]
       }, {
+        // Mail which passes neither SPF nor DKIM is archived by the rule above and goes no further
+        name: 'DropUnauthenticated',
+        conditions: ['SPF', 'DKIM'].map((attribute) => ({
+          verdictExpression: {
+            evaluate: { attribute },
+            operator: 'NOT_EQUALS',
+            values: ['PASS']
+          }
+        })),
+        actions: [{ drop: {} }]
+      }, {
         name: 'DeliverLayers',
         conditions: [],
         actions: [{
@@ -295,7 +312,7 @@ export class Mail extends Construct {
       this.ingressPoint = new ses.CfnMailManagerIngressPoint(this, 'IngressPoint', {
         ingressPointName: resourceName,
         type: 'OPEN',
-        tlsPolicy: 'OPTIONAL',
+        tlsPolicy: 'REQUIRED',
         ruleSetId: this.ruleSet.attrRuleSetId,
         trafficPolicyId: this.trafficPolicy.attrTrafficPolicyId
       });
@@ -311,10 +328,19 @@ export class Mail extends Construct {
     }
 
     // DMARC: monitor-only policy for the inbound mail subdomain
+    // The mail domain only receives: no host may send as it, and receivers are told to reject mail which claims to
+    new route53.TxtRecord(this, 'SpfRecord', {
+      zone: hostedZone,
+      recordName: relativeMailName,
+      values: ['v=spf1 -all'],
+      ttl: cdk.Duration.minutes(5),
+      comment: `${resourceName} SPF Record`
+    });
+
     new route53.TxtRecord(this, 'DmarcRecord', {
       zone: hostedZone,
       recordName: `_dmarc.${relativeMailName}`,
-      values: ['v=DMARC1; p=none;'],
+      values: ['v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s;'],
       ttl: cdk.Duration.minutes(5),
       comment: `${resourceName} DMARC Record`
     });
