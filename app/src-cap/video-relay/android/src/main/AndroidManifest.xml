@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Android 17: reaching the drone controller on the local network -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Keeping the relay running with the screen off (foreground service of type connectedDevice) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application>
+        <!-- Its own process, so that a crash in the relay does not take the app with it -->
+        <service
+            android:name="io.cloudtak.plugins.videorelay.VideoRelayService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice"
+            android:process=":relay" />
+    </application>
+</manifest>

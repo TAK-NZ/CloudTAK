@@ -4,8 +4,9 @@
 # Usage (from anywhere): scripts/build-android-debug.sh
 # Output: app/android/app/build/outputs/apk/debug/app-debug.apk
 #
-# Needs: Node, a full JDK 21 (javac, not just a JRE) and the Android SDK
-# (platform 36, build-tools 36). JAVA_HOME / ANDROID_HOME are used when set,
+# Needs: Node, a full JDK 21 (javac, not just a JRE), the Android SDK
+# (platform 36, build-tools 36), and Go plus an Android NDK for the video relay
+# (app/src-cap/video-relay). JAVA_HOME / ANDROID_HOME are used when set,
 # otherwise ~/jdk/jdk-21* and ~/Android/Sdk.
 #
 # Web plugins (app/plugins/) are baked into the bundled web app. If they are

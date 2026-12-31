@@ -207,9 +207,11 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>TAK.NZ uses the camera to take geotagged photos that you can share with your team.</string>
+	<string>TAK.NZ uses the camera to take geotagged photos that you can share with your team, and to scan a drone controller&apos;s QR code.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>TAK.NZ uses Face ID to let you sign in with a passkey.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>TAK.NZ connects to a drone controller on your local network to relay its video to your team.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>TAK.NZ uses the microphone to include audio when you stream live video to your team.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

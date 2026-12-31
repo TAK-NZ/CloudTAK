@@ -54,6 +54,23 @@
                 </button>
             </div>
 
+            <div
+                v-if='videoRelayStore.supported'
+                class='col-12 pb-2'
+            >
+                <button
+                    class='btn w-100 d-flex align-items-center justify-content-center gap-2'
+                    :class='videoRelayStore.active ? "btn-danger" : "btn-primary"'
+                    @click='router.push(`/menu/videos/relay`)'
+                >
+                    <IconDrone
+                        :size='20'
+                        stroke='1'
+                    />
+                    <span>{{ videoRelayStore.active ? 'Relaying Drone Video' : 'Relay Drone Video' }}</span>
+                </button>
+            </div>
+
             <TablerLoading
                 v-if='loading.main'
                 desc='Loading Videos'
@@ -272,6 +289,8 @@
         v-if='lease'
         :lease='lease'
         :is-system-admin='isSystemAdmin'
+        :can-relay='videoRelayStore.supported && !videoRelayStore.active'
+        @relay='router.push(`/menu/videos/relay?lease=${$event}`)'
         @close='lease = false'
         @refresh='fetchLeases'
     />
@@ -290,6 +309,7 @@ import type { VideoLease, VideoLeaseList, VideoConnectionList } from '../../type
 import { useMapStore } from '../../stores/map.ts';
 import { useFloatStore } from '../../stores/float.ts';
 import { useLivestreamStore } from '../../stores/livestream.ts';
+import { useVideoRelayStore } from '../../stores/video-relay.ts';
 import {
     TablerNone,
     TablerInput,
@@ -324,6 +344,7 @@ const router = useRouter();
 const mapStore = useMapStore();
 const floatStore = useFloatStore();
 const livestreamStore = useLivestreamStore();
+const videoRelayStore = useVideoRelayStore();
 
 const connectionFilter = ref('');
 const leasePaging = ref({
@@ -387,6 +408,8 @@ let clock: ReturnType<typeof setInterval> | undefined;
 onBeforeUnmount(() => clearInterval(clock));
 
 onMounted(async () => {
+    void videoRelayStore.detect();
+
     clock = setInterval(() => { now.value = Date.now(); }, 30 * 1000);
 
     const isSysAdmin = await ProfileConfig.get('system_admin');

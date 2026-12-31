@@ -1,7 +1,8 @@
-import { IconBroadcast, IconVideo } from '@tabler/icons-vue';
+import { IconBroadcast, IconDrone, IconVideo } from '@tabler/icons-vue';
 import router from '../../router.ts';
 import { CONTROL_GROUP_MAP } from '../../stores/modules/controls.ts';
 import { useLivestreamStore } from '../../stores/livestream.ts';
+import { useVideoRelayStore } from '../../stores/video-relay.ts';
 import type { CorePlugin } from '../types.ts';
 
 export default {
@@ -23,6 +24,24 @@ export default {
             name: 'home-menu-videos-live',
             component: () => import('./MenuVideosLive.vue')
         }, 'home-menu');
+
+        api.routes.add({
+            path: 'videos/relay',
+            name: 'home-menu-videos-relay',
+            component: () => import('./MenuVideosRelay.vue')
+        }, 'home-menu');
+
+        api.controls.add({
+            key: 'video-relay',
+            group: CONTROL_GROUP_MAP,
+            order: 801,
+            icon: IconDrone,
+            title: 'You are relaying drone video',
+            label: 'LIVE',
+            color: '#d63939',
+            visible: () => useVideoRelayStore().active,
+            onClick: () => { void router.push('/menu/videos/relay'); }
+        });
 
         api.controls.add({
             key: 'livestream',

@@ -138,6 +138,21 @@
                     </div>
                 </div>
 
+                <!-- TAK-NZ: an expired lease too, the relay renews it on start -->
+                <div v-if='relayable'>
+                    <button
+                        type='button'
+                        class='btn btn-primary w-100'
+                        @click='emit("relay", editLease.id as number)'
+                    >
+                        <IconDrone
+                            :size='20'
+                            stroke='1'
+                            class='me-2'
+                        />
+                        Relay a drone into this lease
+                    </button>
+                </div>
                 <template v-if='Object.keys(protocols).length'>
                     <div v-if='editLease.proxy'>
                         <CopyField
@@ -607,12 +622,19 @@ const props = withDefaults(defineProps<{
     isSystemAdmin?: boolean
     /** Show the lease without Edit and Delete, such as the lease of a running Go Live stream */
     readOnly?: boolean
+    /** TAK-NZ: offer to relay a drone's video into the lease, which only the phone apps can */
+    canRelay?: boolean
 }>(), {
     isSystemAdmin: false,
-    readOnly: false
+    readOnly: false,
+    canRelay: false
 });
 
-const emit = defineEmits([ 'close', 'refresh' ])
+const emit = defineEmits<{
+    close: [],
+    refresh: [],
+    relay: [lease: number]
+}>()
 
 const mode = ref('read');
 const loading = ref(true);
@@ -844,6 +866,13 @@ const editLease = ref<{
     stream_pass: '',
     read_user: '',
     read_pass: ''
+});
+
+// TAK-NZ: a hosted lease whose write login is ours to use. The server leaves it out for those who may only watch
+const relayable = computed(() => {
+    const item = editLease.value;
+    return props.canRelay && !props.readOnly && !!item.id && typeof item.proxy !== 'string'
+        && !(item.read_user && !item.stream_user);
 });
 
 const isExpired = computed(() => {

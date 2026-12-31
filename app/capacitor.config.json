@@ -22,7 +22,8 @@
             "@capgo/capacitor-compass",
             "@capgo/capacitor-downloader",
             "@capacitor/filesystem",
-            "@cloudtak/share-intake"
+            "@cloudtak/share-intake",
+            "@cloudtak/video-relay"
         ]
     },
     "android": {

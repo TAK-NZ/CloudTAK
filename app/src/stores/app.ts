@@ -28,6 +28,16 @@ let refreshInflight: Promise<string | undefined> | undefined;
 let refreshFailedAt = 0;
 
 let logoutInflight: Promise<void> | undefined;
+
+/** TAK-NZ: nothing may go on sending once the session is over */
+async function haltVideoRelay(): Promise<void> {
+    try {
+        const { useVideoRelayStore } = await import('./video-relay.ts');
+        await useVideoRelayStore().halt();
+    } catch (err) {
+        console.warn('Failed to halt the video relay', err);
+    }
+}
 let revokeInflight: Promise<void> | undefined;
 let signedOutUrl = '/login';
 
@@ -154,6 +164,13 @@ export const useAppStore = defineStore('cloudtak-app', {
             // Native location delivery authenticates with its own copy of the
             // token - keep it current if a watch is already running
             await GeolocationPermission.updateNativeHeaders({ Authorization: `Bearer ${opts.token}` });
+            // TAK-NZ: so does the drone marker of a video relay
+            try {
+                const { useVideoRelayStore } = await import('./video-relay.ts');
+                await useVideoRelayStore().updateToken(opts.token);
+            } catch (err) {
+                console.warn('Failed to give the video relay the new token', err);
+            }
 
             await Preferences.set({
                 key: 'sessionId',
@@ -413,6 +430,7 @@ export const useAppStore = defineStore('cloudtak-app', {
 
         // Unlike logout() this keeps the local database so cached data survives the re-login
         async leaveSession(): Promise<void> {
+            await haltVideoRelay();
             this.user = false;
             this.tokenExpiry = null;
             setSessionRefresher(undefined);
@@ -429,6 +447,7 @@ export const useAppStore = defineStore('cloudtak-app', {
 
         async revoke(): Promise<void> {
             this.signingOut();
+            await haltVideoRelay();
 
             try {
                 // The Atlas worker must release IndexedDB before it is deleted
@@ -464,6 +483,14 @@ export const useAppStore = defineStore('cloudtak-app', {
 
         async revokeAndLogout(): Promise<void> {
             this.signingOut();
+
+            // TAK-NZ: end a drone video relay while its lease can still be removed
+            try {
+                const { useVideoRelayStore } = await import('./video-relay.ts');
+                await withTimeout(useVideoRelayStore().stop(), BOOT_NETWORK_TIMEOUT_MS, 'Video relay stop');
+            } catch (err) {
+                console.warn('Video relay stop did not complete', err);
+            }
 
             // Revoke server side so the login tokens and push registration die with the session
             try {

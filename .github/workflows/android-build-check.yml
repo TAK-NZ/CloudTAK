@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - 'app/android/**'
+      - 'app/src-cap/video-relay/**'
       - '.github/gradle/ci-init.gradle'
       - 'app/capacitor.config.json'
       - 'app/package.json'
@@ -43,6 +44,15 @@ jobs:
             app/android/**/*.gradle*
             app/android/gradle/wrapper/gradle-wrapper.properties
 
+      # The drone video relay in app/src-cap/video-relay is Go, which Gradle builds with the NDK of
+      # the runner image
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: app/src-cap/video-relay/go/go.mod
+          cache-dependency-path: app/src-cap/video-relay/go/go.sum
+      - name: Test the video relay
+        working-directory: app/src-cap/video-relay/go
+        run: go test ./...
       # Maven Central answers GitHub's hosted runners with 429 Too Many Requests. The init script
       # points the build at Google's mirror of it
       - name: Use a mirror of Maven Central

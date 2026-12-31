@@ -23,6 +23,7 @@ import ProfileConfig from '../base/profile.ts';
 import { useAppStore } from './app.ts';
 import { useDeviceStore } from './device.ts';
 import { useMapStore } from './map.ts';
+import { useVideoRelayStore } from './video-relay.ts';
 
 /** Preferences key holding the username that paused sharing on this device */
 export const PAUSED_BY_KEY = 'sharingPausedBy';
@@ -101,6 +102,8 @@ export const useSharingStore = defineStore('sharing', {
                     }
                 };
 
+                // first, while the server can still be told to remove the relay's lease
+                await step('the video relay', () => useVideoRelayStore().stop());
                 await step('the server connection', () => map.worker.pauseSharing());
                 await step('location', async () => {
                     await device.geolocation.stopWatch();

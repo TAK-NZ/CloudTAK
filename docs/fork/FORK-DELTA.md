@@ -2723,6 +2723,50 @@ Users pick a built-in TAK role or a role from an ATAK role file. `api/config/rol
   characters. Send a user's position through `featureToCot()`.
 - `takRole` from Authentik is only the first-login default and is never locked.
 
+## Drone video relay (TAK-NZ/CloudTAK#440)
+
+`app/src-cap/video-relay/` (all ours), `app/src/stores/video-relay.ts`, `app/src/plugins/videos/MenuVideosRelay.vue`,
+`app/src/components/util/QrScanner.vue`, `api/stateless/routes/video-drone.ts`, `api/stateless/lib/video-drone.ts`
+
+The Android and iOS apps pull a drone controller's RTSP stream on the local network and send it to a video lease as
+encrypted SRT, using the lease routes.
+
+- **Two kinds of source.** MPEG-TS over RTSP (Skydio) is passed through untouched, so that KLV stays as it is. H.264 as a
+  track of its own (DJI) is put into MPEG-TS by `go/remux.go` without encoding it again, and a separate KLV track (RFC 6597)
+  goes with it as asynchronous KLV. Audio is left out. Other video codecs, H.265 included, are refused.
+- **DJI is untested on hardware.** A controller's address carries a user name and password, like
+  `rtsp://name:password@<controller>:8554/streaming/live/1`; the live screen leaves them out.
+
+- **Existing leases:** hosted ones the user owns, or shared with a channel they can send to. An expired one is
+  renewed for 12 hours on start, and it is never removed on stop. `VideoLeaseModal.vue` has the button
+  "Relay a drone into this lease" behind a `canRelay` prop, which `MenuVideos.vue` sets.
+- **Two phones on one lease:** the media server gives the path to whoever published last, so two relays would take it
+  from each other for ever. The one which was there first gives way (`yielding` in `go/relay.go`): it stops sending,
+  and the app says so and ends the relay without removing the lease.
+
+- **Drone marker** (`POST /api/video/lease/:lease/drone`, the one new route). The relay reads MISB 0601 from the
+  stream (`go/misb.go`) and posts position fields about once a second, natively, so that it works with the screen off.
+  The server builds an `a-f-A-M-H-Q` marker with the lease's read link and a field of view, addresses it to the
+  lease's channel only, and sends it over the caller's own TAK connection. Height above sea level is converted with
+  EGM96 (`egm96-universal`). No course is set, because maps turn a symbol by it. What the route looked up is cached
+  for 30 seconds.
+
+- The relay is Go (`go/relay.go`), built by `go/build-android.sh`, which Gradle runs. **Every Android build needs Go
+  and an NDK.** `go test ./...` in that folder tests it.
+- It runs in a foreground service in its own process (`:relay`) and reports by broadcast, so the app's process never
+  loads the Go code.
+- Android and iOS. The button shows where the plugin exists, so an older installed app that gets a newer web
+  bundle does not offer it.
+- **iOS** (`ios/Sources/VideoRelayPlugin`): the relay runs in the app's process, and `RelayController` holds a location
+  session so that iOS does not suspend the app. **Linking Go changes the app's working directory at launch, which
+  leaves Capacitor's web view blank** (ionic-team/capacitor#6974): the plugin's `load()` puts it back. Do not remove
+  that call. `go/build-ios.sh` builds `ios/Relay.xcframework`, which **Xcode does
+  not do by itself**: run it before opening the project. The app's `Info.plist` describes local network and camera use.
+- **Touched upstream files, to check on a sync:** `plugins/videos/index.ts` and `MenuVideos.vue` (route, map control,
+  button), `stores/sharing.ts` (pause stops the relay), `stores/app.ts` (sign out stops it, a renewed token is passed to it), `stores/livestream.ts`
+  (no Go Live while the relay uses the position, as a position carries one video), `components/CloudTAK/Map.vue` (picks a relay up after
+  a restart), `plugins/index.spec.ts` (control order) and `android/app/build.gradle` (compressed native libraries).
+
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit

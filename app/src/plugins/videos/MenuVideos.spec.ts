@@ -10,6 +10,7 @@ vi.mock('../../base/profile.ts', () => ({ default: { get: async () => undefined 
 vi.mock('../../stores/map.ts', () => ({ useMapStore: () => ({ hasNoChannels: false, worker: { db: { filter: async () => new Set() } } }) }));
 vi.mock('../../stores/float.ts', () => ({ useFloatStore: () => ({}) }));
 vi.mock('../../stores/livestream.ts', () => ({ useLivestreamStore: () => ({ supported: false }) }));
+vi.mock('../../stores/video-relay.ts', () => ({ useVideoRelayStore: () => ({ supported: false, detect: async () => false }) }));
 vi.mock('./VideoLeaseModal.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('../../components/CloudTAK/util/MenuTemplate.vue', () => ({ default: { template: '<div><slot name="default" /></div>' } }));
 vi.mock('../../components/CloudTAK/util/StandardItem.vue', () => ({ default: { template: '<div class="item"><slot /></div>' } }));
