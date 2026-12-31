@@ -46,7 +46,7 @@
         },
         "CapacitorUpdater": {
             "appId": "nz.tak.app",
-            "version": "14.23.1",
+            "version": "14.24.0",
             "autoUpdate": "atBackground"
         }
     }

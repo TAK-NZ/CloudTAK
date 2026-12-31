@@ -2155,7 +2155,8 @@ cover at all.
 ---
 ## Video leases: renewing and the lease dialog
 `api/stateless/routes/video-lease.ts`, `api/derived-types.d.ts`,
-`app/src/plugins/videos/{VideoLeaseModal,MenuVideos}.vue`, `app/src/timediff.ts`
+`app/src/plugins/videos/{VideoLeaseModal,MenuVideos}.vue`, `app/src/plugins/videos/lease-address.ts`,
+`app/src/timediff.ts`
 
 - **A lease update changes only what it is given.** `PATCH /api/video/lease/:lease` keeps the expiry
   when `duration` and `permanent` are left out, and keeps the Channel when `channel` is left out
@@ -2164,9 +2165,16 @@ cover at all.
   the Channel. Keep ours on a sync.
 - The dialog shows the time left at the top with a **Renew** button (**Set end time** on a permanent
   lease, for system admins only). Duration is chosen only when a lease is made. Saving an edit sends neither `duration` nor `permanent`.
-- The Publish tab lists SRT, RTSPS, RTMPS, WebRTC (WHIP), RTSP and RTMP, without HLS, which is only
-  for watching. It shows the WHIP address and bearer token and links to MediaMTX's browser publishing
-  page. The Watch tab lists every protocol.
+- The address picker (Send or Watch video, one address at a time, encryption switch, login apart, Live
+  badge) is upstream's, taken from dfpc-coe/CloudTAK#2254 (commit `a4200a289`) before a release had it.
+  `lease-address.ts` is unchanged. On the sync which brings it, keep our dialog and check upstream's
+  later changes to it.
+- Changes to upstream's picker: sending starts on SRT and lists it first; WebRTC sends to the WHIP
+  address with a bearer token and a link to MediaMTX's publishing page (upstream shows the viewing
+  page, which can't be sent to); the full list has HLS only while watching; the badge sits under the
+  name, is asked for again every 10 seconds and is left out for outside sources which have none to
+  give; the expiry is our bar at the top instead of upstream's footer.
+- The fork has no UAS Tool Wizard.
 - New hosted leases have Read/Write Security on.
 - **Record Stream is hidden.** It records only while a lease is watched or published and there is no
   way to play or download a recording. The `recording` field and the API are unchanged, and an edit
