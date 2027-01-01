@@ -186,6 +186,11 @@ describe('shareTarget', () => {
         expect(shareTarget(webrtc(''))).toEqual({ lease: 'abc', secure: false });
     });
 
+    it('is undefined where the server has share links turned off', () => {
+        const off = { webrtc: { ...webrtc('read1:secret@').webrtc, shareable: false } };
+        expect(shareTarget(off)).toBeUndefined();
+    });
+
     it('is undefined for HLS sources & without WebRTC', () => {
         expect(shareTarget(webrtc('read1:secret@'), true)).toBeUndefined();
         expect(shareTarget({ hls: protocols.hls })).toBeUndefined();

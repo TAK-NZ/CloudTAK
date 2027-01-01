@@ -63,6 +63,10 @@ export function applyContextOverrides(
       imageRetentionCount: app.node.tryGetContext('imageRetentionCount') ? Number(app.node.tryGetContext('imageRetentionCount')) : baseConfig.ecr.imageRetentionCount,
       scanOnPush: app.node.tryGetContext('scanOnPush') ? app.node.tryGetContext('scanOnPush') === 'true' : baseConfig.ecr.scanOnPush,
     },
+    mediainfra: {
+      ...baseConfig.mediainfra,
+      enableShareLinks: app.node.tryGetContext('enableShareLinks') !== undefined ? String(app.node.tryGetContext('enableShareLinks')) === 'true' : baseConfig.mediainfra.enableShareLinks,
+    },
     general: {
       ...baseConfig.general,
       removalPolicy: app.node.tryGetContext('removalPolicy') || baseConfig.general.removalPolicy,

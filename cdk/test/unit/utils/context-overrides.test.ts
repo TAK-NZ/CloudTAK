@@ -90,4 +90,11 @@ describe('Context Overrides', () => {
       expect(result.cloudtak.breakGlass?.alertEmails).toEqual([]);
     });
   });
+
+  it('turns share links on or off from -c and otherwise keeps the base config', () => {
+    const base = { ...MOCK_CONFIGS.DEV_TEST, mediainfra: { ...MOCK_CONFIGS.DEV_TEST.mediainfra, enableShareLinks: true } };
+    expect(applyContextOverrides(new App(), base).mediainfra.enableShareLinks).toBe(true);
+    expect(applyContextOverrides(new App({ context: { enableShareLinks: 'false' } }), base).mediainfra.enableShareLinks).toBe(false);
+    expect(applyContextOverrides(new App({ context: { enableShareLinks: 'true' } }), MOCK_CONFIGS.PROD).mediainfra.enableShareLinks).toBe(true);
+  });
 });

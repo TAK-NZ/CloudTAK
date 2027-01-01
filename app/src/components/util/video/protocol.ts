@@ -153,7 +153,8 @@ export type ShareTarget = {
  * includes HLS sources as they are re-served
  */
 export function shareTarget(protocols: VideoLeaseProtocols, hls = false): ShareTarget | undefined {
-    if (hls || !protocols.webrtc) return undefined;
+    // TAK.NZ: the server says when share links are turned off, and then no button is offered
+    if (hls || !protocols.webrtc || protocols.webrtc.shareable === false) return undefined;
 
     const url = new URL(protocols.webrtc.url);
     const lease = url.pathname.split('/').find((part) => part !== '');

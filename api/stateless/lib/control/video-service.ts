@@ -47,6 +47,9 @@ export const StreamProtocol = Type.Object({
     note: Type.Optional(Type.String({
         description: 'Why the protocol is, or is not, encrypted when that is not obvious',
     })),
+    shareable: Type.Optional(Type.Boolean({
+        description: 'False on WebRTC where share links are turned off on this server',
+    })),
 });
 const ProxyProtocols = ['http:', 'https:', 'rtsp:', 'rtsps:', 'rtmp:', 'rtmps:', 'srt:'];
 /**
@@ -300,6 +303,14 @@ export default class VideoServiceControl {
         };
     }
 
+    /**
+     * TAK.NZ: share links let someone without an account watch a lease. They are off where
+     * MEDIA_SHARE_LINKS is `false`, which the CDK sets unless `mediainfra.enableShareLinks` is true
+     */
+    private shareLinks(): boolean {
+        return process.env.MEDIA_SHARE_LINKS !== 'false';
+    }
+
     async protocols(
         lease: Static<typeof VideoLeaseResponse>,
         populated = ProtocolPopulation.TEMPLATE,
@@ -522,6 +533,7 @@ export default class VideoServiceControl {
         const secure = new URL(external).protocol === 'https:';
         if (protocols.hls) protocols.hls.encrypted = secure;
         if (protocols.webrtc) protocols.webrtc.encrypted = secure;
+        if (protocols.webrtc && !this.shareLinks()) protocols.webrtc.shareable = false;
 
         return protocols;
     }
@@ -891,7 +903,9 @@ export default class VideoServiceControl {
         lease: Static<typeof VideoLeaseResponse>,
         duration: number,
     ): Promise<{ url: string; expiration: string }> {
-        if (!lease.read_user || !lease.read_pass) {
+        if (!this.shareLinks()) {
+            throw new Err(400, null, 'Share links are turned off on this server');
+        } else if (!lease.read_user || !lease.read_pass) {
             throw new Err(400, null, 'Only a secure lease can be shared by link');
         } else if (lease.proxy && /^https?:/i.test(lease.proxy)) {
             throw new Err(400, null, 'A lease with an HLS source cannot be shared by link');
@@ -919,7 +933,8 @@ export default class VideoServiceControl {
      */
     shared(lease: Static<typeof VideoLeaseResponse>, query: string): boolean {
         const token = new URLSearchParams(query).get('share');
-        if (!token || !lease.read_user || !lease.read_pass) return false;
+        // Links made while sharing was on stop working too
+        if (!this.shareLinks() || !token || !lease.read_user || !lease.read_pass) return false;
 
         try {
             const decoded = jwt.verify(token, this.shareKey());

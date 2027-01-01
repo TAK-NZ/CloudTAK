@@ -124,3 +124,24 @@ test('VideoServiceControl.feedUrl - the SRT feed pushed to TAK Server carries th
     const protocols = await control.protocols(lease(null), ProtocolPopulation.READ);
     assert.equal(new URL(control.feedUrl(protocols)).searchParams.get('passphrase'), PASSPHRASE);
 });
+
+test('VideoServiceControl - MEDIA_SHARE_LINKS=false refuses new share links and those made earlier', async () => {
+    const secure = { ...lease(null), read_user: 'reader', read_pass: 'rpass', stream_user: 'writer', stream_pass: 'wpass' } as Lease;
+    const before = process.env.MEDIA_SHARE_LINKS;
+
+    try {
+        delete process.env.MEDIA_SHARE_LINKS;
+        const link = await control.share(secure, 60);
+        const query = new URL(link.url).search.slice(1);
+        assert.equal(control.shared(secure, query), true);
+        assert.equal((await control.protocols(secure)).webrtc!.shareable, undefined);
+
+        process.env.MEDIA_SHARE_LINKS = 'false';
+        await assert.rejects(control.share(secure, 60), /Share links are turned off/);
+        assert.equal(control.shared(secure, query), false);
+        assert.equal((await control.protocols(secure)).webrtc!.shareable, false);
+    } finally {
+        if (before === undefined) delete process.env.MEDIA_SHARE_LINKS;
+        else process.env.MEDIA_SHARE_LINKS = before;
+    }
+});

@@ -2109,6 +2109,12 @@ cover at all.
 - Since v14.25.0 upstream also lists `rtsps` and `rtmps`, from MediaMTX's own `rtspEncryption` and `rtmpEncryption`.
   Both are kept: the `MEDIA_*` ports win where set, otherwise upstream's rule applies. SRT stays marked encrypted with
   our passphrase, where upstream says it is not (`api/test/video-protocols.test.ts` differs there).
+- **Share links can be turned off.** Upstream v14.25.0 lets a user create a link which plays a secure lease without an
+  account for up to 7 days. `mediainfra.enableShareLinks` in `cdk.json` (`-c enableShareLinks=true|false`; `dev-test`
+  true, `prod` false, unset off) sets `MEDIA_SHARE_LINKS`. When it is `false`, `share()` refuses, `shared()` rejects
+  links made earlier, and the WebRTC protocol carries `shareable: false`, which hides the button (`shareTarget()` in
+  `components/util/video/protocol.ts`). Someone already watching stays connected. The variable unset means on, as
+  upstream has it; the CDK always sets it.
 - Each protocol has an `encrypted` flag and the lease modal shows a closed lock for an
   encrypted one and an open lock for the others. RTSPS and RTMPS are encrypted, RTSP and
   RTMP are not, HLS and WebRTC follow the scheme of the media URL. `CopyField.vue` has a

@@ -21380,6 +21380,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 rtsp?: {
                                     name: string;
@@ -21388,6 +21390,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 rtmps?: {
                                     name: string;
@@ -21396,6 +21400,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 rtmp?: {
                                     name: string;
@@ -21404,6 +21410,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 srt?: {
                                     name: string;
@@ -21412,6 +21420,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 hls?: {
                                     name: string;
@@ -21420,6 +21430,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 webrtc?: {
                                     name: string;
@@ -21428,6 +21440,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                             };
                         };
@@ -21670,6 +21684,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 rtsp?: {
                                     name: string;
@@ -21678,6 +21694,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 rtmps?: {
                                     name: string;
@@ -21686,6 +21704,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 rtmp?: {
                                     name: string;
@@ -21694,6 +21714,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 srt?: {
                                     name: string;
@@ -21702,6 +21724,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 hls?: {
                                     name: string;
@@ -21710,6 +21734,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 webrtc?: {
                                     name: string;
@@ -21718,6 +21744,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                             };
                         };
@@ -21981,6 +22009,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 rtsp?: {
                                     name: string;
@@ -21989,6 +22019,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 rtmps?: {
                                     name: string;
@@ -21997,6 +22029,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 rtmp?: {
                                     name: string;
@@ -22005,6 +22039,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 srt?: {
                                     name: string;
@@ -22013,6 +22049,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 hls?: {
                                     name: string;
@@ -22021,6 +22059,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 webrtc?: {
                                     name: string;
@@ -22029,6 +22069,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                             };
                         };
@@ -71367,6 +71409,8 @@ export interface paths {
                                         encrypted?: boolean;
                                         /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                         note?: string;
+                                        /** @description False on WebRTC where share links are turned off on this server */
+                                        shareable?: boolean;
                                     };
                                     rtsp?: {
                                         name: string;
@@ -71375,6 +71419,8 @@ export interface paths {
                                         encrypted?: boolean;
                                         /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                         note?: string;
+                                        /** @description False on WebRTC where share links are turned off on this server */
+                                        shareable?: boolean;
                                     };
                                     rtmps?: {
                                         name: string;
@@ -71383,6 +71429,8 @@ export interface paths {
                                         encrypted?: boolean;
                                         /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                         note?: string;
+                                        /** @description False on WebRTC where share links are turned off on this server */
+                                        shareable?: boolean;
                                     };
                                     rtmp?: {
                                         name: string;
@@ -71391,6 +71439,8 @@ export interface paths {
                                         encrypted?: boolean;
                                         /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                         note?: string;
+                                        /** @description False on WebRTC where share links are turned off on this server */
+                                        shareable?: boolean;
                                     };
                                     srt?: {
                                         name: string;
@@ -71399,6 +71449,8 @@ export interface paths {
                                         encrypted?: boolean;
                                         /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                         note?: string;
+                                        /** @description False on WebRTC where share links are turned off on this server */
+                                        shareable?: boolean;
                                     };
                                     hls?: {
                                         name: string;
@@ -71407,6 +71459,8 @@ export interface paths {
                                         encrypted?: boolean;
                                         /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                         note?: string;
+                                        /** @description False on WebRTC where share links are turned off on this server */
+                                        shareable?: boolean;
                                     };
                                     webrtc?: {
                                         name: string;
@@ -71415,6 +71469,8 @@ export interface paths {
                                         encrypted?: boolean;
                                         /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                         note?: string;
+                                        /** @description False on WebRTC where share links are turned off on this server */
+                                        shareable?: boolean;
                                     };
                                 };
                             };
@@ -72340,6 +72396,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 rtsp?: {
                                     name: string;
@@ -72348,6 +72406,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 rtmps?: {
                                     name: string;
@@ -72356,6 +72416,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 rtmp?: {
                                     name: string;
@@ -72364,6 +72426,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 srt?: {
                                     name: string;
@@ -72372,6 +72436,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 hls?: {
                                     name: string;
@@ -72380,6 +72446,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                                 webrtc?: {
                                     name: string;
@@ -72388,6 +72456,8 @@ export interface paths {
                                     encrypted?: boolean;
                                     /** @description Why the protocol is, or is not, encrypted when that is not obvious */
                                     note?: string;
+                                    /** @description False on WebRTC where share links are turned off on this server */
+                                    shareable?: boolean;
                                 };
                             };
                         };
