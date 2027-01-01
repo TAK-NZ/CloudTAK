@@ -21,7 +21,7 @@ describe('AtlasProfile: custom role in the own position', () => {
             profile_role: 'HQ',
             profile_custom_role: 'Safety',
             profile_custom_role_abbreviation: 'SO'
-        })).toEqual({ name: 'Red', role: 'HQ', customRole: 'Safety', customRoleAbbreviation: 'SO' });
+        })).toEqual({ name: 'Red', role: 'HQ', exrole: 'Safety', abbr: 'SO' });
     });
 
     it('sends only the role for a built-in one', () => {

@@ -142,14 +142,17 @@ export async function cotToFeature(cot: CoT, opts?: ToGeoJSONOptions): Promise<C
     if (icon) props.icon = icon;
     return feat;
 }
-/** node-cot writes a custom role of any length, so one which is empty or too long is left out */
-function limitCustomRole(cot: CoT): CoT {
+/**
+ * Write a custom role to `<__group>` under the names ATAK uses. node-cot (up to 14.72.0) knows ATAK's internal
+ * `customRole` names instead and removes `exrole` and `abbr`, so they are put back after the conversion.
+ * One which is empty or too long is left out
+ */
+function writeCustomRole(cot: CoT, role: Record<string, unknown>): CoT {
     const element = (cot.detail() as Record<string, unknown>).__group;
     if (!isRecord(element) || !isRecord(element._attributes)) return cot;
-    for (const key of ['customRole', 'customRoleAbbreviation']) {
-        const value = element._attributes[key];
-        if (typeof value === 'string' && (!value || value.length > CUSTOM_ROLE_MAX_LENGTH)) {
-            delete element._attributes[key];
+    for (const [key, value] of Object.entries(role)) {
+        if (typeof value === 'string' && value && value.length <= CUSTOM_ROLE_MAX_LENGTH) {
+            element._attributes[key] = value;
         }
     }
     return cot;
@@ -165,7 +168,10 @@ function limitCustomRole(cot: CoT): CoT {
  */
 export async function featureToCot(feat: FromGeoJSONInput): Promise<CoT> {
     const given = (feat as { properties?: Record<string, unknown> }).properties?.extensions;
-    if (given === undefined) return limitCustomRole(await CoTParser.from_geojson(feat));
+    // Read before the conversion, which removes them from the caller's feature as well
+    const group = (feat as { properties?: Record<string, unknown> }).properties?.group;
+    const role = isRecord(group) ? { exrole: group.exrole, abbr: group.abbr } : {};
+    if (given === undefined) return writeCustomRole(await CoTParser.from_geojson(feat), role);
     const copy = structuredClone(feat);
     const props = (copy as { properties: Record<string, unknown> }).properties;
     const extensions = pick(isRecord(given) ? props.extensions as Record<string, unknown> : undefined);
@@ -180,7 +186,7 @@ export async function featureToCot(feat: FromGeoJSONInput): Promise<CoT> {
         const type = COT_TYPES[name]?.(value as Record<string, unknown>);
         if (type) cot.type(type);
     }
-    return limitCustomRole(cot);
+    return writeCustomRole(cot, role);
 }
 /**
  * The latest features of a Data Sync, with the listed detail elements kept

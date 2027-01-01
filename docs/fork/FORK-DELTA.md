@@ -2718,9 +2718,11 @@ Users pick a built-in TAK role or a role from an ATAK role file. `api/config/rol
 
 - `tak_role` keeps the built-in role (the custom role's `fallback`) and `tak_custom_role` its name, so
   code expecting a built-in role is unaffected. Setting a built-in role alone clears the custom one.
-- CoT carries `customRole` and `customRoleAbbreviation` on `<__group>`. node-cot writes them since 14.70.0
-  (dfpc-coe/node-CoT#153), at any length, so `featureToCot()` leaves out one which is empty or longer than 64
-  characters. Send a user's position through `featureToCot()`.
+- CoT carries `exrole` (name) and `abbr` (letters) on `<__group>`, as ATAK's `GroupDetailHandler` writes them.
+  `customRole` and `customRoleAbbreviation` are only ATAK's internal names for the same values. node-cot (up to
+  14.72.0) lists those instead and removes `exrole` and `abbr` in `from_geojson`, so `featureToCot()` writes them
+  back, leaving out one which is empty or longer than 64 characters. Send a user's position through
+  `featureToCot()`. Drop the write-back once node-cot knows the two names.
 - `takRole` from Authentik is only the first-login default and is never locked.
 
 ## Drone video relay (TAK-NZ/CloudTAK#440)

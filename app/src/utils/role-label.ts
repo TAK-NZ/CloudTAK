@@ -13,23 +13,24 @@ const BUILTIN_ROLE_LABELS: Record<string, string> = {
 export const ROLE_LABEL_MAX = 3;
 
 /** The role's name for a list row: a custom role's own name, not its fallback */
-export function roleName(group: { role?: unknown; customRole?: unknown }): string | undefined {
-    if (typeof group.customRole === 'string' && group.customRole.trim()) return group.customRole.trim();
+export function roleName(group: { role?: unknown; exrole?: unknown }): string | undefined {
+    if (typeof group.exrole === 'string' && group.exrole.trim()) return group.exrole.trim();
     return typeof group.role === 'string' ? group.role : undefined;
 }
 
 /**
  * The letters for a CoT `<__group>`, or '' for a plain dot
  *
- * A custom role (ATAK role file) sends its own abbreviation and a built-in
- * `role` as the fallback for clients without the file, so the abbreviation wins.
+ * A custom role (ATAK role file) sends its name as `exrole`, its letters as
+ * `abbr` and a built-in `role` as the fallback for clients without custom roles,
+ * so the letters win.
  * It is free text from another client, hence the clean up and the cap
  */
-export function roleLabel(group?: { role?: unknown; customRoleAbbreviation?: unknown }): string {
+export function roleLabel(group?: { role?: unknown; abbr?: unknown }): string {
     if (!group) return '';
 
-    if (typeof group.customRoleAbbreviation === 'string') {
-        const custom = Array.from(group.customRoleAbbreviation.replace(/[\p{C}\p{Z}]/gu, ''))
+    if (typeof group.abbr === 'string') {
+        const custom = Array.from(group.abbr.replace(/[\p{C}\p{Z}]/gu, ''))
             .slice(0, ROLE_LABEL_MAX)
             .join('');
 
