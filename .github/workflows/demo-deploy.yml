@@ -12,9 +12,6 @@ name: Demo Deployment
 #   stackName=<DEMO_STACK_NAME>    deploy as TAK-<name>-*, not the "Dev" name baked into cdk.json
 #   enableInboundMail=false        Demo never receives inbound mail (no SES Mail Manager ingress
 #                                  point, about $49 a month, public SMTP endpoint)
-#   takLegacyKeystorePass=true     keeps the default keystore passphrase of admin.p12 while the
-#                                  Demo TAK Server still has its old PKI (no per-stack passphrase
-#                                  secret to import). Remove it after the Demo flag day.
 #   useS3CloudTAKConfigFile=true   load cloudtak-config.env from S3. dev-test defaults this to
 #                                  false. Without it the CSP has no external tile origins
 #                                  (CLOUDTAK_TILE_ORIGINS) and LINZ basemap tiles break.
@@ -50,7 +47,6 @@ env:
     --context envType=dev-test
     --context stackName=${{ vars.DEMO_STACK_NAME }}
     --context enableInboundMail=false
-    --context takLegacyKeystorePass=true
     --context useS3CloudTAKConfigFile=true
 jobs:
   # Run CDK unit tests and linting

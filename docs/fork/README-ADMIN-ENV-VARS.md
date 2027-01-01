@@ -45,7 +45,7 @@ once a minute) and is retried once. A failed load logs `AdminCertReloadFailed` a
 In the CDK deployment the passphrase is not a plain variable: the API and hub tasks get `CLOUDTAK_Server_auth_password`
 as an ECS secret from the per-stack TAK Server keystore passphrase (the TakInfra export `TakKeystorePassSecretArn`).
 The temporary context `takLegacyKeystorePass=true` keeps the default passphrase of the old TAK Server PKI and skips
-that import; only the Demo pipeline sets it, until the Demo flag day.
+that import; no pipeline sets it.
 ## SAR travel-time relay (`SAR_SERVICE_URL`, `SAR_SERVICE_KEY`, `SAR_RATE_LIMIT`)
 These variables configure the `/api/sar` relay for the `cloudtak-plugin-sar` plugin. They are plain
 environment variables, not `CLOUDTAK_Server_*` settings.
