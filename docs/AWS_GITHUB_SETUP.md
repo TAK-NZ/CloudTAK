@@ -109,9 +109,9 @@ The prod profile is covered by the CDK unit tests, and by Production Deployment 
 To try the prod profile on a live stack, deploy it by hand to Test.
 
 Every CDK command in this workflow uses the same flags, defined once as `CDK_CONTEXT` at the top of the file:
-`envType=dev-test`, `stackName`, `enableInboundMail=false` (Demo never gets the SES Mail Manager ingress point),
-`takLegacyKeystorePass=true` and `useS3CloudTAKConfigFile=true` (without it the CSP has no external tile origins
-and LINZ basemap tiles break).
+`envType=dev-test`, `stackName`, `enableInboundMail=false` (Demo never gets the SES Mail Manager ingress point)
+and `useS3CloudTAKConfigFile=true` (without it the CSP has no external tile origins and LINZ basemap tiles
+break).
 
 ### 6.3 Production Deployment Workflow (`production-deploy.yml`)
 
