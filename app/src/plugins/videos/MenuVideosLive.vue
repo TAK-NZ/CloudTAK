@@ -148,7 +148,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import VideoLeaseModal from './VideoLeaseModal.vue';
-import { useLivestreamStore } from '../../stores/livestream.ts';
+import { useLivestreamStore } from './livestream.ts';
 import {
     TablerNone,
     TablerAlert,

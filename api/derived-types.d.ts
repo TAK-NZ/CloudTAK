@@ -7782,6 +7782,8 @@ export interface paths {
                                     start: string;
                                     stale: string;
                                     center: number[];
+                                    /** @description Circular Error of the position in meters */
+                                    ce?: number;
                                     minzoom?: number;
                                     maxzoom?: number;
                                     rotate?: boolean;
@@ -8031,6 +8033,10 @@ export interface paths {
                                     group?: {
                                         name: string;
                                         role: string;
+                                        /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                        customRole?: string;
+                                        /** @description Letters ATAK shows in the team dot for `customRole` */
+                                        customRoleAbbreviation?: string;
                                     };
                                     status?: {
                                         battery?: string;
@@ -8431,6 +8437,8 @@ export interface paths {
                             start: string;
                             stale: string;
                             center: number[];
+                            /** @description Circular Error of the position in meters */
+                            ce?: number;
                             minzoom?: number;
                             maxzoom?: number;
                             rotate?: boolean;
@@ -8680,6 +8688,10 @@ export interface paths {
                             group?: {
                                 name: string;
                                 role: string;
+                                /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                customRole?: string;
+                                /** @description Letters ATAK shows in the team dot for `customRole` */
+                                customRoleAbbreviation?: string;
                             };
                             status?: {
                                 battery?: string;
@@ -9001,6 +9013,8 @@ export interface paths {
                                 start: string;
                                 stale: string;
                                 center: number[];
+                                /** @description Circular Error of the position in meters */
+                                ce?: number;
                                 minzoom?: number;
                                 maxzoom?: number;
                                 rotate?: boolean;
@@ -9250,6 +9264,10 @@ export interface paths {
                                 group?: {
                                     name: string;
                                     role: string;
+                                    /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                    customRole?: string;
+                                    /** @description Letters ATAK shows in the team dot for `customRole` */
+                                    customRoleAbbreviation?: string;
                                 };
                                 status?: {
                                     battery?: string;
@@ -9772,6 +9790,8 @@ export interface paths {
                                 start: string;
                                 stale: string;
                                 center: number[];
+                                /** @description Circular Error of the position in meters */
+                                ce?: number;
                                 minzoom?: number;
                                 maxzoom?: number;
                                 rotate?: boolean;
@@ -10021,6 +10041,10 @@ export interface paths {
                                 group?: {
                                     name: string;
                                     role: string;
+                                    /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                    customRole?: string;
+                                    /** @description Letters ATAK shows in the team dot for `customRole` */
+                                    customRoleAbbreviation?: string;
                                 };
                                 status?: {
                                     battery?: string;
@@ -10544,6 +10568,8 @@ export interface paths {
                                 time?: string;
                                 start?: string;
                                 center?: number[];
+                                /** @description Circular Error of the position in meters */
+                                ce?: number;
                                 minzoom?: number;
                                 maxzoom?: number;
                                 rotate?: boolean;
@@ -10793,6 +10819,10 @@ export interface paths {
                                 group?: {
                                     name: string;
                                     role: string;
+                                    /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                    customRole?: string;
+                                    /** @description Letters ATAK shows in the team dot for `customRole` */
+                                    customRoleAbbreviation?: string;
                                 };
                                 status?: {
                                     battery?: string;
@@ -11119,6 +11149,8 @@ export interface paths {
                                         time?: string;
                                         start?: string;
                                         center?: number[];
+                                        /** @description Circular Error of the position in meters */
+                                        ce?: number;
                                         minzoom?: number;
                                         maxzoom?: number;
                                         rotate?: boolean;
@@ -11368,6 +11400,10 @@ export interface paths {
                                         group?: {
                                             name: string;
                                             role: string;
+                                            /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                            customRole?: string;
+                                            /** @description Letters ATAK shows in the team dot for `customRole` */
+                                            customRoleAbbreviation?: string;
                                         };
                                         status?: {
                                             battery?: string;
@@ -11793,6 +11829,8 @@ export interface paths {
                                 start: string;
                                 stale: string;
                                 center: number[];
+                                /** @description Circular Error of the position in meters */
+                                ce?: number;
                                 minzoom?: number;
                                 maxzoom?: number;
                                 rotate?: boolean;
@@ -12042,6 +12080,10 @@ export interface paths {
                                 group?: {
                                     name: string;
                                     role: string;
+                                    /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                    customRole?: string;
+                                    /** @description Letters ATAK shows in the team dot for `customRole` */
+                                    customRoleAbbreviation?: string;
                                 };
                                 status?: {
                                     battery?: string;
@@ -12475,6 +12517,8 @@ export interface paths {
                                     start: string;
                                     stale: string;
                                     center: number[];
+                                    /** @description Circular Error of the position in meters */
+                                    ce?: number;
                                     minzoom?: number;
                                     maxzoom?: number;
                                     rotate?: boolean;
@@ -12724,6 +12768,10 @@ export interface paths {
                                     group?: {
                                         name: string;
                                         role: string;
+                                        /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                        customRole?: string;
+                                        /** @description Letters ATAK shows in the team dot for `customRole` */
+                                        customRoleAbbreviation?: string;
                                     };
                                     status?: {
                                         battery?: string;
@@ -18836,6 +18884,8 @@ export interface paths {
                                 time?: string;
                                 start?: string;
                                 center?: number[];
+                                /** @description Circular Error of the position in meters */
+                                ce?: number;
                                 minzoom?: number;
                                 maxzoom?: number;
                                 rotate?: boolean;
@@ -19085,6 +19135,10 @@ export interface paths {
                                 group?: {
                                     name: string;
                                     role: string;
+                                    /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                    customRole?: string;
+                                    /** @description Letters ATAK shows in the team dot for `customRole` */
+                                    customRoleAbbreviation?: string;
                                 };
                                 status?: {
                                     battery?: string;
@@ -19418,6 +19472,8 @@ export interface paths {
                                         time?: string;
                                         start?: string;
                                         center?: number[];
+                                        /** @description Circular Error of the position in meters */
+                                        ce?: number;
                                         minzoom?: number;
                                         maxzoom?: number;
                                         rotate?: boolean;
@@ -19667,6 +19723,10 @@ export interface paths {
                                         group?: {
                                             name: string;
                                             role: string;
+                                            /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                            customRole?: string;
+                                            /** @description Letters ATAK shows in the team dot for `customRole` */
+                                            customRoleAbbreviation?: string;
                                         };
                                         status?: {
                                             battery?: string;
@@ -19982,6 +20042,8 @@ export interface paths {
                                         time?: string;
                                         start?: string;
                                         center?: number[];
+                                        /** @description Circular Error of the position in meters */
+                                        ce?: number;
                                         minzoom?: number;
                                         maxzoom?: number;
                                         rotate?: boolean;
@@ -20231,6 +20293,10 @@ export interface paths {
                                         group?: {
                                             name: string;
                                             role: string;
+                                            /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                            customRole?: string;
+                                            /** @description Letters ATAK shows in the team dot for `customRole` */
+                                            customRoleAbbreviation?: string;
                                         };
                                         status?: {
                                             battery?: string;
@@ -42987,6 +43053,8 @@ export interface paths {
                                     start: string;
                                     stale: string;
                                     center: number[];
+                                    /** @description Circular Error of the position in meters */
+                                    ce?: number;
                                     minzoom?: number;
                                     maxzoom?: number;
                                     rotate?: boolean;
@@ -43236,6 +43304,10 @@ export interface paths {
                                     group?: {
                                         name: string;
                                         role: string;
+                                        /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                        customRole?: string;
+                                        /** @description Letters ATAK shows in the team dot for `customRole` */
+                                        customRoleAbbreviation?: string;
                                     };
                                     status?: {
                                         battery?: string;
@@ -43657,6 +43729,8 @@ export interface paths {
                                 start: string;
                                 stale: string;
                                 center: number[];
+                                /** @description Circular Error of the position in meters */
+                                ce?: number;
                                 minzoom?: number;
                                 maxzoom?: number;
                                 rotate?: boolean;
@@ -43906,6 +43980,10 @@ export interface paths {
                                 group?: {
                                     name: string;
                                     role: string;
+                                    /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                    customRole?: string;
+                                    /** @description Letters ATAK shows in the team dot for `customRole` */
+                                    customRoleAbbreviation?: string;
                                 };
                                 status?: {
                                     battery?: string;
@@ -44337,6 +44415,8 @@ export interface paths {
                                     start: string;
                                     stale: string;
                                     center: number[];
+                                    /** @description Circular Error of the position in meters */
+                                    ce?: number;
                                     minzoom?: number;
                                     maxzoom?: number;
                                     rotate?: boolean;
@@ -44586,6 +44666,10 @@ export interface paths {
                                     group?: {
                                         name: string;
                                         role: string;
+                                        /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                        customRole?: string;
+                                        /** @description Letters ATAK shows in the team dot for `customRole` */
+                                        customRoleAbbreviation?: string;
                                     };
                                     status?: {
                                         battery?: string;
@@ -47886,6 +47970,8 @@ export interface paths {
                                     start: string;
                                     stale: string;
                                     center: number[];
+                                    /** @description Circular Error of the position in meters */
+                                    ce?: number;
                                     minzoom?: number;
                                     maxzoom?: number;
                                     rotate?: boolean;
@@ -48135,6 +48221,10 @@ export interface paths {
                                     group?: {
                                         name: string;
                                         role: string;
+                                        /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                        customRole?: string;
+                                        /** @description Letters ATAK shows in the team dot for `customRole` */
+                                        customRoleAbbreviation?: string;
                                     };
                                     status?: {
                                         battery?: string;
@@ -48545,6 +48635,8 @@ export interface paths {
                                 time?: string;
                                 start?: string;
                                 center?: number[];
+                                /** @description Circular Error of the position in meters */
+                                ce?: number;
                                 minzoom?: number;
                                 maxzoom?: number;
                                 rotate?: boolean;
@@ -48794,6 +48886,10 @@ export interface paths {
                                 group?: {
                                     name: string;
                                     role: string;
+                                    /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                    customRole?: string;
+                                    /** @description Letters ATAK shows in the team dot for `customRole` */
+                                    customRoleAbbreviation?: string;
                                 };
                                 status?: {
                                     battery?: string;
@@ -58225,6 +58321,8 @@ export interface paths {
                                     start: string;
                                     stale: string;
                                     center: number[];
+                                    /** @description Circular Error of the position in meters */
+                                    ce?: number;
                                     minzoom?: number;
                                     maxzoom?: number;
                                     rotate?: boolean;
@@ -58474,6 +58572,10 @@ export interface paths {
                                     group?: {
                                         name: string;
                                         role: string;
+                                        /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                        customRole?: string;
+                                        /** @description Letters ATAK shows in the team dot for `customRole` */
+                                        customRoleAbbreviation?: string;
                                     };
                                     status?: {
                                         battery?: string;
@@ -58884,6 +58986,8 @@ export interface paths {
                             start: string;
                             stale: string;
                             center: number[];
+                            /** @description Circular Error of the position in meters */
+                            ce?: number;
                             minzoom?: number;
                             maxzoom?: number;
                             rotate?: boolean;
@@ -59133,6 +59237,10 @@ export interface paths {
                             group?: {
                                 name: string;
                                 role: string;
+                                /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                customRole?: string;
+                                /** @description Letters ATAK shows in the team dot for `customRole` */
+                                customRoleAbbreviation?: string;
                             };
                             status?: {
                                 battery?: string;
@@ -59454,6 +59562,8 @@ export interface paths {
                                 start: string;
                                 stale: string;
                                 center: number[];
+                                /** @description Circular Error of the position in meters */
+                                ce?: number;
                                 minzoom?: number;
                                 maxzoom?: number;
                                 rotate?: boolean;
@@ -59703,6 +59813,10 @@ export interface paths {
                                 group?: {
                                     name: string;
                                     role: string;
+                                    /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                    customRole?: string;
+                                    /** @description Letters ATAK shows in the team dot for `customRole` */
+                                    customRoleAbbreviation?: string;
                                 };
                                 status?: {
                                     battery?: string;
@@ -60222,6 +60336,8 @@ export interface paths {
                                 start: string;
                                 stale: string;
                                 center: number[];
+                                /** @description Circular Error of the position in meters */
+                                ce?: number;
                                 minzoom?: number;
                                 maxzoom?: number;
                                 rotate?: boolean;
@@ -60471,6 +60587,10 @@ export interface paths {
                                 group?: {
                                     name: string;
                                     role: string;
+                                    /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                    customRole?: string;
+                                    /** @description Letters ATAK shows in the team dot for `customRole` */
+                                    customRoleAbbreviation?: string;
                                 };
                                 status?: {
                                     battery?: string;
@@ -70936,6 +71056,140 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/video/lease/{:lease}/drone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put the drone whose video is relayed into a lease on the map of the lease's channel.
+         *                 The marker is sent over the caller's own TAK Server connection. Call it about once a
+         *                 second while the drone's position is known: the marker goes stale without it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description No Description */
+                    ":lease": number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        latitude: number;
+                        longitude: number;
+                        /** @description Metres above the WGS84 ellipsoid */
+                        altitudeHae?: number;
+                        /** @description Metres above mean sea level */
+                        altitudeMsl?: number;
+                        azimuth?: number;
+                        elevation?: number;
+                        fov?: number;
+                        vfov?: number;
+                        range?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Successful Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/video/auth": {
         parameters: {
             query?: never;
@@ -72219,7 +72473,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/video/lease/{:lease}/drone": {
+    "/api/video/lease/{:lease}/share": {
         parameters: {
             query?: never;
             header?: never;
@@ -72229,9 +72483,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Put the drone whose video is relayed into a lease on the map of the lease's channel.
-         *                 The marker is sent over the caller's own TAK Server connection. Call it about once a
-         *                 second while the drone's position is known: the marker goes stale without it.
+         * Create a time limited link to watch a secure lease in a browser without a CloudTAK account
+         *
+         *                 Users who cannot otherwise access the lease must provide its read credentials
          */
         post: {
             parameters: {
@@ -72239,24 +72493,19 @@ export interface paths {
                 header?: never;
                 path: {
                     /** @description No Description */
-                    ":lease": number;
+                    ":lease": number | string;
                 };
                 cookie?: never;
             };
             requestBody: {
                 content: {
                     "application/json": {
-                        latitude: number;
-                        longitude: number;
-                        /** @description Metres above the WGS84 ellipsoid */
-                        altitudeHae?: number;
-                        /** @description Metres above mean sea level */
-                        altitudeMsl?: number;
-                        azimuth?: number;
-                        elevation?: number;
-                        fov?: number;
-                        vfov?: number;
-                        range?: number;
+                        /** @description Seconds until the link expires */
+                        duration: number;
+                        /** @description Read username of the lease */
+                        username?: string;
+                        /** @description Read password of the lease */
+                        password?: string;
                     };
                 };
             };
@@ -72268,10 +72517,8 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            status: number;
-                            message: string;
-                            /** @description Extended error details (ie: TAK Server exception trace) */
-                            details?: string;
+                            url: string;
+                            expiration: string;
                         };
                     };
                 };
@@ -72392,10 +72639,12 @@ export interface paths {
                                 rtsp: boolean;
                                 rtspAddress: string;
                                 rtspsAddress: string;
+                                rtspEncryption?: string;
                                 rtspAuthMethods: string[];
                                 rtmp: boolean;
                                 rtmpAddress: string;
                                 rtmpsAddress: string;
+                                rtmpEncryption?: string;
                                 hls: boolean;
                                 hlsAddress: string;
                                 webrtc: boolean;
@@ -74837,6 +75086,8 @@ export interface paths {
                                     start: string;
                                     stale: string;
                                     center: number[];
+                                    /** @description Circular Error of the position in meters */
+                                    ce?: number;
                                     minzoom?: number;
                                     maxzoom?: number;
                                     rotate?: boolean;
@@ -75086,6 +75337,10 @@ export interface paths {
                                     group?: {
                                         name: string;
                                         role: string;
+                                        /** @description Name of a role from an ATAK role file, `role` then holds its fallback */
+                                        customRole?: string;
+                                        /** @description Letters ATAK shows in the team dot for `customRole` */
+                                        customRoleAbbreviation?: string;
                                     };
                                     status?: {
                                         battery?: string;

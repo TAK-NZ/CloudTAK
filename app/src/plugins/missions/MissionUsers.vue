@@ -261,7 +261,7 @@ import ProfileConfig from '../../base/profile.ts';
 import { useMapStore } from '../../stores/map.ts';
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
-import UserClientSelect from '../../components/CloudTAK/util/UserClientSelect.vue';
+import UserClientSelect from './UserClientSelect.vue';
 import Contact from '../../components/CloudTAK/util/Contact.vue';
 import Offline from '../../components/util/Offline.vue';
 import { useDeviceStore } from '../../stores/device.ts';

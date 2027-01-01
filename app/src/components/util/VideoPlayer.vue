@@ -108,12 +108,15 @@ import WhepReader from './video/WhepReader.ts';
 import { exposeStreamSource } from './video/stream-source.ts';
 import { parseTelemetry, type Telemetry } from './video/klv.ts';
 import {
+    shareTarget,
     isHlsSource,
     playbackOrder,
     protocolName,
     splitCredentials,
     whepUrl,
-    type PlaybackProtocol
+    populateProtocols,
+    type PlaybackProtocol,
+    type ShareTarget
 } from './video/protocol.ts';
 import {
     IconPlayerPauseFilled
@@ -132,6 +135,8 @@ export type VideoPlayerMetadata = {
     watchers: number;
     source_type?: string;
     source_model?: string;
+    /** Set when a link to watch the stream without a CloudTAK account can be requested */
+    share?: ShareTarget;
 };
 
 const props = defineProps<{
@@ -160,6 +165,7 @@ const error = ref<Error | undefined>();
 const retryCount = ref(0);
 const maxRetries = ref(3);
 const lastStreamErrorAt = ref<number | undefined>();
+const streamActive = ref<boolean | undefined>();
 const retryTimeout = ref<number | undefined>();
 
 // Engine instances are never reactive - deep proxies break hls.js internals
@@ -854,6 +860,8 @@ function handleProtocolExhausted(streamError: Error): void {
     if (next) {
         console.warn(`${failed} playback failed (${streamError.message}), falling back to ${next}`);
         startEngine();
+    } else if (streamActive.value === false) {
+        setError(new Error('This stream is offline - the Media Server is not receiving video from its source'));
     } else {
         setError(streamError);
     }
@@ -880,10 +888,14 @@ async function requestUrlStream(url: string): Promise<void> {
     };
 
     if (active.metadata) {
+        streamActive.value = active.metadata.active;
         videoProtocols.value = active.metadata.protocols;
         // The lease source decides the default - the requested URL is only how it is served
         protocolQueue.value = playbackOrder(active.metadata.protocols, active.metadata.source_hls, WhepReader.isSupported());
-        emit('metadata', active.metadata);
+        emit('metadata', {
+            ...active.metadata,
+            share: shareTarget(active.metadata.protocols, active.metadata.source_hls)
+        });
         loading.value = false;
     } else if (active.leasable) {
         const leaseRes = await server.POST('/api/video/lease', {
@@ -955,8 +967,19 @@ async function requestLeaseStream(leaseId: number): Promise<void> {
         }
     }
 
+    if (lease.expiration && new Date(lease.expiration).getTime() < Date.now()) {
+        throw new Error(`The Video Lease "${lease.name}" has expired - ${lease.username ? `ask ${lease.username} to renew it` : 'it must be renewed before it can be played'}`);
+    }
+
     const metadata = await fetchLeaseMetadata(lease.path);
 
+    metadata.protocols = populateProtocols(metadata.protocols, {
+        mode: 'read',
+        username: lease.read_user,
+        password: lease.read_pass,
+    });
+
+    streamActive.value = metadata.path ? metadata.path.ready : false;
     videoProtocols.value = metadata.protocols;
     protocolQueue.value = playbackOrder(metadata.protocols, isHlsSource(lease.proxy), WhepReader.isSupported());
 
@@ -965,7 +988,8 @@ async function requestLeaseStream(leaseId: number): Promise<void> {
         active: metadata.path ? metadata.path.ready : false,
         watchers: metadata.path ? metadata.path.readers.length : 0,
         source_type: lease.source_type,
-        source_model: lease.source_model || ''
+        source_model: lease.source_model || '',
+        share: shareTarget(metadata.protocols, isHlsSource(lease.proxy))
     });
 
     loading.value = false;
@@ -985,6 +1009,7 @@ async function requestStream(): Promise<void> {
     }
 
     error.value = undefined;
+    streamActive.value = undefined;
     protocolQueue.value = [];
     webrtcPlayed.value = false;
 

@@ -13,25 +13,8 @@
 </template>
 
 <script setup lang='ts'>
-import { h, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
-import type { FunctionalComponent } from 'vue';
+import { nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import * as mapgl from 'maplibre-gl';
-import {
-    IconClipboard,
-    IconCopy,
-    IconGitFork,
-    IconHistory,
-    IconListDetails,
-    IconLockPin,
-    IconMapPin,
-    IconPencil,
-    IconPencilPlus,
-    IconPlayerPlay,
-    IconQuestionMark,
-    IconScissors,
-    IconTrash,
-    IconZoomPan,
-} from '@tabler/icons-vue';
 import RadialRing from './RadialRing.vue';
 import type { RadialMenuItem } from './RadialRing.vue';
 import { fitOffset } from './geometry.ts';
@@ -41,46 +24,16 @@ import { projectElevated } from '../../../utils/elevation-stems.ts';
 import Subscription from '../../../base/subscription.ts';
 import { useMapStore } from '../../../stores/map.ts';
 import { useAppStore } from '../../../stores/app.ts';
-import { canCutOverlayFeature } from '../util/featureCut.ts';
-import { clipboardReadAccess, readFeatureFromClipboard } from '../../../stores/device/clipboard.ts';
-import { radialItems, radialPlaceItems } from '../../../stores/modules/radial.ts';
-
-const IconBuffer: FunctionalComponent<{ size: number; stroke: string }> = ({ size, stroke }) => h('svg', {
-    width: size,
-    height: size,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': stroke,
-}, [
-    h('circle', { cx: 12, cy: 12, r: 4 }),
-    h('circle', { cx: 12, cy: 12, r: 9 })
-]);
-IconBuffer.props = ['size', 'stroke'];
-
-// Icon of an item a plugin adds. The markup is the plugin's own, which already runs with full access to the app
-function pluginIcon(markup: string): FunctionalComponent<{ size: number; stroke: string }> {
-    const icon: FunctionalComponent<{ size: number; stroke: string }> = ({ size, stroke }) => h('svg', {
-        width: size,
-        height: size,
-        viewBox: '0 0 24 24',
-        fill: 'none',
-        stroke: 'currentColor',
-        'stroke-width': stroke,
-        'stroke-linecap': 'round',
-        'stroke-linejoin': 'round',
-        innerHTML: markup,
-    });
-    icon.props = ['size', 'stroke'];
-    return icon;
-}
+import type { Feature } from '../../../types.ts';
+import { resolveFeatureActions } from '../../../stores/modules/feature-actions.ts';
+import type { FeatureAction, FeatureSubject } from '../../../stores/modules/feature-actions.ts';
+import { trailActions, withPluginActions } from '../../../utils/radial-fork.ts';
 
 const mapStore = useMapStore();
 const appStore = useAppStore();
 
 const emit = defineEmits<{
     close: [];
-    click: [event: string];
 }>();
 
 // MapLibre takes ownership of the popup content, so it is rendered into a detached element
@@ -93,6 +46,8 @@ const popup = shallowRef<mapgl.Popup>();
 const cot = shallowRef<COT>();
 const offset = ref<Point>({ x: 0, y: 0 });
 let bounds: Bounds | undefined;
+let actions: FeatureAction[] = [];
+let subject: FeatureSubject | undefined;
 
 const radialElevation = Number(mapStore.radial.cot?.properties?.elevation);
 let lift: Point = { x: 0, y: 0 };
@@ -204,14 +159,17 @@ onMounted(async () => {
             const updated = await mapStore.worker.db.get(cot.value.properties.id || cot.value.id, {
                 mission: true
             });
-            if (updated) cot.value = updated;
+            if (updated) {
+                cot.value = updated;
+                if (subject?.kind === 'cot') subject.cot = updated;
+            }
         }
     }, 500);
 });
 
-function onSelect(id: string) {
-    emit('click', `${mode}:${id}`);
+async function onSelect(id: string) {
     emit('close');
+    await actions.find((action) => action.key === id)?.onClick?.();
 }
 
 function onBounds(value: Bounds) {
@@ -228,19 +186,17 @@ function fit() {
 }
 
 async function genMenuItems(radialCot: typeof mapStore.radial.cot): Promise<RadialMenuItem[]> {
-    const view: RadialMenuItem = { id: 'view', label: 'Details', icon: IconListDetails };
-    const items: RadialMenuItem[] = [];
+    const lngLat = mapStore.radial.lngLat;
+    if (!radialCot || !lngLat) return [];
 
     if (mode === 'cot') {
-        if (!radialCot || !radialCot.properties) return [view];
-
-        cot.value = await mapStore.worker.db.get(radialCot.properties.id, {
+        cot.value = await mapStore.worker.db.get(String(radialCot.properties?.id), {
             mission: true
         });
 
         if (!cot.value) throw new Error('Could not find marker');
 
-        const { origin, geometry, properties } = cot.value;
+        const origin = cot.value.origin;
 
         let editable = origin.mode === OriginMode.CONNECTION;
         if (origin.mode === OriginMode.MISSION && origin.mode_id) {
@@ -248,70 +204,36 @@ async function genMenuItems(radialCot: typeof mapStore.radial.cot): Promise<Radi
             editable = Boolean(sub?.role?.permissions.includes('MISSION_WRITE'));
         }
 
-        if (editable && !cot.value.is_skittle && !cot.value.is_machine_generated) {
-            items.push({ id: 'edit', label: 'Edit', icon: IconPencil });
-        }
-
-        if (editable) {
-            items.push({ id: 'delete', label: 'Delete', icon: IconTrash, danger: true });
-        }
-
-        if (origin.mode === OriginMode.CONNECTION && geometry.type === 'Point') {
-            items.push({ id: 'lock', label: 'Lock On', icon: IconLockPin });
-        }
-
-        if (properties.video) {
-            items.push({ id: 'play', label: 'Play', icon: IconPlayerPlay });
-        }
-
-        const geometryItems: RadialMenuItem[] = [];
-        if (geometry.type === 'LineString') {
-            geometryItems.push({ id: 'geometry-split', label: 'Split', icon: IconScissors });
-        }
-        geometryItems.push({ id: 'geometry-buffer', label: 'Buffer', icon: IconBuffer });
-        geometryItems.push({ id: 'copy', label: 'Copy', icon: IconCopy });
-        items.push({ id: 'geometry-change', label: 'Transform', icon: IconGitFork, items: geometryItems });
-        for (const item of radialItems.forFeature({ id: cot.value.id, properties: cot.value.properties })) {
-            items.push({ id: `plugin:${item.key}`, label: item.label, icon: pluginIcon(item.icon) });
-        }
-
-        items.push(view);
-    } else if (mode === 'feat') {
-        if (canCutOverlayFeature(radialCot)) {
-            items.push({ id: 'cut', label: 'Cut', icon: IconScissors });
-        }
-        items.push(view);
-    } else if (mode === 'trail') {
-        // A breadcrumb trail is not a CoT: there is nothing to edit, lock or buffer, only to open, frame, list and clear
-        items.push(view);
-
-        // Clicking one of the dots of a trail also offers what the CoT reported at that moment
-        if (radialCot && (radialCot.properties as Record<string, unknown> | undefined)?.historyId) {
-            items.push({ id: 'point', label: 'Point', icon: IconMapPin });
-        }
-
-        items.push({ id: 'zoom', label: 'Zoom', icon: IconZoomPan });
-        items.push({ id: 'history', label: 'History', icon: IconHistory });
-        items.push({ id: 'clear', label: 'Clear', icon: IconTrash });
+        subject = { kind: 'cot', cot: cot.value, editable };
     } else if (mode === 'context') {
-        items.push({ id: 'new', label: 'New', icon: IconPencilPlus });
-
-        for (const item of radialPlaceItems.items.value) {
-            items.push({ id: `plugin:${item.key}`, label: item.label, icon: pluginIcon(item.icon) });
-        }
-
-        // Only inspect the clipboard when it can be read silently - with 'prompt'
-        // access the read itself fires browser UI (Firefox's paste popup) over the
-        // radial menu, so show the button and defer validation to the paste action
-        const access = await clipboardReadAccess();
-        if (access === 'granted' ? await readFeatureFromClipboard() : access === 'prompt') {
-            items.push({ id: 'paste', label: 'Paste', icon: IconClipboard });
-        }
-
-        items.push({ id: 'info', label: 'Info', icon: IconQuestionMark });
+        subject = { kind: 'point', coordinates: [lngLat.lng, lngLat.lat], feature: radialCot as Feature };
+    } else if (mode !== 'trail') {
+        subject = { kind: 'feature', feature: radialCot };
     }
 
-    return items;
+    // TAK.NZ: a breadcrumb trail is not something feature actions act on, and plugins add items of their own
+    if (mode === 'trail') {
+        actions = trailActions(radialCot);
+    } else if (subject) {
+        actions = withPluginActions(await resolveFeatureActions({ surface: 'radial', subject, lngLat }), subject);
+    }
+
+    const item = (action: FeatureAction): RadialMenuItem => {
+        const items = actions.filter((child) => child.parent === action.key).map(item);
+
+        return {
+            id: action.key,
+            label: action.label,
+            icon: action.icon,
+            danger: action.danger,
+            items: items.length ? items : undefined
+        };
+    };
+
+    return actions
+        .filter((action) => !actions.some((parent) => parent.key === action.parent))
+        .map(item)
+        .filter((entry) => entry.items || actions.find((action) => action.key === entry.id)?.onClick);
 }
 </script>
 

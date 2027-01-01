@@ -72,7 +72,7 @@ export function courseFilter(rotateIcons: boolean, horizon: number | false = HOR
 }
 
 /**
- * Symbols carrying an `elevation` (CoT HAE in meters) are rendered by a clone of the
+ * Symbols carrying an `elevation` (meters above mean sea level) are rendered by a clone of the
  * layer anchored at absolute height while terrain is on; everything else snaps to the ground.
  */
 function withElevation(layer: SymbolLayerSpecification): Array<SymbolLayerSpecification> {

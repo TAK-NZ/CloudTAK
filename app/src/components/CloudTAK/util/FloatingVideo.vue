@@ -149,6 +149,11 @@
                 />
             </TablerIconButton>
 
+            <VideoShareButton
+                v-if='metadata && metadata.share'
+                :target='metadata.share'
+            />
+
             <template v-if='!isNativePlatform()'>
                 <TablerIconButton
                     v-if='!pushing'
@@ -267,6 +272,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 import { server } from '../../../std.ts';
 import StatusDot from './../../util/StatusDot.vue';
 import VideoLeaseSourceType from './VideoLeaseSourceType.vue';
+import VideoShareButton from './VideoShareButton.vue';
 import FloatingPane from './FloatingPane.vue';
 import VideoPlayer from '../../util/VideoPlayer.vue';
 import VideoMarkers from '../../util/video/VideoMarkers.vue';

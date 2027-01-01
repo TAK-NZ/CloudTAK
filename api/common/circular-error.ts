@@ -1,12 +1,11 @@
 import type CoT from '@tak-ps/node-cot';
 
 /**
- * Write a position's accuracy, in metres, to `<point ce>`. CoTParser.from_geojson() ignores
- * `properties.ce` and always writes 9999999, CoT's "unknown". Anything that is not an accuracy,
- * including 0, leaves it unknown
+ * Write the accuracy of the user's own position, in metres, to `<point ce>`.
+ *
+ * CoTParser.from_geojson() copies any `properties.ce` there, and a phone can report 0 or a negative number for a fix it
+ * cannot rate. Anything that is not an accuracy is written as 9999999, CoT's "unknown"
  */
 export function setCircularError(cot: CoT, ce: unknown): void {
-    if (typeof ce === 'number' && ce > 0 && ce < 9_999_999) {
-        cot.raw.event.point._attributes.ce = ce;
-    }
+    cot.raw.event.point._attributes.ce = typeof ce === 'number' && ce > 0 && ce < 9_999_999 ? ce : 9999999;
 }

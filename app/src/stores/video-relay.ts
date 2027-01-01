@@ -15,7 +15,7 @@ import { VideoRelay } from '@cloudtak/video-relay';
 import type { RelayStatus } from '@cloudtak/video-relay';
 import { server, stdurl, getRuntimeToken } from '../std.ts';
 import { populateProtocolUrl, shareUrl } from '../components/util/video/protocol.ts';
-import { useLivestreamStore } from './livestream.ts';
+import { useLivestreamStore } from '../plugins/videos/livestream.ts';
 import { useSharingStore } from './sharing.ts';
 import { useMapStore } from './map.ts';
 import { useAppStore } from './app.ts';
