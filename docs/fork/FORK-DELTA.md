@@ -1790,6 +1790,9 @@ TAK-NZ/CloudTAK#449.
 - The card is 240px wide, not 220px, with a 13px callsign, so that names like `DMO-A.Responder` are not cut off. The
   attribution offset (`--map-gps-panel-right` in `Map.vue`) and the landscape video bar (`FloatingVideo.vue`) are
   measured from its width.
+- Your team colour and role are shown beside the coordinates (`GPSPanel/OwnRoleBadge.vue`), drawn like your dot on
+  others' maps: `roleLabel()` letters, a plain dot for a Team Member. The arrow carries neither. The coordinates sit in
+  a flex cell and make their own text smaller when a format is too long for it.
 
 ---
 
