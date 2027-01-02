@@ -227,6 +227,7 @@ import type { SearchReverseTides } from '../../types.ts';
 import { server } from '../../std.ts';
 import ProfileConfig from '../../base/profile.ts';
 import Chart from 'chart.js/auto';
+import { KM_PER_NAUTICAL_MILE } from '../../utils/nautical.ts';
 import type { ChartData, ChartOptions, Plugin, TooltipItem } from 'chart.js';
 import {
     IconWaveSine,
@@ -475,6 +476,9 @@ function formatStationDistance(km: number): string {
     switch (distanceUnit.value) {
         case 'kilometer': return `${km.toFixed(1)} km`;
         case 'mile': return `${(km * 0.621371).toFixed(1)} mi`;
+        case 'nautical mile':
+            if (km < 0.1 * KM_PER_NAUTICAL_MILE) return `${Math.round(km * 1000)} m`;
+            return `${(km / KM_PER_NAUTICAL_MILE).toFixed(1)} NM`;
         default: return `${Math.round(km * 1000).toLocaleString()} m`;
     }
 }

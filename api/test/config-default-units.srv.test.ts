@@ -25,7 +25,7 @@ test('GET api/config/display', async () => {
             },
             distance: {
                 value: 'mile',
-                options: ['meter', 'kilometer', 'mile'],
+                options: ['meter', 'kilometer', 'mile', 'nautical mile'],
             },
             elevation: {
                 value: 'feet',
@@ -37,7 +37,7 @@ test('GET api/config/display', async () => {
             },
             speed: {
                 value: 'mi/h',
-                options: ['m/s', 'km/h', 'mi/h'],
+                options: ['m/s', 'km/h', 'mi/h', 'knots'],
             },
             projection: {
                 value: 'globe',

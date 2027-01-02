@@ -116,6 +116,7 @@
 import { computed, onBeforeUnmount, watch } from 'vue';
 import { LocationState } from '../../../utils/events.ts';
 import { useMapStore } from '../../../stores/map.ts';
+import { KNOTS_PER_MS } from '../../../utils/nautical.ts';
 import { useAppStore } from '../../../stores/app.ts';
 import { useDeviceStore } from '../../../stores/device.ts';
 import { DrawToolMode } from '../../../stores/modules/draw.ts';
@@ -224,10 +225,11 @@ const accuracyText = computed(() => {
 const speedText = computed(() => {
     const speed = isLive.value ? mapStore.gpsSpeed : null;
     const unit = mapStore.speedUnit;
-    const label = unit === 'mi/h' ? 'MPH' : unit === 'km/h' ? 'km/h' : 'm/s';
+    const label = unit === 'mi/h' ? 'MPH' : unit === 'km/h' ? 'km/h' : unit === 'knots' ? 'kt' : 'm/s';
     if (speed === null) return `-- ${label}`;
     if (unit === 'mi/h') return `${Math.round(speed * 2.23694)} ${label}`;
     if (unit === 'km/h') return `${Math.round(speed * 3.6)} ${label}`;
+    if (unit === 'knots') return `${Math.round(speed * KNOTS_PER_MS)} ${label}`;
     return `${Math.round(speed)} ${label}`;
 });
 
