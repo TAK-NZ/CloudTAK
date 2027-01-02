@@ -187,9 +187,9 @@ test('Setup', async () => {
         maxzoom: 16,
     };
 
-    basemaps[49] = {
+    basemaps[51] = {
         ...base,
-        id: 49,
+        id: 51,
         name: 'Header Echo',
         url: `${process.env.API_URL}/echo-headers/{z}/{x}/{y}.png`,
         protocol: 'zxy',
@@ -197,9 +197,9 @@ test('Setup', async () => {
         maxzoom: 16,
     };
 
-    basemaps[50] = {
+    basemaps[52] = {
         ...base,
-        id: 50,
+        id: 52,
         name: 'Forbidden Upstream',
         url: `${process.env.API_URL}/forbidden/{z}/{x}/{y}.png`,
         protocol: 'zxy',
@@ -441,7 +441,7 @@ test('GET /tiles/basemap/:basemapid/tiles/:z/:x/:y reports upstream failures as 
 test('GET /tiles/basemap/:basemapid/tiles/:z/:x/:y sends a CloudTAK User-Agent and Referer upstream, not the browser User-Agent', async () => {
     upstreamTileHeaders.length = 0;
 
-    const res = await fetch(`${baseURL()}/tiles/basemap/49/tiles/3/2/1?token=${userToken}`, {
+    const res = await fetch(`${baseURL()}/tiles/basemap/51/tiles/3/2/1?token=${userToken}`, {
         headers: {
             'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/156.0.0.0 Safari/537.36',
             'accept': 'image/png',
@@ -459,7 +459,7 @@ test('GET /tiles/basemap/:basemapid/tiles/:z/:x/:y sends a CloudTAK User-Agent a
 });
 
 test('GET /tiles/basemap/:basemapid/tiles/:z/:x/:y reports an upstream 403 as 502 rather than relaying it', async () => {
-    const res = await fetch(`${baseURL()}/tiles/basemap/50/tiles/3/2/1?token=${userToken}`);
+    const res = await fetch(`${baseURL()}/tiles/basemap/52/tiles/3/2/1?token=${userToken}`);
 
     assert.equal(res.status, 502);
 
