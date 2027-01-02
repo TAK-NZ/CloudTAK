@@ -562,6 +562,8 @@ export class CloudTakApi extends Construct {
         'MEDIA_RTSPS_PORT': '8555',
         'MEDIA_RTMPS_PORT': '1936',
         'MEDIA_INSECURE_PORTS': envConfig.mediainfra.enableInsecurePorts === false ? 'false' : 'true',
+        // Whether a video lease can be shared by link with someone who has no account
+        'MEDIA_SHARE_LINKS': envConfig.mediainfra.enableShareLinks === true ? 'true' : 'false',
         // Media server URL
         'MEDIA_URL': `https://${envConfig.mediainfra.mediaHostname}.${cdk.Fn.importValue(createBaseImportValue(envConfig.stackName, BASE_EXPORT_NAMES.HOSTED_ZONE_NAME))}:9997`,
         // OIDC configuration - CloudTAK performs the Authorization Code flow

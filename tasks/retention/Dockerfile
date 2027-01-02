@@ -1,4 +1,4 @@
-FROM node:26-alpine3.24
+FROM node:26.15.1-alpine3.24
 
 ENV APP_ROOT=/workspace
 WORKDIR $APP_ROOT/tasks/retention

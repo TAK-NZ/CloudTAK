@@ -1,4 +1,4 @@
-FROM node:26-alpine3.24 AS build
+FROM node:26.15.1-alpine3.24 AS build
 
 ENV HOME=/home/etl
 WORKDIR $HOME
@@ -13,7 +13,7 @@ RUN export VERSION_TIPPECANOE='2.79.0' && \
     PREFIX=/usr/local make install && \
     rm -rf /tmp/tippecanoe
 
-FROM node:26-alpine3.24 AS runtime
+FROM node:26.15.1-alpine3.24 AS runtime
 
 ENV APP_ROOT=/workspace
 WORKDIR $APP_ROOT/tasks/events

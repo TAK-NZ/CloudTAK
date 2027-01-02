@@ -83,7 +83,8 @@
       },
       "mediainfra": {
         "mediaHostname": "media",
-        "enableInsecurePorts": true
+        "enableInsecurePorts": true,
+        "enableShareLinks": true
       }
     },
     "prod": {
@@ -152,7 +153,8 @@
       },
       "mediainfra": {
         "mediaHostname": "media",
-        "enableInsecurePorts": false
+        "enableInsecurePorts": false,
+        "enableShareLinks": false
       }
     },
     "tak-defaults": {

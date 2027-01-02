@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import Err from '@openaddresses/batch-error';
 import jwt from 'jsonwebtoken';
 import Config from '../../../common/config.js';
@@ -47,6 +47,9 @@ export const StreamProtocol = Type.Object({
     note: Type.Optional(Type.String({
         description: 'Why the protocol is, or is not, encrypted when that is not obvious',
     })),
+    shareable: Type.Optional(Type.Boolean({
+        description: 'False on WebRTC where share links are turned off on this server',
+    })),
 });
 const ProxyProtocols = ['http:', 'https:', 'rtsp:', 'rtsps:', 'rtmp:', 'rtmps:', 'srt:'];
 /**
@@ -89,11 +92,13 @@ export const VideoConfig = Type.Object({
     rtsp: Type.Boolean(),
     rtspAddress: Type.String(),
     rtspsAddress: Type.String(),
+    rtspEncryption: Type.Optional(Type.String()),
     rtspAuthMethods: Type.Array(Type.String()),
 
     rtmp: Type.Boolean(),
     rtmpAddress: Type.String(),
     rtmpsAddress: Type.String(),
+    rtmpEncryption: Type.Optional(Type.String()),
 
     hls: Type.Boolean(),
     hlsAddress: Type.String(),
@@ -298,6 +303,14 @@ export default class VideoServiceControl {
         };
     }
 
+    /**
+     * TAK.NZ: share links let someone without an account watch a lease. They are off where
+     * MEDIA_SHARE_LINKS is `false`, which the CDK sets unless `mediainfra.enableShareLinks` is true
+     */
+    private shareLinks(): boolean {
+        return process.env.MEDIA_SHARE_LINKS !== 'false';
+    }
+
     async protocols(
         lease: Static<typeof VideoLeaseResponse>,
         populated = ProtocolPopulation.TEMPLATE,
@@ -311,6 +324,7 @@ export default class VideoServiceControl {
         const ports = this.mediaPorts();
         // Only HLS can be served for a lease whose source is an HLS URL
         const hlsOnly = isHlsSource(lease.proxy);
+        const portOf = (address: string): string => address.slice(address.lastIndexOf(':') + 1);
 
         // Format: rtsp://localhost:8554/mystream, rtsps://localhost:8555/mystream
         const rtsp = (scheme: 'rtsp' | 'rtsps', port: string, name: string): Static<typeof StreamProtocol> => {
@@ -370,23 +384,31 @@ export default class VideoServiceControl {
             return protocol;
         };
 
+        // MediaMTX listens with TLS when encryption is `optional` or `strict`, and `strict` closes the plain port.
+        // TAK.NZ: MediaMTX cannot see a TLS terminating load balancer, so its ports come from the environment
         if (!hlsOnly && c.config && c.config.rtsp) {
-            if (ports.rtsps) {
-                protocols.rtsps = rtsp('rtsps', String(ports.rtsps), 'Real-Time Streaming Protocol Secure (RTSPS)');
+            const encryption = c.config.rtspEncryption || 'no';
+            const tlsPort = ports.rtsps ?? (encryption === 'no' ? undefined : portOf(c.config.rtspsAddress));
+
+            if (tlsPort) {
+                protocols.rtsps = rtsp('rtsps', String(tlsPort), 'Real-Time Streaming Protocol Secure (RTSPS)');
             }
 
-            if (ports.insecure) {
-                protocols.rtsp = rtsp('rtsp', c.config.rtspAddress.replace(':', ''), 'Real-Time Streaming Protocol (RTSP)');
+            if (ports.insecure && encryption !== 'strict') {
+                protocols.rtsp = rtsp('rtsp', portOf(c.config.rtspAddress), 'Real-Time Streaming Protocol (RTSP)');
             }
         }
 
         if (!hlsOnly && c.config && c.config.rtmp) {
-            if (ports.rtmps) {
-                protocols.rtmps = rtmp('rtmps', String(ports.rtmps), 'Real-Time Messaging Protocol Secure (RTMPS)');
+            const encryption = c.config.rtmpEncryption || 'no';
+            const tlsPort = ports.rtmps ?? (encryption === 'no' ? undefined : portOf(c.config.rtmpsAddress));
+
+            if (tlsPort) {
+                protocols.rtmps = rtmp('rtmps', String(tlsPort), 'Real-Time Messaging Protocol Secure (RTMPS)');
             }
 
-            if (ports.insecure) {
-                protocols.rtmp = rtmp('rtmp', c.config.rtmpAddress.replace(':', ''), 'Real-Time Messaging Protocol (RTMP)');
+            if (ports.insecure && encryption !== 'strict') {
+                protocols.rtmp = rtmp('rtmp', portOf(c.config.rtmpAddress), 'Real-Time Messaging Protocol (RTMP)');
             }
         }
 
@@ -511,6 +533,7 @@ export default class VideoServiceControl {
         const secure = new URL(external).protocol === 'https:';
         if (protocols.hls) protocols.hls.encrypted = secure;
         if (protocols.webrtc) protocols.webrtc.encrypted = secure;
+        if (protocols.webrtc && !this.shareLinks()) protocols.webrtc.shareable = false;
 
         return protocols;
     }
@@ -681,6 +704,9 @@ export default class VideoServiceControl {
         return lease;
     }
 
+    /** Longest a share link can remain valid, in seconds */
+    static ShareMax = 60 * 60 * 24 * 7;
+
     /**
      * Remove a new lease the Media Server created no path for. Left in place it cannot be
      * played, and the Media Server keeps trying to create its path. Failures are logged
@@ -842,6 +868,82 @@ export default class VideoServiceControl {
         }
 
         return { ...lease, stream_user: null, stream_pass: null, proxy };
+    }
+
+    /**
+     * Share links are signed with a key of their own so that they are never valid as an API token
+     */
+    private shareKey(): string {
+        return createHmac('sha256', this.config.SigningSecret).update('video-share').digest('hex');
+    }
+
+    private shareRead(lease: Static<typeof VideoLeaseResponse>): string {
+        return createHmac('sha256', this.shareKey()).update(`${lease.read_user}:${lease.read_pass}`).digest('hex').slice(0, 16);
+    }
+
+    /**
+     * Are these the read credentials of a secure lease
+     */
+    holdsRead(lease: Static<typeof VideoLeaseResponse>, username?: string, password?: string): boolean {
+        if (!lease.read_user || !lease.read_pass) return false;
+
+        const digest = (value: string) => createHmac('sha256', this.shareKey()).update(value).digest();
+
+        return timingSafeEqual(digest(`${username}:${password}`), digest(`${lease.read_user}:${lease.read_pass}`))
+            && username === lease.read_user;
+    }
+
+    /**
+     * Time limited link to the WebRTC page of a secure lease, valid without its read credentials
+     * until it expires or the read credentials are rotated
+     *
+     * @param duration Seconds the link can be used to start watching
+     */
+    async share(
+        lease: Static<typeof VideoLeaseResponse>,
+        duration: number,
+    ): Promise<{ url: string; expiration: string }> {
+        if (!this.shareLinks()) {
+            throw new Err(400, null, 'Share links are turned off on this server');
+        } else if (!lease.read_user || !lease.read_pass) {
+            throw new Err(400, null, 'Only a secure lease can be shared by link');
+        } else if (lease.proxy && /^https?:/i.test(lease.proxy)) {
+            throw new Err(400, null, 'A lease with an HLS source cannot be shared by link');
+        }
+
+        const protocols = await this.protocols(lease);
+        if (!protocols.webrtc) throw new Err(400, null, 'Media Server does not serve WebRTC');
+
+        const url = new URL(protocols.webrtc.url);
+        url.username = '';
+        url.password = '';
+        url.searchParams.set('share', jwt.sign({
+            path: lease.path,
+            read: this.shareRead(lease),
+        }, this.shareKey(), { expiresIn: duration }));
+
+        return {
+            url: String(url),
+            expiration: new Date(Date.now() + duration * 1000).toISOString(),
+        };
+    }
+
+    /**
+     * Does the query string of a Media Server request carry a valid share link token for the lease
+     */
+    shared(lease: Static<typeof VideoLeaseResponse>, query: string): boolean {
+        const token = new URLSearchParams(query).get('share');
+        // Links made while sharing was on stop working too
+        if (!this.shareLinks() || !token || !lease.read_user || !lease.read_pass) return false;
+
+        try {
+            const decoded = jwt.verify(token, this.shareKey());
+            if (typeof decoded === 'string' || typeof decoded.exp !== 'number') return false;
+
+            return decoded.path === lease.path && decoded.read === this.shareRead(lease);
+        } catch {
+            return false;
+        }
     }
 
     async fromUnchecked(id: number | string): Promise<Static<typeof VideoLeaseResponse>> {
@@ -1013,6 +1115,28 @@ export default class VideoServiceControl {
             return await res.typed(PathListItem);
         } else {
             throw new Err(res.status, new Error(await res.text()), 'Media Server Error');
+        }
+    }
+
+    /**
+     * Path Information for a Lease a viewer is about to play, failing with a message the viewer can act on
+     */
+    async playable(lease: { name: string; path: string; username: string | null; expiration: string | null }): Promise<Static<typeof PathListItem>> {
+        if (lease.expiration && new Date(lease.expiration).getTime() < Date.now()) {
+            const renew = lease.username ? `ask ${lease.username} to renew it` : 'it must be renewed before it can be played';
+            throw new Err(400, null, `The Video Lease "${lease.name}" has expired - ${renew}`);
+        }
+
+        try {
+            return await this.path(lease.path);
+        } catch (err) {
+            if (err instanceof Err && err.status === 404) {
+                throw new Err(404, null, `The Media Server has not loaded the Video Lease "${lease.name}" yet - try again in a few seconds`);
+            } else if (err instanceof Err && err.status === 400) {
+                throw err;
+            }
+
+            throw new Err(502, err instanceof Error ? err : new Error(String(err)), 'The Media Server did not answer when asked about this stream - try again shortly');
         }
     }
 

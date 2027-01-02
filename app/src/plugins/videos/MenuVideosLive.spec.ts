@@ -20,7 +20,7 @@ const store = reactive({
     setMuted: vi.fn(),
 });
 
-vi.mock('../../stores/livestream.ts', () => ({ useLivestreamStore: () => store }));
+vi.mock('./livestream.ts', () => ({ useLivestreamStore: () => store }));
 
 import MenuVideosLive from './MenuVideosLive.vue';
 

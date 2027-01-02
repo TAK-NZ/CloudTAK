@@ -76,7 +76,7 @@ is built around.
 | `api/stateless/lib/interface-basemap.ts` | Adds `BasemapProtocol.tileBuffer()` |
 | `api/stateless/lib/terrain.ts` *(new)* | `getElevation()` helper: tile/pixel math + raster-dem decode |
 | `api/stateless/routes/search.ts` | Wires `getElevation()` into the elevation route, with legacy fallback |
-| `app/src/components/CloudTAK/Query/Elevation.vue` | Drops the `queryTerrainElevation()`/`mapStore` dependency entirely |
+| `app/src/plugins/query/Elevation.vue` | Drops the `queryTerrainElevation()`/`mapStore` dependency entirely |
 
 ## Note
 

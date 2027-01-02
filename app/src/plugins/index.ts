@@ -17,6 +17,9 @@ import server from './server/index.ts';
 import history from './history/index.ts';
 import settings from './settings/index.ts';
 import map from './map/index.ts';
+import cot from './cot/index.ts';
+import sensors from './sensors/index.ts';
+import query from './query/index.ts';
 import taknz from './taknz/index.ts';
 
 export const corePlugins: CorePlugin[] = [
@@ -38,6 +41,9 @@ export const corePlugins: CorePlugin[] = [
     history,
     settings,
     map,
+    cot,
+    sensors,
+    query,
     taknz,
 ];
 

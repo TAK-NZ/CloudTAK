@@ -421,6 +421,14 @@ the secret and its TAK Server trusts the application, so nothing is copied by ha
 
 See [`README-ADMIN-ENV-VARS.md`](README-ADMIN-ENV-VARS.md).
 
+### Node.js 26.15.1
+`Dockerfile`, `tasks/{events,retention}/Dockerfile`, `tasks/{pmtiles,retention}/Dockerfile.compose`, `.github/workflows/*`,
+`.github/actions/setup-cdk/action.yml`, `.nvmrc`
+The exact version is pinned where upstream writes `node:26`, so a cached base image on a developer machine cannot be
+older than what CI uses, and CI tests on the version the images run. Patch releases have to be taken by hand: raise all
+of these together. The Dockerfiles under `tasks/` are upstream's, so keep the pin on a sync. The Lambda runtimes
+(`nodejs26.x`, and the `lambda/nodejs:26` base of the tile server) are patched by AWS.
+
 ### Graviton (linux/arm64)
 `cdk/lib/cloudtak-stack.ts`, `cdk/lib/constructs/{cloudtak-api,cloudtak-stateful,events-service,retention-service,lambda-functions}.ts`,
 `tasks/events/Dockerfile`, `.github/workflows/{demo,production}-build.yml`
@@ -618,7 +626,7 @@ TAK-NZ/CloudTAK#355 (stage 2). New routes, nothing upstream is edited except the
 ### Upload queue: photos are kept on the device and sent in the background
 `app/src/base/upload-outbox.ts`, `app/src/utils/upload-queue.ts`, `app/src/utils/use-uploads.ts`, `app/src/database.ts` (tables `upload`
 and `upload_block`, db version 11), `app/src/workers/atlas-sync.ts` (`pushUploads`, `resumeUploads`, `retryUpload`, `removeUpload`),
-`app/src/components/CloudTAK/Inputs/QuickPicInput.vue`, `app/src/components/CloudTAK/Property/PropertyAttachments.vue`,
+`app/src/components/CloudTAK/Inputs/QuickPicInput.vue`, `app/src/plugins/cot/PropertyAttachments.vue`,
 `app/src/components/CloudTAK/UploadStatusRow.vue`, `app/src/components/CloudTAK/UploadsChip.vue` (in `Map.vue` and `MainMenuContents.vue`),
 `app/src/plugins/taknz/` (menu entry and `MenuUploads.vue`), `app/src/std.ts` (`getServer` takes a timeout)
 TAK-NZ/CloudTAK#355 (stage 3). Uses the upload sessions above.
@@ -1128,7 +1136,7 @@ use. Drop it if upstream ever supports a shared terrain source.
 ### Server-side elevation
 
 `api/stateless/lib/terrain.ts`, `api/stateless/routes/search.ts`,
-`app/src/components/CloudTAK/Query/Elevation.vue`, test `api/test/terrain.test.ts`
+`app/src/plugins/query/Elevation.vue`, test `api/test/terrain.test.ts`
 
 `Elevation.vue` used MapLibre's `queryTerrainElevation()`, which only returns a
 value once 3D terrain rendering is active — a GPU-heavy mode not otherwise needed
@@ -1159,8 +1167,9 @@ See [`README-SERVER-SIDE-ELEVATION.md`](README-SERVER-SIDE-ELEVATION.md) for the
 `api/stateless/lib/{tides,coast,coastline-data}.ts`, `api/stateless/routes/search.ts`,
 `scripts/build-coastline.mjs`,
 `api/derived-types.d.ts`, `api/test/fixtures/get_schema.json`,
-`app/src/components/CloudTAK/Query/Tides.vue`,
-`app/src/components/CloudTAK/QueryView.vue`, `app/src/types.ts`
+`app/src/plugins/query/{Tides.vue,index.ts,QueryView.vue}`, `app/src/types.ts`
+Tides is a Query panel registered by the `query` core plugin (order 250, between weather and sun).
+`QueryView.vue` also wraps the longitude of the coordinates in the URL.
 Query Mode shows predicted tides for the tapped point: the nearest station, the
 next high and low, the current level and trend, and a chart with a table of
 highs and lows. Predictions come from the Open Waters tides API
@@ -1820,7 +1829,7 @@ additions that would need to be proposed upstream separately.
 `app/src/base/subscription.ts`,
 `app/src/components/CloudTAK/Menu/Mission/{MissionUsers,MissionInfo}.vue`,
 `app/src/components/CloudTAK/Menu/MenuMission.vue`,
-`app/src/components/CloudTAK/util/UserClientSelect.vue`,
+`app/src/plugins/missions/UserClientSelect.vue`,
 `app/src/workers/{atlas-connection,atlas-database,atlas-profile}.ts`
 
 - **Removing a user.** The unsubscribe call TAK Server exposes is the "leave this mission"
@@ -1920,7 +1929,7 @@ the `ATAK-CloudTAK` platform.
 `app/src/base/trail.ts`, `app/src/components/CloudTAK/util/{TrailActions,TrailPointBanner,Breadcrumb}.vue`,
 `app/src/components/CloudTAK/{CoTView,Menu/MenuFeatView,Menu/MenuHistory}.vue`,
 `app/src/stores/modules/history.ts`, `app/src/components/CloudTAK/Map.vue`,
-`app/src/components/CloudTAK/RadialMenu/RadialMenu.vue`
+`app/src/components/CloudTAK/RadialMenu/RadialMenu.vue`, `app/src/utils/radial-fork.ts`
 
 - Upstream v13.115 turned a trail into `feature_history` points drawn by the HistoryLayer.
   It is no longer a selectable `<uid>.track` feature, so it cannot be selected or deleted
@@ -1944,8 +1953,8 @@ the `ATAK-CloudTAK` platform.
   dot instead of upstream's jump to the feature viewer, with an extra "Point details" item
   that opens that viewer (`HistoryLayer.open`), so what the CoT reported at that moment is
   still reachable. `RadialMenu.vue` gained the `trail` items (Tabler icons `IconZoomPan`, `IconHistory`, `IconMapPin`, ported onto upstream's `RadialRing` rebuild at v14.18.0) and three icons
-  (`radial-zoom`, `radial-history`, `radial-point`), and `Map.vue`'s `handleRadial` the
-  `trail:*` events; the radial's key also includes `properties.radialKey`, so clicking
+  (`radial-zoom`, `radial-history`, `radial-point`), which since v14.25.0 are
+  built by `trailActions()` in `utils/radial-fork.ts`; the radial's key also includes `properties.radialKey`, so clicking
   another dot of the same trail re-centres it. The viewer shows the trail actions in a
   banner (`TrailPointBanner.vue`). `/menu/history?uid=` lists a single trail.
 - Touch: the dots are 5px circles and a layer-bound MapLibre click only hits the exact
@@ -2078,6 +2087,11 @@ See [`README-HIDE-LOGIN-FORM.md`](README-HIDE-LOGIN-FORM.md).
 
 ## Tests
 
+- `api/test/flush-results.mjs`, preloaded by the `test` and `coverage` scripts of `api/package.json`. With
+  `--test-force-exit`, Node can drop the last results of a test file and still pass the run
+  ([nodejs/node#64833](https://github.com/nodejs/node/issues/64833)), which happened here once: 8 tests fewer, exit 0.
+  Sent upstream as dfpc-coe/CloudTAK#2267. Node 26.15.1, which CI tests on, did not lose results; Node 24 does.
+
 `api/test/login-oidc.srv.test.ts`, `api/test/manifest.srv.test.ts`,
 `tasks/pmtiles/test/**`
 
@@ -2092,7 +2106,7 @@ cover at all.
 
 ## Video streaming protocols
 `api/stateless/lib/control/video-service.ts`, `api/derived-types.d.ts`,
-`app/src/components/CloudTAK/Menu/Videos/VideoLeaseModal.vue`,
+`app/src/plugins/videos/VideoLeaseModal.vue`,
 `app/src/components/CloudTAK/util/CopyField.vue`,
 `cdk/lib/constructs/cloudtak-api.ts`, `cdk/lib/stack-config.ts`, `cdk/cdk.json`
 - media-infra terminates TLS at its load balancer: RTMPS on 1936 and RTSPS on 8555 forward
@@ -2105,6 +2119,15 @@ cover at all.
   `MEDIA_INSECURE_PORTS` is `false`. The CDK sets them from `mediainfra.enableInsecurePorts`
   in `cdk.json` (`dev-test` true, `prod` false) and fixed ports 8555 and 1936. Unset, nothing
   changes, which keeps other MediaMTX setups as they were.
+- Since v14.25.0 upstream also lists `rtsps` and `rtmps`, from MediaMTX's own `rtspEncryption` and `rtmpEncryption`.
+  Both are kept: the `MEDIA_*` ports win where set, otherwise upstream's rule applies. SRT stays marked encrypted with
+  our passphrase, where upstream says it is not (`api/test/video-protocols.test.ts` differs there).
+- **Share links can be turned off.** Upstream v14.25.0 lets a user create a link which plays a secure lease without an
+  account for up to 7 days. `mediainfra.enableShareLinks` in `cdk.json` (`-c enableShareLinks=true|false`; `dev-test`
+  true, `prod` false, unset off) sets `MEDIA_SHARE_LINKS`. When it is `false`, `share()` refuses, `shared()` rejects
+  links made earlier, and the WebRTC protocol carries `shareable: false`, which hides the button (`shareTarget()` in
+  `components/util/video/protocol.ts`). Someone already watching stays connected. The variable unset means on, as
+  upstream has it; the CDK always sets it.
 - Each protocol has an `encrypted` flag and the lease modal shows a closed lock for an
   encrypted one and an open lock for the others. RTSPS and RTMPS are encrypted, RTSP and
   RTMP are not, HLS and WebRTC follow the scheme of the media URL. `CopyField.vue` has a
@@ -2288,14 +2311,17 @@ stream, which did.
 
 ## Plugin API: radial menu items
 `app/plugin.ts`, `app/src/stores/modules/radial.ts`, `app/src/components/CloudTAK/RadialMenu/RadialMenu.vue`,
-`app/src/components/CloudTAK/Map.vue`
-- The radial menu that opens when a marker is tapped is built from a fixed list, so a plugin had no way to put a
+`app/src/utils/radial-fork.ts`
+- Upstream's radial menu was a fixed list until v14.25.0, so a plugin had no way to put a
   button on it. `PluginAPI.radial.add({ key, label, icon, match, onClick })` adds an item for the markers `match` accepts
   (all markers without it) and `radial.remove(key)` takes it away. `icon` is SVG paths for a 24x24 canvas, drawn in the
   same white rounded stroke as the built-in items.
-- The items sit before the built-in "view" item. `RadialMenu.vue` draws each icon with `pluginIcon()`, a functional component that sets the SVG markup as `innerHTML` (which is
-  safe enough here: a plugin already runs with full access), and `Map.vue` handles the `cot:plugin:<key>` event by
-  calling the item's `onClick`. A plugin whose `match` or `onClick` throws is logged and ignored.
+- Upstream v14.25.0 added `api.feature.actions`, which could replace `radial.add` and `addPlace`. Ours stay because the
+  plugins use them. `withPluginActions()` in `utils/radial-fork.ts` adds their items to upstream's actions, so
+  `RadialMenu.vue` differs from upstream by a few lines. Unlike upstream's registrations they are not removed by
+  `PluginAPI.release()`: a plugin removes them in `disable()`.
+- The items sit before the built-in "view" item. `utils/radial-fork.ts` draws each icon with `pluginIcon()`, a functional component that sets the SVG markup as `innerHTML` (which is
+  safe enough here: a plugin already runs with full access), and choosing an item calls its `onClick`. A plugin whose `match` or `onClick` throws is logged and ignored.
 - `radial.add` items are only on the radial menu of a marker (mode `cot`). The menus of a line and a trail do not have them.
 - A place on the map has its own menu (mode `context`, opened by a long press or a right click): the pen with a plus makes a
   marker, the clipboard pastes and the question mark looks the place up. `PluginAPI.radial.addPlace({ key, label, icon,
@@ -2765,10 +2791,20 @@ encrypted SRT, using the lease routes.
   that call. `go/build-ios.sh` builds `ios/Relay.xcframework`, which **Xcode does
   not do by itself**: run it before opening the project. The app's `Info.plist` describes local network and camera use.
 - **Touched upstream files, to check on a sync:** `plugins/videos/index.ts` and `MenuVideos.vue` (route, map control,
-  button), `stores/sharing.ts` (pause stops the relay), `stores/app.ts` (sign out stops it, a renewed token is passed to it), `stores/livestream.ts`
+  button), `stores/sharing.ts` (pause stops the relay), `stores/app.ts` (sign out stops it, a renewed token is passed to it), `plugins/videos/livestream.ts`
   (no Go Live while the relay uses the position, as a position carries one video), `components/CloudTAK/Map.vue` (picks a relay up after
   a restart), `plugins/index.spec.ts` (control order) and `android/app/build.gradle` (compressed native libraries).
 
+## Upstream v14.25.0: feature actions, CoT sections and Query panels
+`app/src/components/CloudTAK/CoTView.vue`, `api/common/circular-error.ts`
+- The sections of the Details tab are keyed by marker and section. Upstream keys them by section only, so a section
+  was reused for the next marker, and attachments still being fetched for one could be written to another
+  (`CoTView.sections.spec.ts`). Sent upstream as dfpc-coe/CloudTAK#2265; drop this when it is merged.
+- `plugins/cot/PropertyAttachments.vue` applies only the answer to its latest request, so a file removed elsewhere is not
+  written back. Also in dfpc-coe/CloudTAK#2265, in upstream's shorter version of the component.
+- node-cot 14.72.0 copies `properties.ce` into `<point ce>` as given. `setCircularError()` still runs for the user's own
+  position, and now writes 9999999 for 0 or a negative number. dfpc-coe/CloudTAK#2266 fixes this upstream where the
+  value enters; once merged, `circular-error.ts` can go.
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit

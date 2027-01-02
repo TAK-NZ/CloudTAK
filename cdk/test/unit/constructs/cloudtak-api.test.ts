@@ -11,7 +11,7 @@ import { MOCK_CONFIGS } from '../../__fixtures__/mock-configs';
 // the API service. What remains is the one wiring detail the synth does not
 // assert: the ETL repository name injected into the container environment,
 // which the ETL layer subsystem reads.
-function buildTemplate(stackId: string): Template {
+function buildTemplate(stackId: string, envConfig = MOCK_CONFIGS.DEV_TEST): Template {
   const app = new App();
   const stack = new Stack(app, stackId, {
     env: { account: '123456789012', region: 'us-east-1' }
@@ -35,7 +35,7 @@ function buildTemplate(stackId: string): Template {
 
   new CloudTakApi(stack, 'TestCloudTakApi', {
     environment: 'dev-test',
-    envConfig: MOCK_CONFIGS.DEV_TEST,
+    envConfig,
     ecsCluster,
     vpc,
     ecsSecurityGroup,
@@ -67,6 +67,17 @@ describe('CloudTakApi Construct', () => {
       Value: 'mock-ecr-repository'
     });
   });
+  it.each([
+    [undefined, 'false'],
+    [false, 'false'],
+    [true, 'true'],
+  ])('sets MEDIA_SHARE_LINKS for enableShareLinks %p to %s', (enableShareLinks, value) => {
+    const envConfig = { ...MOCK_CONFIGS.DEV_TEST, mediainfra: { ...MOCK_CONFIGS.DEV_TEST.mediainfra, enableShareLinks } };
+    const template = buildTemplate('TestStackShareLinks', envConfig);
+    const taskDef = Object.values(template.findResources('AWS::ECS::TaskDefinition'))[0] as any;
+    expect(taskDef.Properties.ContainerDefinitions[0].Environment).toContainEqual({ Name: 'MEDIA_SHARE_LINKS', Value: value });
+  });
+
   it('gives the container only the break-glass username, never its password', () => {
     const template = buildTemplate('TestStackBreakGlass');
     const taskDef = Object.values(template.findResources('AWS::ECS::TaskDefinition'))[0] as any;

@@ -72,7 +72,7 @@ vi.mock('../std.ts', () => ({
 }));
 vi.mock('./app.ts', () => ({ useAppStore: () => ({ getUsername: async () => 'me@example.com' }) }));
 vi.mock('../base/group.ts', () => ({ default: { list: async () => [{ name: 'SAR' }] } }));
-vi.mock('./livestream.ts', () => ({ useLivestreamStore: () => ({ active: livestreaming }) }));
+vi.mock('../plugins/videos/livestream.ts', () => ({ useLivestreamStore: () => ({ active: livestreaming }) }));
 vi.mock('./sharing.ts', () => ({ useSharingStore: () => ({ paused }) }));
 vi.mock('./map.ts', () => ({ useMapStore: () => ({ worker: { profile: { setVideo } } }) }));
 

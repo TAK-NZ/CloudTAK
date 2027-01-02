@@ -154,5 +154,10 @@ export interface ContextEnvironmentConfig {
      * Defaults to true when unset.
      */
     enableInsecurePorts?: boolean;
+    /**
+     * Whether users may create share links, which let someone without a CloudTAK account
+     * watch a secure video lease for up to 7 days. Off when unset.
+     */
+    enableShareLinks?: boolean;
   };
 }
