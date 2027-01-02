@@ -172,6 +172,7 @@ through the NAT gateway.
 | `hostname` | Hostname for CloudTAK service | `map` | `map` |
 | `takAdminEmail` | Admin email address | `admin@tak.nz` | `admin@tak.nz` |
 | `useS3CloudTAKConfigFile` | Load config from S3 bucket | `false` | `true` |
+| `enableBroadcastToAll` | Offer "Broadcast to All Users" in the share dialog | `true` | `false` |
 
 ### **ECR Configuration**
 | Parameter | Description | dev-test | prod |

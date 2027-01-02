@@ -179,9 +179,7 @@
         </div>
         <div class='modal-footer'>
             <div class='row g-2 w-100'>
-                <div
-                    class='col-6'
-                >
+                <div :class='allowBroadcast ? "col-6" : "col-12"'>
                     <TablerButton
                         title='Share to Selected'
                         :disabled='(selectedUsers.size === 0 && selectedGroups.size === 0 && selectedMissions.size === 0) || loading'
@@ -196,7 +194,10 @@
                         <span>Share</span>
                     </TablerButton>
                 </div>
-                <div class='col-6'>
+                <div
+                    v-if='allowBroadcast'
+                    class='col-6'
+                >
                     <TablerButton
                         title='Broadcast to All Users'
                         :disabled='loading'
@@ -225,6 +226,7 @@ import { from } from 'rxjs';
 import { OriginMode } from '../../../base/cot.ts';
 import { v4 as randomUUID } from 'uuid';
 import { server } from '../../../std.ts';
+import Config from '../../../base/config.ts';
 import ContactManager from '../../../base/contact.ts';
 import {
     TablerNone,
@@ -306,6 +308,7 @@ const visibleContacts = computed<ContactList>(() => {
 });
 
 onMounted(async () => {
+    void fetchBroadcastSetting();
     await fetchChannelList();
     await fetchMissions();
 });
@@ -442,6 +445,22 @@ async function refreshMissions(guids: string[], ids: string[]): Promise<void> {
         } catch (err) {
             console.warn(`Failed to refresh Data Sync ${guid} after sharing`, err);
         }
+    }
+}
+
+// TAK.NZ: a deployment can leave out "Broadcast to All Users" (`cloudtak.enableBroadcastToAll` in cdk.json). The button
+// stays hidden until the setting is known, so that it does not appear and then go away under a finger
+const allowBroadcast = ref(false);
+
+async function fetchBroadcastSetting(): Promise<void> {
+    const key = 'share::broadcast';
+    try {
+        // The stored value shows the button at once and offline, but can be a day old: ask for the current one
+        allowBroadcast.value = (await Config.peek([key]))[key] === true;
+        const fresh = (await Config.refresh([key]))[key];
+        if (fresh !== undefined) allowBroadcast.value = fresh === true;
+    } catch (err) {
+        console.warn('Failed to load the broadcast setting', err);
     }
 }
 

@@ -63,6 +63,8 @@ export const FullConfigDefaults: Partial<Static<typeof FullConfig>> = {
     'oidc::discovery': '',
     'oidc::logo': '',
     'passkey::enabled': true,
+    // TAK-NZ: CDK writes this on every start (CLOUDTAK_Config_share_broadcast), from `cloudtak.enableBroadcastToAll`
+    'share::broadcast': true,
     'login::token::expiry': 192,
     'login::refresh::expiry': 720,
     'login::web::expiry': 16,
@@ -123,6 +125,7 @@ export const UserConfigKeys: (keyof Static<typeof FullConfig>)[] = [
     'group::Brown',
     'external::applications',
     'core::event::types',
+    'share::broadcast',
 ];
 
 export const GeofenceConfigKeys = new Set<keyof Static<typeof FullConfig>>([

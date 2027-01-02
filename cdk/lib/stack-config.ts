@@ -41,6 +41,11 @@ export interface ContextEnvironmentConfig {
     oidcEnabled?: boolean;
     oidcForced?: boolean;
     /**
+     * Offer "Broadcast to All Users" when sharing. False removes the button; it does not stop the API from
+     * accepting a broadcast. Defaults to true when unset.
+     */
+    enableBroadcastToAll?: boolean;
+    /**
      * Provision Authentik users into CloudTAK over SCIM. Creates a generated bearer token in Secrets
      * Manager, hands it to the CloudTAK API (`SCIM_ENABLED` / `SCIM_TOKEN`) and creates the matching
      * Authentik SCIM provider on the CloudTAK application. Requires `oidcEnabled`. Defaults to false.

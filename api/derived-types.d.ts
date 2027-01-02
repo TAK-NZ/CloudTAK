@@ -4598,6 +4598,8 @@ export interface paths {
                             "oidc::logo"?: string;
                             /** @description Enable Passkey Authentication */
                             "passkey::enabled"?: boolean;
+                            /** @description Offer Broadcast to All Users when sharing */
+                            "share::broadcast"?: boolean;
                             /** @description Lifetime of a login token in hours */
                             "login::token::expiry"?: number;
                             /** @description Hours of inactivity after which a session expires - each refresh extends the session by this much */
@@ -4926,6 +4928,8 @@ export interface paths {
                         "oidc::logo"?: string;
                         /** @description Enable Passkey Authentication */
                         "passkey::enabled"?: boolean;
+                        /** @description Offer Broadcast to All Users when sharing */
+                        "share::broadcast"?: boolean;
                         /** @description Lifetime of a login token in hours */
                         "login::token::expiry"?: number;
                         /** @description Hours of inactivity after which a session expires - each refresh extends the session by this much */
@@ -5179,6 +5183,8 @@ export interface paths {
                             "oidc::logo"?: string;
                             /** @description Enable Passkey Authentication */
                             "passkey::enabled"?: boolean;
+                            /** @description Offer Broadcast to All Users when sharing */
+                            "share::broadcast"?: boolean;
                             /** @description Lifetime of a login token in hours */
                             "login::token::expiry"?: number;
                             /** @description Hours of inactivity after which a session expires - each refresh extends the session by this much */
