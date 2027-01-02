@@ -2079,6 +2079,11 @@ See [`README-HIDE-LOGIN-FORM.md`](README-HIDE-LOGIN-FORM.md).
 
 ## Tests
 
+- `api/test/flush-results.mjs`, preloaded by the `test` and `coverage` scripts of `api/package.json`. With
+  `--test-force-exit`, Node can drop the last results of a test file and still pass the run
+  ([nodejs/node#64833](https://github.com/nodejs/node/issues/64833)), which happened here once: 8 tests fewer, exit 0.
+  Drop it when Node fixes that.
+
 `api/test/login-oidc.srv.test.ts`, `api/test/manifest.srv.test.ts`,
 `tasks/pmtiles/test/**`
 
