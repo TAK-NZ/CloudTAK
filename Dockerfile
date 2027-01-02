@@ -1,4 +1,4 @@
-FROM node:26-alpine3.24 AS data
+FROM node:26.15.1-alpine3.24 AS data
 
 ARG DATA_SOURCE_URL=https://github.com/dfpc-coe/CloudTAK-Data/archive/refs/tags/v1.3.0.zip
 ARG USE_LOCAL_ZIP=false
@@ -21,7 +21,7 @@ RUN if [ "$USE_LOCAL_ZIP" != "true" ]; then wget -O data.zip "$DATA_SOURCE_URL";
 
 
 # https://hub.docker.com/_/node
-FROM node:26-alpine3.24 AS node
+FROM node:26.15.1-alpine3.24 AS node
 
 # TAK-NZ: build on the machine that runs the build, not on the target platform.
 #
@@ -33,7 +33,7 @@ FROM node:26-alpine3.24 AS node
 # which is the target platform, only installs the runtime dependencies (those can have
 # native code, such as sharp) and copies the built files in. On a native arm64 builder, such
 # as CI, the two platforms are the same and nothing changes.
-FROM --platform=$BUILDPLATFORM node:26-alpine3.24 AS build
+FROM --platform=$BUILDPLATFORM node:26.15.1-alpine3.24 AS build
 ENV HOME=/home/etl
 ARG WEB_PLUGINS
 # The commits the plugins are at. Not read by anything: it is in the command below so that Docker

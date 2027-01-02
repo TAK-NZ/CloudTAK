@@ -421,6 +421,14 @@ the secret and its TAK Server trusts the application, so nothing is copied by ha
 
 See [`README-ADMIN-ENV-VARS.md`](README-ADMIN-ENV-VARS.md).
 
+### Node.js 26.15.1
+`Dockerfile`, `tasks/{events,retention}/Dockerfile`, `tasks/{pmtiles,retention}/Dockerfile.compose`, `.github/workflows/*`,
+`.github/actions/setup-cdk/action.yml`, `.nvmrc`
+The exact version is pinned where upstream writes `node:26`, so a cached base image on a developer machine cannot be
+older than what CI uses, and CI tests on the version the images run. Patch releases have to be taken by hand: raise all
+of these together. The Dockerfiles under `tasks/` are upstream's, so keep the pin on a sync. The Lambda runtimes
+(`nodejs26.x`, and the `lambda/nodejs:26` base of the tile server) are patched by AWS.
+
 ### Graviton (linux/arm64)
 `cdk/lib/cloudtak-stack.ts`, `cdk/lib/constructs/{cloudtak-api,cloudtak-stateful,events-service,retention-service,lambda-functions}.ts`,
 `tasks/events/Dockerfile`, `.github/workflows/{demo,production}-build.yml`
@@ -2082,7 +2090,7 @@ See [`README-HIDE-LOGIN-FORM.md`](README-HIDE-LOGIN-FORM.md).
 - `api/test/flush-results.mjs`, preloaded by the `test` and `coverage` scripts of `api/package.json`. With
   `--test-force-exit`, Node can drop the last results of a test file and still pass the run
   ([nodejs/node#64833](https://github.com/nodejs/node/issues/64833)), which happened here once: 8 tests fewer, exit 0.
-  Sent upstream as dfpc-coe/CloudTAK#2267. Node 26.15.1 did not lose results; CI tests on Node 24, which does.
+  Sent upstream as dfpc-coe/CloudTAK#2267. Node 26.15.1, which CI tests on, did not lose results; Node 24 does.
 
 `api/test/login-oidc.srv.test.ts`, `api/test/manifest.srv.test.ts`,
 `tasks/pmtiles/test/**`
