@@ -2082,7 +2082,7 @@ See [`README-HIDE-LOGIN-FORM.md`](README-HIDE-LOGIN-FORM.md).
 - `api/test/flush-results.mjs`, preloaded by the `test` and `coverage` scripts of `api/package.json`. With
   `--test-force-exit`, Node can drop the last results of a test file and still pass the run
   ([nodejs/node#64833](https://github.com/nodejs/node/issues/64833)), which happened here once: 8 tests fewer, exit 0.
-  Drop it when Node fixes that.
+  Sent upstream as dfpc-coe/CloudTAK#2267. Node 26.15.1 did not lose results; CI tests on Node 24, which does.
 
 `api/test/login-oidc.srv.test.ts`, `api/test/manifest.srv.test.ts`,
 `tasks/pmtiles/test/**`
