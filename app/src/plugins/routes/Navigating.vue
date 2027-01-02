@@ -171,17 +171,21 @@ const bearingDisplay = computed(() => {
 });
 
 // gpsSpeed is reported in meters/second.
-const speedUnitLabel = computed(() => {
-    if (units.value.display_speed === 'knots') return 'kt';
-    return units.value.display_speed === 'km/h' ? 'km/h' : 'mph';
+const speedUnit = computed<{ label: string; factor: number }>(() => {
+    switch (units.value.display_speed) {
+        case 'm/s': return { label: 'm/s', factor: 1 };
+        case 'km/h': return { label: 'km/h', factor: 3.6 };
+        case 'knots': return { label: 'kt', factor: KNOTS_PER_MS };
+        default: return { label: 'mph', factor: 2.236936 };
+    }
 });
+
+const speedUnitLabel = computed(() => speedUnit.value.label);
 
 const speedDisplay = computed(() => {
     const speed = mapStore.gpsSpeed;
     if (speed === null || speed <= 0) return '--';
-    const converted = units.value.display_speed === 'km/h'
-        ? speed * 3.6
-        : speed * (units.value.display_speed === 'knots' ? KNOTS_PER_MS : 2.236936);
+    const converted = speed * speedUnit.value.factor;
     return converted.toFixed(converted < 10 ? 1 : 0);
 });
 

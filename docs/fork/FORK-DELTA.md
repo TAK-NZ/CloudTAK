@@ -2848,6 +2848,7 @@ encrypted SRT, using the lease routes.
   `GPSPanel.vue` and `Navigating.vue`. A new place which formats a distance or speed needs both.
 - GPS accuracy stays in metres with nautical miles. Altitude and area keep their own settings.
 - `MenuFeatView.vue` passes the profile's distance unit to `LineLength`, which showed miles there whatever was chosen.
+- `Navigating.vue` showed mph with the speed unit m/s. Upstream has the same bug.
 - An app built before this cannot show the values: its radius and distance fields fail on `nautical mile`, and its speed
   fields read `UNKNOWN` for `knots`.
 
