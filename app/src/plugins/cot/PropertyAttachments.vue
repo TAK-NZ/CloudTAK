@@ -257,6 +257,9 @@ async function deleteAttachment(file: Attachment): Promise<void> {
     files.value = files.value.filter(f => f.hash !== file.hash);
 }
 
+/** Counts the requests for the list: only the answer to the latest one describes the marker */
+let latest = 0;
+
 async function refresh(): Promise<void> {
     loading.value = true;
     error.value = undefined;
@@ -274,6 +277,7 @@ async function refresh(): Promise<void> {
             }
         }
     } else {
+        latest++;
         files.value = [];
     }
 
@@ -348,6 +352,7 @@ async function downloadAsset(file: Attachment): Promise<void> {
 }
 
 async function fetchMetadata(): Promise<void> {
+    const request = ++latest;
     const res = await server.GET('/api/attachment', {
         params: {
             query: {
@@ -364,7 +369,10 @@ async function fetchMetadata(): Promise<void> {
         if (url) URL.revokeObjectURL(url);
         previews.delete(file.hash);
     }
-    files.value = [...found, ...(await notSentYet(found))];
+    const pending = await notSentYet(found);
+    // An older answer would restore what has since been removed from the marker
+    if (request !== latest) return;
+    files.value = [...found, ...pending];
 }
 
 /**

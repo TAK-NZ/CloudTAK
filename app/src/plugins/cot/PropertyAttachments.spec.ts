@@ -148,4 +148,24 @@ describe('plugins/cot/PropertyAttachments, photos that are not sent yet', () => 
         expect(removeUpload).toHaveBeenCalledWith('u1');
         expect(queued.emitted('update:modelValue')?.at(-1)).toEqual([[]]);
     });
+
+    it('does not bring back a file removed elsewhere while the list was being fetched', async () => {
+        const other = 'b'.repeat(64);
+        const item = (hash: string) => ({ hash, ext: '.pdf', name: 'x.pdf', size: 10, created: '2026-12-23T00:00:00Z' });
+        const answers: Array<(value: unknown) => void> = [];
+        GET.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+
+        const wrapper = mount(PropertyAttachments, { props: { modelValue: [HASH, other] } });
+        mounted.push(wrapper);
+        await flushPromises();
+        await wrapper.setProps({ modelValue: [HASH] });
+        await flushPromises();
+
+        answers[0]({ data: { total: 2, items: [item(HASH), item(other)] } });
+        await flushPromises();
+        answers[1]({ data: { total: 1, items: [item(HASH)] } });
+        await flushPromises();
+
+        expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+    });
 });
