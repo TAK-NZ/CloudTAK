@@ -179,7 +179,7 @@ const settings: SettingItem[] = [
         label: 'Distance Unit',
         icon: IconRuler,
         type: 'enum',
-        options: ['meter', 'kilometer', 'mile'],
+        options: ['meter', 'kilometer', 'mile', 'nautical mile'],
     },
     {
         key: 'display_elevation',
@@ -200,7 +200,7 @@ const settings: SettingItem[] = [
         label: 'Speed Unit',
         icon: IconGauge,
         type: 'enum',
-        options: ['m/s', 'km/h', 'mi/h'],
+        options: ['m/s', 'km/h', 'mi/h', 'knots'],
     },
     {
         key: 'display_radiation_dose',

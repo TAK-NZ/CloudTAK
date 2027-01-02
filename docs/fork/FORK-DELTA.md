@@ -2837,6 +2837,23 @@ encrypted SRT, using the lease routes.
 - It prevents accidents and is not a security control: the API still accepts a broadcast, every Channel can still be
   selected in the same dialog, and the All Chat Rooms chat still reaches everyone.
 
+## Nautical miles and knots
+
+`api/common/enums.ts`, `app/src/utils/nautical.ts`
+
+- `Profile_Distance` has `nautical mile` and `Profile_Speed` has `knots`, for users and as server defaults. Upstream has
+  neither. The profile is stored as text, so there is no migration.
+- Distances follow it in `LineLength.vue`, `PropertyDistance.vue`, `PropertyProfile.vue`, `Navigating.vue`, `Tides.vue`
+  and the map scale bar (`stores/map.ts`, which renames MapLibre's "nm" to "NM"). Speeds in `PropertySpeed.vue`,
+  `GPSPanel.vue` and `Navigating.vue`. A new place which formats a distance or speed needs both.
+- GPS accuracy stays in metres with nautical miles. Altitude and area keep their own settings.
+- `MenuFeatView.vue` passes the profile's distance unit to `LineLength`, which showed miles there whatever was chosen.
+- `Navigating.vue` showed mph with the speed unit m/s. Upstream has the same bug.
+- `api/test/db.ts` drops a finished test process's database with `IF EXISTS`; without it a run failed now and then with
+  `database ... does not exist`. Upstream has the same race.
+- An app built before this cannot show the values: its radius and distance fields fail on `nautical mile`, and its speed
+  fields read `UNKNOWN` for `knots`.
+
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit

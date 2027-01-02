@@ -1693,6 +1693,8 @@ export const useMapStore = defineStore('cloudtak', {
             const init: mapgl.MapOptions = {
                 container: this.container,
                 hash: true,
+                // MapLibre writes "nm", which is the nanometre
+                locale: { 'ScaleControl.NauticalMiles': 'NM' },
                 // Sprite sheets from other hosts are kept in the local database (modules/sprite-cache.ts)
                 transformRequest: (url, resourceType) => cacheSpriteRequest(url, resourceType) ?? Overlay.transformRequest(url, resourceType),
                 attributionControl: {},
@@ -2352,7 +2354,7 @@ export const useMapStore = defineStore('cloudtak', {
                 this.map.removeControl(existingControl);
                 const scaleControl = new mapgl.ScaleControl({
                     maxWidth: 100,
-                    unit: unit === 'mile' ? 'imperial' : 'metric'
+                    unit: unit === 'nautical mile' ? 'nautical' : unit === 'mile' ? 'imperial' : 'metric'
                 });
                 this.map.addControl(scaleControl, 'bottom-right');
                 mapWithControl._scaleControl = scaleControl;

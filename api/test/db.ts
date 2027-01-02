@@ -97,7 +97,8 @@ export async function testDatabase(opts: { reset?: boolean } = {}): Promise<stri
         for (const row of orphans) {
             const pid = Number(row.datname.slice(baseName.length + 2));
             if (Number.isInteger(pid) && pid !== process.pid && alive(pid)) continue;
-            await client.unsafe(`DROP DATABASE "${row.datname}" WITH (FORCE)`);
+            // IF EXISTS: a process which ends after the list was read has already dropped its own
+            await client.unsafe(`DROP DATABASE IF EXISTS "${row.datname}" WITH (FORCE)`);
         }
 
         await client.unsafe(`CREATE DATABASE "${name}" TEMPLATE "${template}"`);
