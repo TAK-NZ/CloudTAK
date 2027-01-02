@@ -1,8 +1,10 @@
 import { CapgoCompass } from '@capgo/capacitor-compass';
-import { isNativePlatform } from '../../utils/capacitor.ts';
+import { isAndroidPlatform, isNativePlatform } from '../../utils/capacitor.ts';
 import { PermissionQuery, normalizePermissionState } from './shared.ts';
 import type { DevicePermissionContext } from './types.ts';
 import { startWebCompass } from './web-compass.ts';
+import { DeclinationCache, magneticToTrue } from './declination.ts';
+import { getHeadingReference } from './heading-reference.ts';
 import type { LatLng } from './declination.ts';
 
 type DeviceOrientationEventWithPermission = typeof DeviceOrientationEvent & {
@@ -10,7 +12,7 @@ type DeviceOrientationEventWithPermission = typeof DeviceOrientationEvent & {
 };
 
 export interface OrientationListenerOptions {
-    /** Current device location; lets the web compass convert magnetic to true north. */
+    /** Current device location; lets a magnetic compass be converted to true north. */
     getLocation?: () => LatLng | null;
 }
 
@@ -38,12 +40,11 @@ export class OrientationPermission {
      * Register a listener that fires with the compass heading (degrees clockwise
      * from north, 0–360) whenever the device orientation changes.
      *
-     * North reference: on native the @capgo/capacitor-compass plugin value is
-     * passed through as reported (true north on iOS; the Android plugin reports
-     * magnetic north and is not yet corrected). On web the heading is true north
-     * by default (magnetic declination applied when a location is available) or
-     * magnetic north if the user chose so; iOS `webkitCompassHeading` is already
-     * true north and is passed through.
+     * North reference: true north by default, magnetic north where the user chose
+     * so. The magnetic declination is applied when a location is available, on the
+     * web and to the Android @capgo/capacitor-compass plugin, which reports magnetic
+     * north. The iOS plugin and iOS `webkitCompassHeading` are already true north
+     * and are passed through.
      *
      * Returns an async cleanup function — call it to stop listening.
      */
@@ -52,8 +53,14 @@ export class OrientationPermission {
         options: OrientationListenerOptions = {}
     ): Promise<() => Promise<void>> {
         if (isNativePlatform()) {
+            const declination = new DeclinationCache();
             const handle = await CapgoCompass.addListener('headingChange', (event) => {
-                callback(event.value);
+                let heading = event.value;
+                if (isAndroidPlatform() && Number.isFinite(heading) && getHeadingReference() === 'true') {
+                    const decl = declination.get(options.getLocation?.() ?? null);
+                    if (decl !== null) heading = magneticToTrue(heading, decl);
+                }
+                callback(heading);
             });
             await CapgoCompass.startListening({ minInterval: 50, minHeadingChange: 0.5 });
             return async () => {

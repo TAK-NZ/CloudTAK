@@ -527,8 +527,9 @@ export const useMapStore = defineStore('cloudtak', {
             if (this.location === LocationState.Disabled || !this.gpsCoordinates) {
                 control.setLocation(null);
             } else {
-                const accuracy = this.location === LocationState.Preset ? 0 : this.locationAccuracy;
-                control.setLocation(this.gpsCoordinates, accuracy);
+                const manual = this.location === LocationState.Preset;
+                const accuracy = manual ? 0 : this.locationAccuracy;
+                control.setLocation(this.gpsCoordinates, accuracy, manual);
             }
 
             this.followSelf();

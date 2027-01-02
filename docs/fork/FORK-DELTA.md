@@ -1775,6 +1775,27 @@ lost its buttons behind it, and on phones the plugin pane (`PluginPane.vue`) sat
 
 ---
 
+## Own position arrow and position card
+
+`app/src/lib/geolocate/{main.ts,self-arrow.ts}`, `app/src/stores/map.ts` (`syncGeolocateControl`),
+`app/src/components/CloudTAK/GPSPanel/GPSPanel.vue`, `app/src/components/CloudTAK/{Map.vue,util/FloatingVideo.vue}`
+TAK-NZ/CloudTAK#449.
+
+- Your own position is a light blue arrow whatever your team colour is, where upstream draws a dot in the team colour,
+  which reads as another user. The accuracy circle and heading cone keep the team colour.
+- The marker is aligned to the map and turned to the heading, so it stays right when the map is turned or tilted.
+  Upstream turns only the cone, by `heading - bearing`. Without a heading the arrow points north.
+- A location set by hand ignores the compass: the arrow points north and there is no cone
+  (`setLocation(..., manual)`).
+- The card is 240px wide, not 220px, with a 13px callsign, so that names like `DMO-A.Responder` are not cut off. The
+  attribution offset (`--map-gps-panel-right` in `Map.vue`) and the landscape video bar (`FloatingVideo.vue`) are
+  measured from its width.
+- Your team colour and role are shown beside the coordinates (`GPSPanel/OwnRoleBadge.vue`), drawn like your dot on
+  others' maps: `roleLabel()` letters, a plain dot for a Team Member. The arrow carries neither. The coordinates sit in
+  a flex cell and make their own text smaller when a format is too long for it.
+
+---
+
 ## Web compass heading
 
 `app/src/stores/device/{orientation,web-compass,heading,declination,heading-reference}.ts`
@@ -1813,8 +1834,8 @@ ill-conditioning, up to 90°) and ignores `screen.orientation.angle`.
   when Chrome moves the sensor permission to "ask").
 - `OrientationPermission.refreshStatus()` no longer reports `prompt` for Chromium just
   because `requestPermission` exists.
-- **Not done:** the Android native Capgo plugin reports magnetic north; declination is
-  not applied on that path yet.
+- The Android app's compass plugin reports magnetic north, so `orientation.ts` applies the same declination and
+  "Heading Reference" setting to it (TAK-NZ/CloudTAK#449). The iOS plugin reports true north already.
 
 Drop the `orientation.ts` / `web-compass.ts` / `heading.ts` part when upstream adopts
 an equivalent fix (reject relative events, choose the source by behaviour,

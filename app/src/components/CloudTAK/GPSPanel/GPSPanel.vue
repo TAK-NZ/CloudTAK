@@ -104,7 +104,10 @@
             </div>
         </div>
 
-        <GPSPanelCoordinates />
+        <div class='d-flex align-items-center gap-1'>
+            <GPSPanelCoordinates class='gps-panel-coordinates-cell' />
+            <OwnRoleBadge />
+        </div>
         <BroadcastChip />
     </div>
 </template>
@@ -124,6 +127,7 @@ import {
     IconLocationOff,
 } from '@tabler/icons-vue';
 import GPSPanelCoordinates from './GPSPanelCoordinates.vue';
+import OwnRoleBadge from './OwnRoleBadge.vue';
 import BroadcastChip from './BroadcastChip.vue';
 import SharingToggle from '../SharingToggle.vue';
 import { useSharingStore } from '../../../stores/sharing.ts';
@@ -254,7 +258,7 @@ async function requestOrientation(): Promise<void> {
     left: calc(8px + var(--cloudtak-edge-left));
     bottom: calc(8px + var(--cloudtak-edge-bottom));
     height: var(--map-gps-panel-size, 84px);
-    width: 220px;
+    width: 240px;
     max-width: calc(100vw - 16px - var(--cloudtak-edge-left) - var(--cloudtak-edge-right));
     padding: 0.25rem 0.75rem;
     overflow: visible;
@@ -264,9 +268,15 @@ async function requestOrientation(): Promise<void> {
     min-width: 0;
 }
 
+/* The coordinates take what the badge leaves, and shrink their text to fit it */
+.gps-panel-coordinates-cell {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
 .gps-panel-callsign {
     min-width: 0;
-    font-size: 0.9rem;
+    font-size: 0.8125rem;
     line-height: 1.2;
 }
 
