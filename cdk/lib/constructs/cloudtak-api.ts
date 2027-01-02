@@ -575,6 +575,9 @@ export class CloudTakApi extends Construct {
         // does not outlive a restart. `enabled` and `enforced` are always written, 'false' included: a variable that
         // is absent writes nothing, which would leave a `true` of an earlier deploy in the table. The client secret is
         // not written, it is read from OIDC_CLIENT_SECRET (Secrets Manager) and stays out of the table.
+        // Whether the share dialog offers "Broadcast to All Users". 'true' is written too, so that removing the
+        // setting does not leave an earlier `false` in the table
+        'CLOUDTAK_Config_share_broadcast': envConfig.cloudtak.enableBroadcastToAll === false ? 'false' : 'true',
         'CLOUDTAK_Config_oidc_enabled': envConfig.cloudtak.oidcEnabled ? 'true' : 'false',
         'CLOUDTAK_Config_oidc_enforced': envConfig.cloudtak.oidcEnabled && envConfig.cloudtak.oidcForced !== false ? 'true' : 'false',
         // The code that has no setting to read: the roles, the break-glass account, the Authentik API and the

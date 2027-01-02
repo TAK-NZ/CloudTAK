@@ -78,6 +78,17 @@ describe('CloudTakApi Construct', () => {
     expect(taskDef.Properties.ContainerDefinitions[0].Environment).toContainEqual({ Name: 'MEDIA_SHARE_LINKS', Value: value });
   });
 
+  it.each([
+    [undefined, 'true'],
+    [true, 'true'],
+    [false, 'false'],
+  ])('writes the share::broadcast setting for enableBroadcastToAll %p as %s', (enableBroadcastToAll, value) => {
+    const envConfig = { ...MOCK_CONFIGS.DEV_TEST, cloudtak: { ...MOCK_CONFIGS.DEV_TEST.cloudtak, enableBroadcastToAll } };
+    const template = buildTemplate('TestStackBroadcast', envConfig);
+    const taskDef = Object.values(template.findResources('AWS::ECS::TaskDefinition'))[0] as any;
+    expect(taskDef.Properties.ContainerDefinitions[0].Environment).toContainEqual({ Name: 'CLOUDTAK_Config_share_broadcast', Value: value });
+  });
+
   it('gives the container only the break-glass username, never its password', () => {
     const template = buildTemplate('TestStackBreakGlass');
     const taskDef = Object.values(template.findResources('AWS::ECS::TaskDefinition'))[0] as any;

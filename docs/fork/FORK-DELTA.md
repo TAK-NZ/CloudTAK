@@ -2826,6 +2826,17 @@ encrypted SRT, using the lease routes.
 - node-cot 14.72.0 copies `properties.ce` into `<point ce>` as given. `setCircularError()` still runs for the user's own
   position, and now writes 9999999 for 0 or a negative number. dfpc-coe/CloudTAK#2266 fixes this upstream where the
   value enters; once merged, `circular-error.ts` can go.
+## Turning off "Broadcast to All Users"
+
+`app/src/components/CloudTAK/util/Share.vue`, `api/common/types.ts`, `api/common/defaults.ts`, `cdk/lib/constructs/cloudtak-api.ts`
+
+- `cloudtak.enableBroadcastToAll` in `cdk.json` (`-c enableBroadcastToAll=true|false`; `dev-test` true, `prod` false,
+  unset on). CDK writes it to the `share::broadcast` setting on every start (`CLOUDTAK_Config_share_broadcast`), and any
+  signed-in user can read it. An edit made through `/api/config` does not outlive a restart.
+- When false, the share dialog has no "Broadcast to All Users" button. It is the only place the app offers one.
+- It prevents accidents and is not a security control: the API still accepts a broadcast, every Channel can still be
+  selected in the same dialog, and the All Chat Rooms chat still reaches everyone.
+
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit

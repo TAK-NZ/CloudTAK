@@ -1145,6 +1145,7 @@ export const FullConfig = Type.Object({
     'oidc::scopes': Type.String({ description: 'OIDC Scopes' }),
     'oidc::logo': Type.String({ description: 'Base64 encoded PNG for OIDC Logo' }),
     'passkey::enabled': Type.Boolean({ description: 'Enable Passkey Authentication' }),
+    'share::broadcast': Type.Boolean({ description: 'Offer Broadcast to All Users when sharing' }),
     'login::token::expiry': Type.Integer({ minimum: 1, description: 'Lifetime of a login token in hours' }),
     'login::refresh::expiry': Type.Integer({ minimum: 1, description: 'Hours of inactivity after which a session expires - each refresh extends the session by this much' }),
     'login::web::expiry': Type.Integer({ minimum: 0, description: 'Hours after which a web browser session must log in again, however often it is refreshed - 0 for no limit. The mobile apps and scripts are not limited' }),
