@@ -672,14 +672,14 @@ async function pushToWall(): Promise<void> {
 }
 
 /* A short screen has no room to hold the bar up high: it goes to the bottom edge,
- * in the gap between the GPS panel (220px) and the map's scale and attribution */
+ * in the gap between the GPS panel (240px) and the map's scale and attribution */
 @media (orientation: landscape) and (max-height: 500px) {
     .video-map-bar {
-        left: calc(236px + var(--cloudtak-edge-left));
+        left: calc(256px + var(--cloudtak-edge-left));
         right: auto;
         bottom: max(8px, env(safe-area-inset-bottom, 0px));
-        /* 494px: the GPS panel, the attribution and their gaps. Narrower phones wrap the controls */
-        max-width: max(210px, calc(100vw - 494px - var(--cloudtak-edge-left) - var(--cloudtak-edge-right)));
+        /* 514px: the GPS panel, the attribution and their gaps. Narrower phones wrap the controls */
+        max-width: max(210px, calc(100vw - 514px - var(--cloudtak-edge-left) - var(--cloudtak-edge-right)));
         flex-wrap: wrap;
         justify-content: center;
         transform: none;

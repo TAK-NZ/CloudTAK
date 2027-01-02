@@ -254,7 +254,7 @@ async function requestOrientation(): Promise<void> {
     left: calc(8px + var(--cloudtak-edge-left));
     bottom: calc(8px + var(--cloudtak-edge-bottom));
     height: var(--map-gps-panel-size, 84px);
-    width: 220px;
+    width: 240px;
     max-width: calc(100vw - 16px - var(--cloudtak-edge-left) - var(--cloudtak-edge-right));
     padding: 0.25rem 0.75rem;
     overflow: visible;
@@ -266,7 +266,7 @@ async function requestOrientation(): Promise<void> {
 
 .gps-panel-callsign {
     min-width: 0;
-    font-size: 0.9rem;
+    font-size: 0.8125rem;
     line-height: 1.2;
 }
 

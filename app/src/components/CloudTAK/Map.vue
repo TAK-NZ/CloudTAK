@@ -845,7 +845,7 @@ html[data-bs-theme='light'] .cloudtak-ctrl-btn:focus-within {
      * the two can't drift apart) - used below to cap the attribution/scale
      * stack's width so expanded attribution text can never stretch over it.
      */
-    --map-gps-panel-right: min(228px + var(--cloudtak-edge-left), 100vw - 8px - var(--cloudtak-edge-right));
+    --map-gps-panel-right: min(248px + var(--cloudtak-edge-left), 100vw - 8px - var(--cloudtak-edge-right));
     /*
      * Extra breathing room between the GPS panel's right edge and the
      * attribution/scale stack's left edge, on top of the 8px each already
@@ -875,7 +875,7 @@ html[data-bs-theme='light'] .cloudtak-ctrl-btn:focus-within {
 }
 @media (max-width: 600px) {
     .map-shell {
-        --map-gps-panel-right: min(228px + var(--cloudtak-edge-left), 100vw - 62px - var(--cloudtak-edge-right));
+        --map-gps-panel-right: min(248px + var(--cloudtak-edge-left), 100vw - 62px - var(--cloudtak-edge-right));
         /* Half of the 8px inset each box keeps from its own side of the viewport. */
         --map-attrib-gps-gap: 4px;
     }

@@ -1,9 +1,9 @@
 /**
- * Client-side preference for the north reference used by the web compass.
+ * Client-side preference for the north reference of the compass.
  *
  * Stored in localStorage (per device) so it needs no API or database change.
- * Only the web compass is affected: iOS `webkitCompassHeading` is already true
- * north and the native plugin path is left as the plugin reports it.
+ * It affects the web compass and the Android app, which read magnetic north. The
+ * iOS compass (`webkitCompassHeading` and the native plugin) is already true north.
  */
 
 export type HeadingReference = 'true' | 'magnetic';
