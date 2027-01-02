@@ -2791,9 +2791,12 @@ encrypted SRT, using the lease routes.
 `app/src/components/CloudTAK/CoTView.vue`, `api/common/circular-error.ts`
 - The sections of the Details tab are keyed by marker and section. Upstream keys them by section only, so a section
   was reused for the next marker, and attachments still being fetched for one could be written to another
-  (`CoTView.sections.spec.ts`). Drop this when upstream keys them by marker.
+  (`CoTView.sections.spec.ts`). Sent upstream as dfpc-coe/CloudTAK#2265; drop this when it is merged.
+- `plugins/cot/PropertyAttachments.vue` applies only the answer to its latest request, so a file removed elsewhere is not
+  written back. Also in dfpc-coe/CloudTAK#2265, in upstream's shorter version of the component.
 - node-cot 14.72.0 copies `properties.ce` into `<point ce>` as given. `setCircularError()` still runs for the user's own
-  position, and now writes 9999999 for 0 or a negative number.
+  position, and now writes 9999999 for 0 or a negative number. dfpc-coe/CloudTAK#2266 fixes this upstream where the
+  value enters; once merged, `circular-error.ts` can go.
 ## Notes for future syncs
 
 1. **Regenerate `api/derived-types.d.ts`** after the new API is live, then commit
